@@ -1005,9 +1005,20 @@ def process_cases() -> dict:
             "routes": routes, "flows": flows, "stages": derived_stages(6, flows, "")}
 
 
+def plain(content: object) -> object:
+    """`content` without its callables: a spec's axis carries `rebuild`, a closure that redraws it with fewer
+    ticks, which neither JSON nor the other language can hold. A drawing given the spec without it keeps the axis."""
+    if isinstance(content, dict):
+        return {key: plain(value) for key, value in content.items() if not callable(value)}
+    if isinstance(content, (list, tuple)):
+        return [plain(value) for value in content if not callable(value)]
+    return content
+
+
 def write(name: str, content: object) -> None:
     FIXTURES.mkdir(parents=True, exist_ok=True)
-    (FIXTURES / name).write_text(json.dumps(content, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    text = json.dumps(plain(content), indent=1, ensure_ascii=False)
+    (FIXTURES / name).write_text(text + "\n", encoding="utf-8")
 
 
 def main() -> int:

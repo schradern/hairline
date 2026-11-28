@@ -10,6 +10,7 @@
   "line_gap": 0.25,
   "cap_height": 0.7,
   "descender": 0.21,
+  "ascender": 0.95,
   "swatch": 0.85,
   "swatch_text": 0.5,
   "leader_width": 0.54,
@@ -141,7 +142,14 @@
     "fill": "#ffffff",
     "edge": "#c4c8cd",
     "edge_width": 0.585,
-    "role": "main"
+    "role": "main",
+    "series": "Records identified from databases (n = 1,240)",
+    "tip": "Records identified from databases (n = 1,240)\nRecords identified from registers (n = 85)",
+    "tip_at": [
+     145.975,
+     60
+    ],
+    "hover_only": true
    },
    {
     "kind": "text",
@@ -186,7 +194,14 @@
      ]
     ],
     "fill": "#f2f3f5",
-    "role": "exclusion"
+    "role": "exclusion",
+    "series": "Records removed before screening",
+    "tip": "Records removed before screening:\nDuplicate records (n = 260)\nMarked ineligible by automation tools (n = 45)",
+    "tip_at": [
+     361.925,
+     60
+    ],
+    "hover_only": true
    },
    {
     "kind": "text",
@@ -279,7 +294,14 @@
     "fill": "#ffffff",
     "edge": "#c4c8cd",
     "edge_width": 0.585,
-    "role": "main"
+    "role": "main",
+    "series": "Records screened (n = 1,020)",
+    "tip": "Records screened (n = 1,020)",
+    "tip_at": [
+     145.975,
+     111.3
+    ],
+    "hover_only": true
    },
    {
     "kind": "text",
@@ -313,7 +335,14 @@
      ]
     ],
     "fill": "#f2f3f5",
-    "role": "exclusion"
+    "role": "exclusion",
+    "series": "Records excluded (n = 900)",
+    "tip": "Records excluded (n = 900)",
+    "tip_at": [
+     361.925,
+     111.3
+    ],
+    "hover_only": true
    },
    {
     "kind": "text",
@@ -419,7 +448,14 @@
     "fill": "#ffffff",
     "edge": "#c4c8cd",
     "edge_width": 0.585,
-    "role": "main"
+    "role": "main",
+    "series": "Reports sought for retrieval (n = 120)",
+    "tip": "Reports sought for retrieval (n = 120)",
+    "tip_at": [
+     145.975,
+     144.6
+    ],
+    "hover_only": true
    },
    {
     "kind": "text",
@@ -453,7 +489,14 @@
      ]
     ],
     "fill": "#f2f3f5",
-    "role": "exclusion"
+    "role": "exclusion",
+    "series": "Reports not retrieved (n = 10)",
+    "tip": "Reports not retrieved (n = 10)",
+    "tip_at": [
+     361.925,
+     144.6
+    ],
+    "hover_only": true
    },
    {
     "kind": "text",
@@ -559,7 +602,14 @@
     "fill": "#ffffff",
     "edge": "#c4c8cd",
     "edge_width": 0.585,
-    "role": "main"
+    "role": "main",
+    "series": "Reports assessed for eligibility (n = 110)",
+    "tip": "Reports assessed for eligibility (n = 110)",
+    "tip_at": [
+     145.975,
+     177.89999999999998
+    ],
+    "hover_only": true
    },
    {
     "kind": "text",
@@ -593,7 +643,14 @@
      ]
     ],
     "fill": "#f2f3f5",
-    "role": "exclusion"
+    "role": "exclusion",
+    "series": "Reports excluded",
+    "tip": "Reports excluded:\nWrong population (n = 40)\nWrong intervention (n = 31)\nNo control group (n = 21)",
+    "tip_at": [
+     361.925,
+     177.89999999999998
+    ],
+    "hover_only": true
    },
    {
     "kind": "text",
@@ -732,7 +789,14 @@
     "fill": "#ffffff",
     "edge": "#c4c8cd",
     "edge_width": 0.585,
-    "role": "main"
+    "role": "main",
+    "series": "Studies included in review (n = 18)",
+    "tip": "Studies included in review (n = 18)\nReports of included studies (n = 22)",
+    "tip_at": [
+     145.975,
+     238.2
+    ],
+    "hover_only": true
    },
    {
     "kind": "text",

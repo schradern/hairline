@@ -10,6 +10,7 @@
   "line_gap": 0.25,
   "cap_height": 0.7,
   "descender": 0.21,
+  "ascender": 0.95,
   "swatch": 0.85,
   "swatch_text": 0.5,
   "leader_width": 0.54,
@@ -100,6 +101,8 @@
  "cases": [
   {
    "spec": {
+    "numbers": "auto",
+    "description": "Forest plot. Pooled: 0.72 [0.58; 0.89]. Highest: Diaz 2022 (1.05); lowest: Chen 2021 (0.47).",
     "rows": [
      {
       "study": "Adams 2019",
@@ -180,7 +183,8 @@
       "2"
      ],
      "low": 0.2,
-     "high": 2
+     "high": 2,
+     "target": 7
     },
     "color": "#2474cf",
     "study_heading": "Study",
@@ -768,6 +772,8 @@
   },
   {
    "spec": {
+    "numbers": "auto",
+    "description": "Forest plot. Highest: Diaz 2022 (0.60); lowest: Chen 2021 (−3.50).",
     "rows": [
      {
       "study": "Adams 2019",
@@ -831,7 +837,8 @@
       "2.5"
      ],
      "low": -7.5,
-     "high": 2.5
+     "high": 2.5,
+     "target": 5
     },
     "color": "#2474cf",
     "study_heading": "Study",
@@ -1231,6 +1238,8 @@
   },
   {
    "spec": {
+    "numbers": "auto",
+    "description": "Forest plot. Highest: Diaz 2022 (1.05); lowest: Chen 2021 (0.47).",
     "rows": [
      {
       "study": "Adams 2019",
@@ -1294,7 +1303,8 @@
       "1.2"
      ],
      "low": 0.4,
-     "high": 1.2
+     "high": 1.2,
+     "target": 5
     },
     "color": "#2474cf",
     "study_heading": "Study",
@@ -1998,6 +2008,8 @@
   },
   {
    "spec": {
+    "numbers": "auto",
+    "description": "Forest plot. Pooled: 0.72 [0.58; 0.89]. Highest: Diaz 2022 (1.05); lowest: Chen 2021 (0.47).",
     "rows": [
      {
       "study": "Adams 2019",
@@ -2078,7 +2090,8 @@
       "2"
      ],
      "low": 0.2,
-     "high": 2
+     "high": 2,
+     "target": 7
     },
     "color": "#2474cf",
     "study_heading": "Study",

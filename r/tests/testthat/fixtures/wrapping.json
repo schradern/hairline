@@ -10,6 +10,7 @@
   "line_gap": 0.25,
   "cap_height": 0.7,
   "descender": 0.21,
+  "ascender": 0.95,
   "swatch": 0.85,
   "swatch_text": 0.5,
   "leader_width": 0.54,
@@ -21768,6 +21769,8 @@
   {
    "chart": "forest",
    "spec": {
+    "numbers": "auto",
+    "description": "Forest plot. Highest: Baker 2020 (1.05); lowest: Adams 2019 (0.62).",
     "rows": [
      {
       "study": "Adams 2019",
@@ -21812,7 +21815,8 @@
       "2"
      ],
      "low": 0.2,
-     "high": 2
+     "high": 2,
+     "target": 7
     },
     "color": "#2474cf",
     "study_heading": "Study",

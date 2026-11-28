@@ -10,6 +10,7 @@
   "line_gap": 0.25,
   "cap_height": 0.7,
   "descender": 0.21,
+  "ascender": 0.95,
   "swatch": 0.85,
   "swatch_text": 0.5,
   "leader_width": 0.54,
@@ -225,15 +226,20 @@
    "spec": {
     "rows": [
      {
+      "low": 6.0,
+      "high": 22.0,
+      "range": true,
+      "bar": [
+       10.0,
+       15.0,
+       false
+      ],
+      "median": 12.0,
+      "show_median": true,
+      "mean": null,
       "name": "A",
       "color": "#0a6ddd",
-      "low": 6.0,
-      "q1": 10.0,
-      "median": 12.0,
-      "q3": 15.0,
-      "high": 22.0,
       "mark": 16.0,
-      "mean": null,
       "section": null,
       "pairs": [
        [
@@ -255,15 +261,20 @@
       ]
      },
      {
+      "low": 2.0,
+      "high": 15.0,
+      "range": true,
+      "bar": [
+       7.0,
+       10.0,
+       false
+      ],
+      "median": 9.0,
+      "show_median": true,
+      "mean": null,
       "name": "B",
       "color": "#de4642",
-      "low": 2.0,
-      "q1": 7.0,
-      "median": 9.0,
-      "q3": 10.0,
-      "high": 15.0,
       "mark": 12.0,
-      "mean": null,
       "section": null,
       "pairs": [
        [
@@ -285,15 +296,20 @@
       ]
      },
      {
+      "low": 2.0,
+      "high": 12.0,
+      "range": true,
+      "bar": [
+       5.0,
+       7.0,
+       false
+      ],
+      "median": 6.0,
+      "show_median": true,
+      "mean": null,
       "name": "C",
       "color": "#e79d01",
-      "low": 2.0,
-      "q1": 5.0,
-      "median": 6.0,
-      "q3": 7.0,
-      "high": 12.0,
       "mark": null,
-      "mean": null,
       "section": null,
       "pairs": [
        [
@@ -327,12 +343,16 @@
       "20"
      ],
      "low": 0.0,
-     "high": 22.0
+     "high": 22.0,
+     "target": 5
     },
     "axis_title": null,
+    "description": "Interval plot. Highest median: A (12); lowest: C (6).",
+    "headings": {},
     "notes": [],
     "legend": [],
-    "letters": false
+    "letters": false,
+    "references": []
    },
    "box": [
     20,
@@ -346,7 +366,7 @@
      "points": [
       [
        37.1,
-       60
+       60.0
       ],
       [
        37.1,
@@ -362,7 +382,7 @@
      "points": [
       [
        90.05454545454546,
-       60
+       60.0
       ],
       [
        90.05454545454546,
@@ -378,7 +398,7 @@
      "points": [
       [
        143.00909090909093,
-       60
+       60.0
       ],
       [
        143.00909090909093,
@@ -394,7 +414,7 @@
      "points": [
       [
        195.96363636363637,
-       60
+       60.0
       ],
       [
        195.96363636363637,
@@ -410,7 +430,7 @@
      "points": [
       [
        248.91818181818184,
-       60
+       60.0
       ],
       [
        248.91818181818184,
@@ -436,6 +456,11 @@
      "color": "#6f757d",
      "width": 0.54,
      "role": "range",
+     "tip": "A: Median 12, IQR 10–15, Mean 12.7, Beds 16",
+     "tip_at": [
+      164.1909090909091,
+      64.959
+     ],
      "series": "A"
     },
     {
@@ -461,11 +486,6 @@
      "fill": "#0a6ddd",
      "alpha": 0.35,
      "role": "band",
-     "tip": "A: Median 12, IQR 10–15, Mean 12.7, Beds 16",
-     "tip_at": [
-      164.1909090909091,
-      64.959
-     ],
      "series": "A"
     },
     {
@@ -694,6 +714,11 @@
      "color": "#6f757d",
      "width": 0.54,
      "role": "range",
+     "tip": "B: Median 9, IQR 7–10, Mean 9.0, Beds 12",
+     "tip_at": [
+      132.41818181818184,
+      82.059
+     ],
      "series": "B"
     },
     {
@@ -719,11 +744,6 @@
      "fill": "#de4642",
      "alpha": 0.35,
      "role": "band",
-     "tip": "B: Median 9, IQR 7–10, Mean 9.0, Beds 12",
-     "tip_at": [
-      132.41818181818184,
-      82.059
-     ],
      "series": "B"
     },
     {
@@ -952,6 +972,11 @@
      "color": "#6f757d",
      "width": 0.54,
      "role": "range",
+     "tip": "C: Median 6, IQR 5–7, Mean 6.5",
+     "tip_at": [
+      100.64545454545456,
+      99.15899999999999
+     ],
      "series": "C"
     },
     {
@@ -977,11 +1002,6 @@
      "fill": "#e79d01",
      "alpha": 0.35,
      "role": "band",
-     "tip": "C: Median 6, IQR 5–7, Mean 6.5",
-     "tip_at": [
-      100.64545454545456,
-      99.15899999999999
-     ],
      "series": "C"
     },
     {
@@ -1431,15 +1451,20 @@
    "spec": {
     "rows": [
      {
+      "low": 0.4,
+      "high": 0.922,
+      "range": true,
+      "bar": [
+       0.71,
+       0.8292499999999999,
+       false
+      ],
+      "median": 0.758,
+      "show_median": true,
+      "mean": null,
       "name": "A",
       "color": "#0a6ddd",
-      "low": 0.4,
-      "q1": 0.71,
-      "median": 0.758,
-      "q3": 0.8292499999999999,
-      "high": 0.922,
       "mark": null,
-      "mean": null,
       "section": null,
       "pairs": [
        [
@@ -1457,15 +1482,20 @@
       ]
      },
      {
+      "low": 0.386,
+      "high": 0.96,
+      "range": true,
+      "bar": [
+       0.6647500000000001,
+       0.861,
+       false
+      ],
+      "median": 0.7404999999999999,
+      "show_median": true,
+      "mean": null,
       "name": "B",
       "color": "#de4642",
-      "low": 0.386,
-      "q1": 0.6647500000000001,
-      "median": 0.7404999999999999,
-      "q3": 0.861,
-      "high": 0.96,
       "mark": null,
-      "mean": null,
       "section": null,
       "pairs": [
        [
@@ -1483,15 +1513,20 @@
       ]
      },
      {
+      "low": 0.431,
+      "high": 0.958,
+      "range": true,
+      "bar": [
+       0.68025,
+       0.8734999999999999,
+       false
+      ],
+      "median": 0.7625,
+      "show_median": true,
+      "mean": null,
       "name": "C",
       "color": "#e79d01",
-      "low": 0.431,
-      "q1": 0.68025,
-      "median": 0.7625,
-      "q3": 0.8734999999999999,
-      "high": 0.958,
       "mark": null,
-      "mean": null,
       "section": null,
       "pairs": [
        [
@@ -1525,12 +1560,16 @@
       "100%"
      ],
      "low": 0.0,
-     "high": 1.0
+     "high": 1.0,
+     "target": 5
     },
     "axis_title": "Share",
+    "description": "Interval plot. Highest median: C (76%); lowest: B (74%).",
+    "headings": {},
     "notes": [],
     "legend": [],
-    "letters": false
+    "letters": false,
+    "references": []
    },
    "box": [
     20,
@@ -1544,7 +1583,7 @@
      "points": [
       [
        37.1,
-       60
+       60.0
       ],
       [
        37.1,
@@ -1560,7 +1599,7 @@
      "points": [
       [
        107.94999999999999,
-       60
+       60.0
       ],
       [
        107.94999999999999,
@@ -1576,7 +1615,7 @@
      "points": [
       [
        178.79999999999998,
-       60
+       60.0
       ],
       [
        178.79999999999998,
@@ -1592,7 +1631,7 @@
      "points": [
       [
        249.64999999999998,
-       60
+       60.0
       ],
       [
        249.64999999999998,
@@ -1608,7 +1647,7 @@
      "points": [
       [
        320.5,
-       60
+       60.0
       ],
       [
        320.5,
@@ -1634,6 +1673,11 @@
      "color": "#6f757d",
      "width": 0.54,
      "role": "range",
+     "tip": "A: Median 76%, IQR 71%–83%, n 30",
+     "tip_at": [
+      251.91719999999998,
+      64.959
+     ],
      "series": "A"
     },
     {
@@ -1659,11 +1703,6 @@
      "fill": "#0a6ddd",
      "alpha": 0.35,
      "role": "band",
-     "tip": "A: Median 76%, IQR 71%–83%, n 30",
-     "tip_at": [
-      251.91719999999998,
-      64.959
-     ],
      "series": "A"
     },
     {
@@ -1855,6 +1894,11 @@
      "color": "#6f757d",
      "width": 0.54,
      "role": "range",
+     "tip": "B: Median 74%, IQR 66%–86%, n 30",
+     "tip_at": [
+      246.95769999999996,
+      82.059
+     ],
      "series": "B"
     },
     {
@@ -1880,11 +1924,6 @@
      "fill": "#de4642",
      "alpha": 0.35,
      "role": "band",
-     "tip": "B: Median 74%, IQR 66%–86%, n 30",
-     "tip_at": [
-      246.95769999999996,
-      82.059
-     ],
      "series": "B"
     },
     {
@@ -2076,6 +2115,11 @@
      "color": "#6f757d",
      "width": 0.54,
      "role": "range",
+     "tip": "C: Median 76%, IQR 68%–87%, n 30",
+     "tip_at": [
+      253.19249999999997,
+      99.15899999999999
+     ],
      "series": "C"
     },
     {
@@ -2101,11 +2145,6 @@
      "fill": "#e79d01",
      "alpha": 0.35,
      "role": "band",
-     "tip": "C: Median 76%, IQR 68%–87%, n 30",
-     "tip_at": [
-      253.19249999999997,
-      99.15899999999999
-     ],
      "series": "C"
     },
     {
@@ -2563,15 +2602,20 @@
    "spec": {
     "rows": [
      {
+      "low": 6.0,
+      "high": 22.0,
+      "range": true,
+      "bar": [
+       10.0,
+       15.0,
+       false
+      ],
+      "median": 12.0,
+      "show_median": true,
+      "mean": null,
       "name": "A",
       "color": "#0a6ddd",
-      "low": 6.0,
-      "q1": 10.0,
-      "median": 12.0,
-      "q3": 15.0,
-      "high": 22.0,
       "mark": 16.0,
-      "mean": null,
       "section": null,
       "pairs": [
        [
@@ -2593,15 +2637,20 @@
       ]
      },
      {
+      "low": 2.0,
+      "high": 15.0,
+      "range": true,
+      "bar": [
+       7.0,
+       10.0,
+       false
+      ],
+      "median": 9.0,
+      "show_median": true,
+      "mean": null,
       "name": "B",
       "color": "#de4642",
-      "low": 2.0,
-      "q1": 7.0,
-      "median": 9.0,
-      "q3": 10.0,
-      "high": 15.0,
       "mark": 12.0,
-      "mean": null,
       "section": null,
       "pairs": [
        [
@@ -2623,15 +2672,20 @@
       ]
      },
      {
+      "low": 2.0,
+      "high": 12.0,
+      "range": true,
+      "bar": [
+       5.0,
+       7.0,
+       false
+      ],
+      "median": 6.0,
+      "show_median": true,
+      "mean": null,
       "name": "C",
       "color": "#e79d01",
-      "low": 2.0,
-      "q1": 5.0,
-      "median": 6.0,
-      "q3": 7.0,
-      "high": 12.0,
       "mark": null,
-      "mean": null,
       "section": null,
       "pairs": [
        [
@@ -2665,12 +2719,16 @@
       "20"
      ],
      "low": 0.0,
-     "high": 22.0
+     "high": 22.0,
+     "target": 5
     },
     "axis_title": null,
+    "description": "Interval plot. Highest median: A (12); lowest: C (6).",
+    "headings": {},
     "notes": [],
     "legend": [],
-    "letters": false
+    "letters": false,
+    "references": []
    },
    "box": [
     20,
@@ -2684,7 +2742,7 @@
      "points": [
       [
        37.1,
-       60
+       60.0
       ],
       [
        37.1,
@@ -2700,7 +2758,7 @@
      "points": [
       [
        87.7590909090909,
-       60
+       60.0
       ],
       [
        87.7590909090909,
@@ -2716,7 +2774,7 @@
      "points": [
       [
        138.4181818181818,
-       60
+       60.0
       ],
       [
        138.4181818181818,
@@ -2732,7 +2790,7 @@
      "points": [
       [
        189.0772727272727,
-       60
+       60.0
       ],
       [
        189.0772727272727,
@@ -2748,7 +2806,7 @@
      "points": [
       [
        239.73636363636362,
-       60
+       60.0
       ],
       [
        239.73636363636362,
@@ -2774,6 +2832,11 @@
      "color": "#6f757d",
      "width": 0.54,
      "role": "range",
+     "tip": "A: Median 12, IQR 10–15, Mean 12.7, Beds 16",
+     "tip_at": [
+      158.6818181818182,
+      64.959
+     ],
      "series": "A"
     },
     {
@@ -2799,11 +2862,6 @@
      "fill": "#0a6ddd",
      "alpha": 0.35,
      "role": "band",
-     "tip": "A: Median 12, IQR 10–15, Mean 12.7, Beds 16",
-     "tip_at": [
-      158.6818181818182,
-      64.959
-     ],
      "series": "A"
     },
     {
@@ -3032,6 +3090,11 @@
      "color": "#6f757d",
      "width": 0.54,
      "role": "range",
+     "tip": "B: Median 9, IQR 7–10, Mean 9.0, Beds 12",
+     "tip_at": [
+      128.28636363636363,
+      91.059
+     ],
      "series": "B"
     },
     {
@@ -3057,11 +3120,6 @@
      "fill": "#de4642",
      "alpha": 0.35,
      "role": "band",
-     "tip": "B: Median 9, IQR 7–10, Mean 9.0, Beds 12",
-     "tip_at": [
-      128.28636363636363,
-      91.059
-     ],
      "series": "B"
     },
     {
@@ -3290,6 +3348,11 @@
      "color": "#6f757d",
      "width": 0.54,
      "role": "range",
+     "tip": "C: Median 6, IQR 5–7, Mean 6.5",
+     "tip_at": [
+      97.89090909090909,
+      117.15899999999999
+     ],
      "series": "C"
     },
     {
@@ -3315,11 +3378,6 @@
      "fill": "#e79d01",
      "alpha": 0.35,
      "role": "band",
-     "tip": "C: Median 6, IQR 5–7, Mean 6.5",
-     "tip_at": [
-      97.89090909090909,
-      117.15899999999999
-     ],
      "series": "C"
     },
     {
