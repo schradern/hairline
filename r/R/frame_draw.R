@@ -267,7 +267,8 @@ makeContent.hairline_frame <- function(x) {
     warning(sprintf("%s; drawing the plot without the hairline frame", conditionMessage(error)), call. = FALSE)
     NULL
   })
-  if (is.null(plan)) return(grid::setChildren(x, grid::gList(x$table)))
-  warn_dropped(plan)
-  grid::setChildren(x, frame_children(x$parts, plan))
+  children <- if (is.null(plan)) grid::gList(x$table) else frame_children(x$parts, plan)
+  if (!is.null(plan)) warn_dropped(plan)
+  if (needs_ascii_dashes()) children[] <- lapply(children, ascii_dashes)
+  grid::setChildren(x, children)
 }

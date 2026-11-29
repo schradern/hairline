@@ -203,7 +203,8 @@ process_spec <- function(steps, flows, columns, lanes) {
 #' @param title,subtitle,caption Frame texts.
 #' @return A ggplot with the hairline frame.
 #' @examples
-#' steps <- data.frame(lane = c("Ward", "Laboratory", "Ward"), step = c("Draw sample", "Analyse", "Read result"),
+#' steps <- data.frame(lane = c("Ward", "Laboratory", "Ward"),
+#'                     step = c("Draw sample", "Analyse", "Read result"),
 #'                     status = c("", "", "highlight"))
 #' flows <- data.frame(source = c("Draw sample", "Analyse"), target = c("Analyse", "Read result"))
 #' hl_process(steps, flows, status = "status")

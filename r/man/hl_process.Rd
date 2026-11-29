@@ -57,7 +57,8 @@ flows mark what changed, tentative ones what is absent or open; a note numbers a
 the lanes. Sections stack versions of one process (before, after) on the same lanes and stages.
 }
 \examples{
-steps <- data.frame(lane = c("Ward", "Laboratory", "Ward"), step = c("Draw sample", "Analyse", "Read result"),
+steps <- data.frame(lane = c("Ward", "Laboratory", "Ward"),
+                    step = c("Draw sample", "Analyse", "Read result"),
                     status = c("", "", "highlight"))
 flows <- data.frame(source = c("Draw sample", "Analyse"), target = c("Analyse", "Read result"))
 hl_process(steps, flows, status = "status")

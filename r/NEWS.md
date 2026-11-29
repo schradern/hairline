@@ -5,6 +5,9 @@
 * Values beside horizontal bars side by side (`hl_bars(by = ..., horizontal = TRUE)`) no longer run into each
   other: the plot grows until each bar is as tall as its value, as the category labels already keep their rows
   apart.
+* On the base `pdf()` and `postscript()` devices outside a UTF-8 session (the C locale), minus signs and en dashes
+  are drawn as hyphens: these devices cannot convert them there, and the examples stopped under
+  `R CMD check --as-cran`. Every other device, and a UTF-8 session, draws the text as written.
 
 ## Process in swimlanes
 

@@ -105,3 +105,18 @@ alias_base_device_fonts <- function(family) {
   }
   invisible(TRUE)
 }
+
+# Outside a UTF-8 session the base pdf() and postscript() devices cannot convert the minus sign (U+2212) or the en
+# dash (U+2013) and stop under R CMD check; there both are drawn as the ASCII hyphen. Every other device, and these
+# two in a UTF-8 session, draw the text as written.
+needs_ascii_dashes <- function() {
+  names(grDevices::dev.cur()) %in% c("pdf", "postscript") && !isTRUE(l10n_info()[["UTF-8"]])
+}
+
+ascii_dashes <- function(grob) {
+  if (is.character(grob$label)) grob$label <- gsub("[\u2212\u2013]", "-", enc2utf8(grob$label))
+  for (slot in c("children", "grobs")) {
+    if (length(grob[[slot]]) > 0) grob[[slot]][] <- lapply(grob[[slot]], ascii_dashes)
+  }
+  grob
+}
