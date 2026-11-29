@@ -1,13 +1,8 @@
-# hairline (development version)
+# hairline 0.4.0
 
-## Fixes
-
-* Values beside horizontal bars side by side (`hl_bars(by = ..., horizontal = TRUE)`) no longer run into each
-  other: the plot grows until each bar is as tall as its value, as the category labels already keep their rows
-  apart.
-* On the base `pdf()` and `postscript()` devices outside a UTF-8 session (the C locale), minus signs and en dashes
-  are drawn as hyphens: these devices cannot convert them there, and the examples stopped under
-  `R CMD check --as-cran`. Every other device, and a UTF-8 session, draws the text as written.
+New charts beyond 0.3.0: waffle, scatter in hexagons, heatmap with marginal bars, process in swimlanes and
+3D surfaces. Figures describe their data in alt text, link across a report and carry tooltips on every chart
+in the HTML export. Existing calls keep working.
 
 ## Process in swimlanes
 
@@ -182,6 +177,12 @@
 
 ## Fixes
 
+* Values beside horizontal bars side by side (`hl_bars(by = ..., horizontal = TRUE)`) no longer run into each
+  other: the plot grows until each bar is as tall as its value, as the category labels already keep their rows
+  apart.
+* On the base `pdf()` and `postscript()` devices outside a UTF-8 session (the C locale), minus signs and en dashes
+  are drawn as hyphens: these devices cannot convert them there, and the examples stopped under
+  `R CMD check --as-cran`. Every other device, and a UTF-8 session, draws the text as written.
 * A reference's `legend_label` (`hl_reference()`) joins the legend row also when the chart sets its own legend
   (`hl_raincloud(summary = ...)`) or shows none.
 

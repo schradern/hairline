@@ -1,11 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
-### Fixes
-
-* Values beside horizontal bars side by side (`bars(by=..., horizontal=True)`) no longer run into each other: the
-  plot grows until each bar is as tall as its value, as the category labels already keep their rows apart.
+New charts beyond 0.3.0: waffle, scatter in hexagons, heatmap with marginal bars, process in swimlanes and
+3D surfaces. Figures describe their data in alt text, link across a report and carry tooltips on every chart
+in the HTML export. Existing calls keep working.
 
 ### Process in swimlanes
 
@@ -182,6 +181,8 @@
 
 ### Fixes
 
+* Values beside horizontal bars side by side (`bars(by=..., horizontal=True)`) no longer run into each other: the
+  plot grows until each bar is as tall as its value, as the category labels already keep their rows apart.
 * With a brand of fewer categorical slots than groups, explicit `colors=` (a mapping or a ramp) now draw: only
   series that would repeat a colour are refused.
 * A reference's `legend_label` joins the legend row also when the chart sets its own legend (`raincloud(summary=...)`)

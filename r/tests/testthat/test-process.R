@@ -105,6 +105,13 @@ test_that("steps carry their lane and note as their tooltip", {
   expect_equal(boxes[["Analyse"]]$tip, "Analyse\nLaboratory\nRuns around the clock.")
 })
 
+test_that("the description counts one step and one flow in the singular", {
+  steps <- data.frame(lane = c("Ward", "Laboratory"), step = c("Draw sample", "Analyse"))
+  expect_equal(hl_process(steps[1, ])@meta$hairline_description, "Process diagram. Lanes: Ward. 1 step, 0 flows.")
+  expect_equal(hl_process(steps, data.frame(source = "Draw sample", target = "Analyse"))@meta$hairline_description,
+               "Process diagram. Lanes: Ward, Laboratory. 2 steps, 1 flow.")
+})
+
 test_that("the description is German in a German figure", {
   on.exit(hl_use(brand = FALSE))
   hl_use(brand = FALSE, locale = "de")

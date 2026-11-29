@@ -66,12 +66,18 @@ def venn_description(spec: dict, locale: str) -> str:
     return described("kind_venn", f"{word('venn_sets', locale, sets=sets)} {overlap}", locale)
 
 
+def process_count(part: str, count: int, locale: str) -> str:
+    """'1 step' or '5 steps', '1 flow' or '4 flows' in the locale."""
+    return word(f"process_{part}_one", locale) if count == 1 else \
+        word(f"process_{part}_many", locale, n=format_number(count, 0, locale))
+
+
 def process_description(spec: dict, locale: str) -> str:
     """'Process diagram. Lanes: Ward, Laboratory. Before: 5 steps, 4 flows. After: 6 steps, 6 flows. Highlighted:
     Portal.'; without sections the counts stand alone."""
     findings = [word("process_lanes", locale, lanes=named(spec["lanes"], locale))]
     for section in spec["sections"]:
-        counts = {"steps": len(section["steps"]), "flows": len(section["flows"])}
+        counts = {part: process_count(part, len(section[part]), locale) for part in ("steps", "flows")}
         findings.append(word("process_section", locale, name=section["name"], **counts) if section["name"] is not None
                         else word("process_counts", locale, **counts))
     highlighted = list(dict.fromkeys(step["name"] for section in spec["sections"] for step in section["steps"]

@@ -62,12 +62,18 @@ venn_description <- function(spec) {
   alt_described("kind_venn", paste(word("venn_sets", sets = sets), overlap))
 }
 
+# "1 step" or "5 steps", "1 flow" or "4 flows" in the locale. As Python's process_count().
+process_count <- function(part, count) {
+  if (count == 1) word(paste0("process_", part, "_one"))
+  else word(paste0("process_", part, "_many"), n = hl_format_number(count, 0))
+}
+
 # "Process diagram. Lanes: Ward, Laboratory. Before: 5 steps, 4 flows. After: 6 steps, 6 flows. Highlighted: Portal.";
 # without sections the counts stand alone. As Python's process_description().
 process_description <- function(spec) {
   findings <- word("process_lanes", lanes = alt_named(spec$lanes))
   for (section in spec$sections) {
-    counts <- list(steps = length(section$steps), flows = length(section$flows))
+    counts <- lapply(c(steps = "steps", flows = "flows"), function(part) process_count(part, length(section[[part]])))
     findings <- c(findings, if (is.null(section$name)) do.call(word, c("process_counts", counts))
                   else do.call(word, c("process_section", list(name = section$name), counts)))
   }

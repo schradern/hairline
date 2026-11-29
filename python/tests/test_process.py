@@ -104,6 +104,14 @@ def test_steps_are_tooltip_targets_with_their_lane_and_note():
     assert tips["Analyse"] == "Analyse\nLaboratory\nRuns around the clock."
 
 
+def test_the_description_counts_one_step_and_one_flow_in_the_singular():
+    data = pd.DataFrame({"lane": ["Ward", "Laboratory"], "step": ["Draw sample", "Analyse"]})
+    figure = hl.process(data.iloc[[0]], None)
+    assert figure.description == "Process diagram. Lanes: Ward. 1 step, 0 flows."
+    figure = hl.process(data, pd.DataFrame({"source": ["Draw sample"], "target": ["Analyse"]}))
+    assert figure.description == "Process diagram. Lanes: Ward, Laboratory. 2 steps, 1 flow."
+
+
 def test_the_description_is_german_in_a_german_figure():
     hl.use(brand=False, locale="de")
     try:
