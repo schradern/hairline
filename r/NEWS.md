@@ -1,4 +1,7 @@
-# hairline (development version)
+# hairline 0.5.0
+
+Everything hairline writes itself follows the session's locale: a German session reads German titles,
+labels, study tables and test names. The English texts are unchanged; existing calls keep working.
 
 ## Every text in the session's locale
 
