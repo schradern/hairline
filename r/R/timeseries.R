@@ -114,7 +114,9 @@ timeseries_legend <- function(raw, period_mean, bands, raw_label, mean_label, th
   items <- if (raw) list(list(kind = "thin", colour = neutral$ink, label = raw_label)) else list()
   centre <- if (is.null(marks)) list(list(kind = "line", colour = neutral$ink, label = mean_label))
   items <- c(items, centre %||% summary_series_legend(marks))
-  if (period_mean) items[[length(items) + 1]] <- list(kind = "dash", colour = neutral$muted, label = "Period mean")
+  if (period_mean) {
+    items[[length(items) + 1]] <- list(kind = "dash", colour = neutral$muted, label = word("period_mean"))
+  }
   if (!is.null(threshold_legend)) {
     items[[length(items) + 1]] <- list(kind = "dash", colour = hl_tokens()$reference$color, label = threshold_legend)
   }
@@ -218,7 +220,7 @@ hl_timeseries <- function(data, x, y, by = NULL, title = NULL, subtitle = NULL, 
                           period_mean = FALSE, percent = FALSE, threshold = NULL, threshold_label = NULL,
                           threshold_legend = NULL, stats = c("mean", "median"), share_label = NULL, key = NULL,
                           key_panels = NULL, highlight = NULL, qualifiers = list(), bands = list(), events = list(),
-                          order = NULL, raw_label = "Raw values", mean_label = NULL, colors = NULL, partial = NULL,
+                          order = NULL, raw_label = NULL, mean_label = NULL, colors = NULL, partial = NULL,
                           color_by = NULL, dimension = NULL, clip = NULL, clip_stats = FALSE, x_title = NULL,
                           y_title = NULL, reference = NULL, key_title = NULL, summary = NULL,
                           reference_legend = FALSE) {
@@ -229,7 +231,8 @@ hl_timeseries <- function(data, x, y, by = NULL, title = NULL, subtitle = NULL, 
   }
   caption <- with_caption(caption, partial_caption(partial))
   source <- data
-  title <- title %||% if (is.null(by)) paste(humanise(y), "over time") else paste(humanise(y), "by", gsub("_", " ", by))
+  title <- title %||% if (is.null(by)) titled("over_time", value = humanise(y)) else
+    titled("by", value = humanise(y), group = joined(by))
   check_window(window)
   check_present(data, y, "timeseries")
   check_numeric(data, y, "timeseries")
@@ -253,8 +256,9 @@ hl_timeseries <- function(data, x, y, by = NULL, title = NULL, subtitle = NULL, 
   plot <- plot + shown + partial_layer(partial, data[[x]]) +
     ggplot2::facet_wrap(~.group, ncol = 1) +
     ggplot2::labs(title = title, subtitle = subtitle, caption = caption, x = NULL, y = NULL) + theme_hairline() +
-    timeseries_legend(raw && is.null(marks), period_mean, bands, raw_label,
-                      mean_label %||% sprintf("Rolling mean (%d)", window), threshold_legend, marks)
+    timeseries_legend(raw && is.null(marks), period_mean, bands, raw_label %||% word("raw_values"),
+                      mean_label %||% word("rolling_mean", window = hl_format_number(window, 0)), threshold_legend,
+                      marks)
   if (percent) plot <- plot + scale_y_hairline(percent = TRUE)
   if (!is.null(threshold)) plot <- plot + hl_reference(y = threshold, label = threshold_label)
   if (!is.null(highlight)) plot <- plot + hl_highlight(panels = highlight)

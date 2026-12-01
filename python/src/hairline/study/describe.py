@@ -11,16 +11,16 @@ import pandas as pd
 from matplotlib.patches import Rectangle
 
 from hairline import entities
+from hairline.charts.common import titled
 from hairline.charts.summaries import measure_numbers, stat_pairs
 from hairline.charts.tips import pairs_tip
 from hairline.figure import HairlineFigure, figure
 from hairline.marks import FIXED_ID, STATIC_ID, lone_color
-from hairline.numbers import format_number, format_percent, is_whole
+from hairline.numbers import format_number, format_percent, is_whole, word
 from hairline.stats.density import median_gap, quantiles
 from hairline.study.columns import is_missing, level_text, levels, numbers
 from hairline.study.result import Result, figure_for
 from hairline.study.summaries import (
-    STAT_LABELS,
     check_stats,
     count_share,
     counted_text,
@@ -28,6 +28,7 @@ from hairline.study.summaries import (
     listed,
     overall_only_text,
     share_of,
+    stat_label,
     summary_numbers,
     summary_text,
 )
@@ -82,13 +83,14 @@ def warn_median_gaps(study: Study, name: str, parts: list, digits: int) -> None:
                           stacklevel=4)
 
 
-def numeric_rows(study: Study, name: str, parts: list, stats: Sequence[str]) -> tuple[list[list[str]], dict, dict]:
+def numeric_rows(study: Study, name: str, parts: list, stats: Sequence[str],
+                 locale: str | None = None) -> tuple[list[list[str]], dict, dict]:
     digits, whole = digits_for(numbers(study.data[name])), is_whole(numbers(study.data[name]))
     found = {label: summary_numbers(numbers(rows_[name]), tuple(stats), int(is_missing(rows_[name]).sum()))
              for label, rows_ in parts}
     if "median_iqr" in stats:
         warn_median_gaps(study, name, parts, digits)
-    rows = [[f"{study.label_unit(name)}, {STAT_LABELS[stat]}",
+    rows = [[f"{study.label_unit(name)}, {stat_label(stat, locale)}",
              *[summary_text(found[label], stat, digits, whole) for label, _ in parts]] for stat in stats]
     return rows, {name: dict(zip(found, rows[0][1:], strict=True))}, found
 
@@ -128,8 +130,9 @@ def describe(study: Study, stats: Sequence[str] = ("median_iqr",), size: str = "
                                                  categorical_rows(study, name, parts))
         table += rows
         values.update(shown)
-    frame = pd.DataFrame(table, columns=["Characteristic", *[label for label, _ in parts]])
-    text = (counts_text(study, parts, counts, found["n"][study.overall]) + overall_only_text(found["rows"])
+    frame = pd.DataFrame(table, columns=[word("study_characteristic"), *[label for label, _ in parts]])
+    text = (counts_text(study, parts, counts, found["n"][study.overall])
+            + overall_only_text(found["rows"], study.overall)
             + missing_text(study, found))
     names = [label for label, _ in parts[:-1]]
     return Result(figure_for("describe", names, "groups", lambda: overview(study, parts, size)), frame, values, text,
@@ -148,7 +151,7 @@ def missing_text(study: Study, found: dict) -> str:
     """' Left out where missing: Age 1 and SOFA 2.'; empty when no variable misses a value."""
     missing = {name: found["variables"][name][study.overall]["missing"] for name in study.variables}
     parts = [f"{study.label(name)} {format_number(count, 0)}" for name, count in missing.items() if count]
-    return f" Left out where missing: {listed(parts)}." if parts else ""
+    return word("describe_missing", values=listed(parts)) if parts else ""
 
 
 def overview_row(ax, values, y: float, color: str, style: dict) -> tuple[list[dict], tuple[float, float]] | None:
@@ -183,12 +186,13 @@ def overview(study: Study, parts: list, size: str) -> HairlineFigure | None:
         return None
     shown = parts[:-1] if study.group else parts
     names = [label for label, _ in shown]
-    title = f"Characteristics by {study.in_sentence(study.group)}" if study.group else "Characteristics"
+    title = titled("by", value=word("describe_title"), group=study.in_sentence(study.group)) if study.group else \
+        word("describe_title")
     rules = load_tokens()["study"]
     columns = min(len(numeric), rules["overview_columns"])
     rows = -(-len(numeric) // columns)
     height = rules["overview_frame_mm"] + rows * (rules["overview_panel_mm"] + len(shown) * rules["overview_row_mm"])
-    result = figure(title, subtitle="Range, interquartile range and median", size=size, height_mm=height,
+    result = figure(title, subtitle=word("describe_subtitle"), size=size, height_mm=height,
                     panels=len(numeric), layout="pair", columns=columns)
     # The strip is sized from its rows, not the 8 x base an axes chart keeps: each group row keeps its own least.
     result.min_plot = rows * len(shown) * rules["overview_min_row"]

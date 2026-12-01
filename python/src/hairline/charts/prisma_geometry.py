@@ -4,15 +4,17 @@ the axis colour, phases as rotated labels on brackets at the left. Pure, like th
 from __future__ import annotations
 
 from hairline.charts.donut_geometry import Measure, line_height, text
+from hairline.charts.wrapping import BREAKS
 from hairline.layout.geometry import Box
 from hairline.tokens import load_tokens
 
 
 def wrap(paragraphs: list[str], width: float, measure: Measure) -> list[str]:
+    """Each paragraph wrapped at `width`, breaking at ordinary spaces only ('1 200' stays whole)."""
     lines = []
     for paragraph in paragraphs:
         current = ""
-        for word in paragraph.split():
+        for word in [part for part in BREAKS.split(paragraph) if part]:
             candidate = f"{current} {word}" if current else word
             if current and measure(candidate, "label") > width:
                 lines.append(current)
@@ -70,6 +72,19 @@ def phase_shapes(spec: dict, rows: list[tuple[float, float]], left: float, style
     return shapes
 
 
+def phase_heights(spec: dict, heights: list[float], measure: Measure, gap: float, pad: float) -> list[float]:
+    """Row heights grown, evenly within a phase, until the phase's bracket is as long as its rotated name and a pad
+    at each end: a long name ('Eingeschlossen' beside one box) never runs into the next phase's."""
+    heights = list(heights)
+    for name, first, last in spec["phases"]:
+        span = sum(heights[first:last + 1]) + (last - first) * gap
+        need = measure(name, "label") + 2 * pad
+        if need > span:
+            extra = (need - span) / (last - first + 1)
+            heights[first:last + 1] = [height + extra for height in heights[first:last + 1]]
+    return heights
+
+
 def prisma_drawing(spec: dict, box: Box, measure: Measure, style: dict) -> list[dict]:
     rules, base, line = load_tokens()["prisma"], style["base"], line_height(style, "label")
     pad, gap = rules["box_pad"] * base, rules["column_gap"] * base
@@ -77,11 +92,13 @@ def prisma_drawing(spec: dict, box: Box, measure: Measure, style: dict) -> list[
     main_left = box.x + phase_width
     main_width = (box.width - phase_width - gap) * rules["main_share"]
     side_left, side_width = main_left + main_width + gap, box.x + box.width - (main_left + main_width + gap)
+    texts = [(wrap(row["main"], main_width - 2 * pad, measure),
+              wrap(row["exclusion"], side_width - 2 * pad, measure) if row["exclusion"] else [])
+             for row in spec["rows"]]
+    heights = phase_heights(spec, [max(len(main), len(side)) * line + 2 * pad for main, side in texts], measure,
+                            rules["row_gap"] * base, pad)
     shapes, places, top = [], [], box.y
-    for row in spec["rows"]:
-        main = wrap(row["main"], main_width - 2 * pad, measure)
-        side = wrap(row["exclusion"], side_width - 2 * pad, measure) if row["exclusion"] else []
-        height = max(len(main), len(side)) * line + 2 * pad
+    for row, (main, side), height in zip(spec["rows"], texts, heights, strict=True):
         shapes.append(box_target({"kind": "polygon", "points": rectangle(main_left, top, main_width, height),
                                   "fill": style["neutral"]["surface"], "edge": style["neutral"]["axis"],
                                   "edge_width": style["axis_width"], "role": "main"}, row["main"]))

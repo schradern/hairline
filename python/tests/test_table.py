@@ -85,6 +85,6 @@ def test_report_numbers_figures_and_tables_apart_in_the_locale(tmp_path):
     page = report.write(tmp_path / "report.html").read_text(encoding="utf-8")
     assert "<b>Tabelle 1.</b> Fälle pro Jahr" in page and page.count('class="hairline-targets"') == 2
     text = report.write(tmp_path / "report.md").read_text(encoding="utf-8")
-    assert text.startswith("# Qualitätsbericht") and "**Abbildung 2.** Count by a" in text
+    assert text.startswith("# Qualitätsbericht") and "**Abbildung 2.** Anzahl nach a" in text
     with pytest.raises(ValueError, match="makes .md or .html files"):
         report.write(tmp_path / "report.docx")

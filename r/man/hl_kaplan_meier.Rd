@@ -12,8 +12,8 @@ hl_kaplan_meier(
   title = NULL,
   subtitle = NULL,
   caption = NULL,
-  x_title = "Time",
-  endpoint = "Survival",
+  x_title = NULL,
+  endpoint = NULL,
   median_line = TRUE,
   stats = character(),
   at_risk = TRUE,
@@ -37,9 +37,9 @@ hl_kaplan_meier(
 
 \item{title, subtitle, caption}{Frame texts.}
 
-\item{x_title}{Axis title under the x-axis.}
+\item{x_title}{Axis title under the x-axis; \code{NULL} gives "Time" in the session's locale.}
 
-\item{endpoint}{Panel header name, e.g. \code{"Overall survival"}.}
+\item{endpoint}{Panel header name, e.g. \code{"Overall survival"}; \code{NULL} gives "Survival" in the session's locale.}
 
 \item{median_line}{Draw the dotted 50 \% line.}
 

@@ -14,8 +14,10 @@ from hairline.charts.common import (
     check_numeric,
     drop_small,
     humanise,
+    joined,
     labels_with_n,
     ordered_names,
+    titled,
     with_caption,
 )
 from hairline.charts.comparisons import section_comparisons
@@ -118,7 +120,7 @@ def dotplot(data: pd.DataFrame, label: str, estimate: str, low: str | None = Non
             row["color"] = spec["color"] if row_name in chosen else grey
     if blocks:
         spec["rows"] = with_headings(spec["rows"], blocks)
-    result = figure(title or f"{humanise(estimate)} by {str(label).replace('_', ' ')}", subtitle=subtitle,
+    result = figure(title or titled("by", value=humanise(estimate), group=joined([label])), subtitle=subtitle,
                     caption=with_caption(caption, small, compared), size=size)
     result.description = described
     result.draw(0, lambda box, measure, style: forest_drawing(spec, box, measure, style))

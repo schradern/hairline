@@ -7,6 +7,7 @@ from hairline.charts.donut_geometry import Measure, baseline_for, line_height, t
 from hairline.charts.tips import tagged
 from hairline.color.vision import contrast
 from hairline.layout.geometry import Box
+from hairline.numbers import word
 from hairline.tokens import load_tokens
 
 RAMP_KINDS = ("sequential", "diverging")
@@ -22,16 +23,21 @@ def swatch_size(rows: list[dict], left: float, right: float, rules: dict, base: 
     return size
 
 
+def place(number: int, ramp: bool) -> str:
+    """A colour's place in its set: 'step 3' in a ramp ('Stufe 3' in de), '3' in a categorical set."""
+    return word("swatch_step", n=number) if ramp else str(number)
+
+
 def swatch_squares(row: dict, left: float, top: float, size: float, rules: dict, style: dict) -> list[dict]:
     """One tagged square per colour; near-white colours get an outline so they stay visible."""
-    squares, step = [], "step " if row["kind"] in RAMP_KINDS else ""
+    squares, ramp = [], row["kind"] in RAMP_KINDS
     for index, color in enumerate(row["colors"]):
         x = left + index * (size + rules["gap_pt"])
         square = {"kind": "polygon", "role": "swatch", "fill": color,
                   "points": [[x, top], [x + size, top], [x + size, top + size], [x, top + size]]}
         if contrast(color, style["neutral"]["surface"]) < rules["edge_contrast"]:
             square |= {"edge": style["neutral"]["axis"], "edge_width": style["leader_width"]}
-        squares.append(tagged(square, row["name"], f"{row['name']} {step}{index + 1}: {color}"))
+        squares.append(tagged(square, row["name"], f"{row['name']} {place(index + 1, ramp)}: {color}"))
     return squares
 
 

@@ -7,14 +7,14 @@ import math
 import numpy as np
 import pandas as pd
 
-from hairline.charts.common import check_columns, check_numeric, humanise
+from hairline.charts.common import check_columns, check_numeric, humanise, lowered, titled
 from hairline.charts.forest import decimals
 from hairline.charts.forest_geometry import RATIO_PLACES, log_breaks
 from hairline.charts.funnel_geometry import funnel_drawing
 from hairline.charts.review_alt import funnel_description
 from hairline.figure import HairlineFigure, figure
 from hairline.marks import lone_color
-from hairline.numbers import format_number, format_p
+from hairline.numbers import format_number, format_p, word
 from hairline.settings import current_settings
 from hairline.stats.tests import egger
 from hairline.ticks import nice_breaks
@@ -82,7 +82,7 @@ def funnel_spec(data: pd.DataFrame, estimate: str, se: str, *, ratio: bool = Tru
     x_axis, y_axis = funnel_axes(effects, errors, centre, ratio, current_settings().locale)
     return {"points": list(zip(effects.tolist(), errors.tolist(), strict=True)), "pooled": centre, "ratio": ratio,
             "null": 0.0, "x_axis": x_axis, "y_axis": y_axis, "x_title": x_title or humanise(estimate),
-            "y_title": "Standard error", "color": lone_color(),
+            "y_title": word("funnel_error"), "color": lone_color(),
             "egger": egger(effects, errors)}
 
 
@@ -92,11 +92,11 @@ def funnel(data: pd.DataFrame, estimate: str, se: str, *, title: str | None = No
     """Funnel plot with the pooled estimate and Egger's test for small-study effects as key numbers."""
     spec = funnel_spec(data, estimate, se, ratio=ratio, pooled=pooled, x_title=x_title)
     locale = current_settings().locale
-    result = figure(title or f"Funnel plot of {spec['x_title'].lower()}", subtitle=subtitle, caption=caption,
+    result = figure(title or titled("funnel", estimate=lowered(spec["x_title"])), subtitle=subtitle, caption=caption,
                     size=size)
     result.draw(0, lambda box, measure, style: funnel_drawing(spec, box, measure, style))
     value = math.exp(spec["pooled"]) if ratio else spec["pooled"]
     estimate, egger_text = format_number(value, 2, locale), format_p(spec["egger"], locale)
-    result.panel_header(0, "Pooled", stats=[("Estimate", estimate), ("Egger", egger_text)])
+    result.panel_header(0, word("pooled"), stats=[(word("estimate"), estimate), ("Egger", egger_text)])
     result.description = funnel_description(len(spec["points"]), estimate, egger_text, locale)
     return result

@@ -28,7 +28,7 @@ warn_describe_gaps <- function(study, name, parts, digits) {
   }
 }
 
-describe_numeric <- function(study, name, parts, stats) {
+describe_numeric <- function(study, name, parts, stats, locale = NULL) {
   digits <- study_digits(study_numbers(study$data[[name]]))
   whole <- is_whole(study_numbers(study$data[[name]]))
   if ("median_iqr" %in% stats) warn_describe_gaps(study, name, parts, digits)
@@ -36,7 +36,7 @@ describe_numeric <- function(study, name, parts, stats) {
     summary_numbers(study_numbers(part$rows[[name]]), stats, sum(study_is_missing(part$rows[[name]])))
   }), study_part_names(parts))
   rows <- lapply(stats, function(stat) {
-    c(paste0(study_label_unit(study, name), ", ", study_stat_labels[[stat]]),
+    c(paste0(study_label_unit(study, name), ", ", study_stat_label(stat, locale)),
       vapply(found, summary_text, character(1), stat = stat, digits = digits, whole = whole, USE.NAMES = FALSE))
   })
   values <- stats::setNames(as.list(rows[[1]][-1]), names(found))
@@ -107,7 +107,7 @@ describe_missing_text <- function(study, found) {
   if (!any(missing > 0)) return("")
   parts <- paste(vapply(study$variables[missing > 0], study_label, character(1), study = study),
                  vapply(missing[missing > 0], hl_format_number, character(1), digits = 0))
-  sprintf(" Left out where missing: %s.", listed_text(parts))
+  word("describe_missing", values = listed_text(parts))
 }
 
 #' Table 1: the cohort by group
@@ -150,8 +150,8 @@ hl_describe <- function(study, stats = "median_iqr") {
     found$variables[[name]] <- described$numbers
   }
   table <- as.data.frame(do.call(rbind, rows), stringsAsFactors = FALSE)
-  names(table) <- c("Characteristic", names)
-  text <- paste0(describe_text(study, parts, counts), overall_only_text(found$rows),
+  names(table) <- c(word("study_characteristic"), names)
+  text <- paste0(describe_text(study, parts, counts), overall_only_text(found$rows, study_overall(study)),
                  describe_missing_text(study, found))
   groups <- if (is.null(study$roles$group)) character() else utils::head(names, -1)
   study_result(study_figure("describe", groups, "groups", function() study_overview(study, parts)), table, values,
@@ -211,8 +211,8 @@ study_overview <- function(study, parts) {
   ranges <- rbind(cbind(rows, x = rows$low), cbind(rows, x = rows$high))
   colours <- if (is.null(study$roles$group)) stats::setNames(lone_colour(), names) else
     colours_for(names, NULL)
-  title <- if (is.null(study$roles$group)) "Characteristics" else
-    paste("Characteristics by", study_in_sentence(study, study$roles$group))
+  title <- if (is.null(study$roles$group)) word("describe_title") else
+    titled("by", value = word("describe_title"), group = study_in_sentence(study, study$roles$group))
   settings <- hl_settings()
   range <- ggplot2::geom_path(data = ranges, ggplot2::aes(.data$x, .data$y, group = .data$group),
                               colour = settings$neutral$faint, lineend = "butt", inherit.aes = FALSE,
@@ -228,7 +228,7 @@ study_overview <- function(study, parts) {
                                 limits = c(-0.6, length(names) - 0.4), expand = c(0, 0)) +
     ggplot2::scale_colour_manual(values = colours, guide = "none") +
     ggplot2::scale_fill_manual(values = colours, guide = "none") +
-    ggplot2::labs(title = title, subtitle = "Range, interquartile range and median", x = NULL, y = NULL) +
+    ggplot2::labs(title = title, subtitle = word("describe_subtitle"), x = NULL, y = NULL) +
     theme_hairline() + hl_legend(list())
   for (name in numeric) {
     plot <- plot + hl_panel_header(panel = study_label(study, name), x_title = study_measure(study, name))

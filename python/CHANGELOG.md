@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased
+
+### Every text in the session's locale
+
+A German session (`hl.use(locale="de")`) now reads German in everything hairline writes itself, not only in the
+numbers, month names and alt text:
+
+* Default titles join names in the locale ("Liegedauer nach Station und Arm", "Wert im Zeitverlauf",
+  "Überleben nach Arm"); the count of rows without `value=` is "Anzahl"; a folded slice is "Übrige".
+* Chart labels: Kaplan–Meier ("Zeit", "Median", "Log-Rank", "nicht erreicht", "Anzahl unter Risiko"), forest
+  ("Studie", "Gewicht", "Gepoolt"), funnel ("Standardfehler", "Schätzer"), scatter ("Lineare Anpassung",
+  "Steigung"), time series ("Rohwerte", "Gleitender Mittelwert (7)", "Mittelwert des Zeitraums"), risk of bias
+  ("Geringes Risiko", "Einige Bedenken", "Hohes Risiko", "Gesamt") and every PRISMA box and phase.
+* Study results: `describe`, `distribution`, `compare`, `survival`, `effects`, `over_time` and `profile` write their
+  titles, table headings, sentences and test names in the locale ("Merkmal", "Gruppe", "Ereignisse",
+  "Wilcoxon-Rangsummentest", "1 ohne Wert wurde ausgelassen"); `True`/`False` read "Ja"/"Nein"; the default unit
+  is "Personen"; labels keep their capitals inside a German sentence. `print(study)` and every error and warning
+  stay English.
+* Export: the HTML page and report name their language (`<html lang="de">`); tooltips and alt text write dates as
+  "31.01.2025" and join two values with a semicolon where the comma is the decimal mark; an undefined test reads
+  "p nicht definiert".
+* `kaplan_meier(x_title=, endpoint=)`, `forest(study_heading=, weight_heading=)` and `timeseries(raw_label=)` default
+  to `None` (the locale's word); `risk_of_bias(overall=True)` names the overall row in the locale.
+
+The English texts are unchanged.
+
+### Fixes
+
+* `profile`: one row without a group reads "1 without a sex is in Overall only", no longer "are".
+
 ## 0.4.0
 
 New charts beyond 0.3.0: waffle, scatter in hexagons, heatmap with marginal bars, process in swimlanes and

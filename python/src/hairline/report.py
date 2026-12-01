@@ -11,8 +11,10 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from hairline.charts.common import titled
 from hairline.figure import HairlineFigure
 from hairline.numbers import word
+from hairline.settings import current_locale
 
 
 def escaped(content: str) -> str:
@@ -83,8 +85,8 @@ class Report:
                              f'</figure>')
         assets = shared_assets([figure.settings.font for figure in figures],
                                any(figure.scenes for figure in figures)) if figures else ""
-        title = escaped(self.title or "Report")
-        return (f'<!doctype html>\n<html><head><meta charset="utf-8"><title>{title}</title>'
+        title = escaped(self.title or titled("report"))
+        return (f'<!doctype html>\n<html lang="{current_locale()}"><head><meta charset="utf-8"><title>{title}</title>'
                 f'<style>body{{margin:0 auto;max-width:760px;padding:24px;font-family:sans-serif}}'
                 f'.hl-item{{margin:0 0 32px}}figcaption{{font-size:0.9em;margin-top:6px}}</style>{assets}</head>'
                 f'<body>{"".join(parts)}</body></html>\n')

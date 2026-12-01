@@ -128,9 +128,10 @@ def write_html(fig: Figure, path: Path, options: dict) -> None:
     surface = owner.settings.neutral["surface"]
     if owner.table_data is not None:
         from hairline.charts.table import table_html
-        path.write_text(page(owner.title, table_html(owner), surface), encoding="utf-8")
+        path.write_text(page(owner.title, table_html(owner), surface, owner.settings.locale), encoding="utf-8")
         return
-    path.write_text(page(owner.title, interactive_figure(owner, options), surface), encoding="utf-8")
+    html = page(owner.title, interactive_figure(owner, options), surface, owner.settings.locale)
+    path.write_text(html, encoding="utf-8")
 
 
 def write_one(fig: Figure, path: Path, name: str, dpi: int, options: dict) -> None:

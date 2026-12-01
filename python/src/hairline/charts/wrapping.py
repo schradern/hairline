@@ -5,6 +5,7 @@ shrink=False)."""
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 
 from hairline.charts.labels import isotonic
@@ -16,11 +17,15 @@ Measure = Callable[..., float]
 TOLERANCE = 1e-6
 
 
+BREAKS = re.compile(r"[ \t\r\n]+")
+
+
 def wrap_words(content: str, width: float, measure: Measure, role: str = "label",
                weight: int | None = None) -> list[str]:
-    """Greedy word wrap at `width`; a word wider than the line stays on its own line."""
+    """Greedy word wrap at `width`; a word wider than the line stays on its own line. Lines break at ordinary
+    spaces only: a no-break space, such as the thousands separator in de ('1 200'), keeps a number whole."""
     lines, current = [], ""
-    for word in content.split():
+    for word in [part for part in BREAKS.split(content) if part]:
         candidate = f"{current} {word}" if current else word
         if current and measure(candidate, role, weight) > width:
             lines.append(current)

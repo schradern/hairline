@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 
 import pandas as pd
 
-from hairline.charts.common import humanise, joined, with_counts
+from hairline.charts.common import humanise, joined, titled, with_counts
 from hairline.charts.donut import donut_rings
 from hairline.charts.donut_alt import donut_description
 from hairline.charts.donut_geometry import Measure, baseline_for, line_height, text
@@ -82,7 +82,7 @@ def partition(data: pd.DataFrame, levels: str | Sequence[str], value: str | None
     """Partition bars: the documented alternative to a nested donut, read top to bottom."""
     levels = [levels] if isinstance(levels, str) else list(levels)
     data, value = with_counts(data, value)
-    title = title or f"{humanise(value)} by {joined(levels)}"
+    title = title or titled("by", value=humanise(value), group=joined(levels))
     names = list(level_names) if level_names is not None else [humanise(level) for level in levels]
     if len(names) != len(levels):
         raise ValueError(f"hairline: partition: {len(levels)} levels but {len(names)} level name(s); give one name "

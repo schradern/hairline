@@ -16,7 +16,7 @@ swatch_size <- function(rows, left, right, rules, base) {
 
 # One tagged square per colour; near-white colours get an outline so they stay visible.
 swatch_squares <- function(row, left, top, size, rules, style) {
-  step <- if (row$kind %in% swatch_ramp_kinds) "step " else ""
+  ramp <- row$kind %in% swatch_ramp_kinds
   lapply(seq_along(row$colors), function(index) {
     colour <- row$colors[[index]]
     x <- left + (index - 1) * (size + rules$gap_pt)
@@ -26,7 +26,8 @@ swatch_squares <- function(row, left, top, size, rules, style) {
       square$edge <- style$neutral$axis
       square$edge_width <- style$leader_width
     }
-    tagged_shape(square, row$name, sprintf("%s %s%d: %s", row$name, step, index, colour))
+    place <- if (ramp) word("swatch_step", n = index) else index
+    tagged_shape(square, row$name, sprintf("%s %s: %s", row$name, place, colour))
   })
 }
 
@@ -78,7 +79,7 @@ swatches_drawing <- function(spec, box, measure, style) {
 hl_swatches <- function(names = NULL, title = NULL, subtitle = NULL, caption = NULL) {
   rows <- swatch_rows(names)
   plot <- ggplot2::ggplot() + ggplot2::geom_blank() +
-    ggplot2::labs(title = title %||% "Colour sets", subtitle = subtitle, caption = caption, x = NULL, y = NULL) +
+    ggplot2::labs(title = title %||% titled("swatches"), subtitle = subtitle, caption = caption, x = NULL, y = NULL) +
     theme_hairline(axes = FALSE)
   plot@meta$hairline_drawing <- function(box, measure, style) swatches_drawing(list(rows = rows), box, measure, style)
   plot@meta$hairline_fit_height <- TRUE

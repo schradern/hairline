@@ -1,3 +1,34 @@
+# hairline (development version)
+
+## Every text in the session's locale
+
+A German session (`hl_use(locale = "de")`) now reads German in everything hairline writes itself, not only in the
+numbers, month names and alt text:
+
+* Default titles join names in the locale ("Liegedauer nach Station und Arm", "Wert im Zeitverlauf",
+  "Überleben nach Arm"); the count of rows without `value =` is "Anzahl"; a folded slice is "Übrige".
+* Chart labels: Kaplan–Meier ("Zeit", "Median", "Log-Rank", "nicht erreicht", "Anzahl unter Risiko"), forest
+  ("Studie", "Gewicht", "Gepoolt"), funnel ("Standardfehler", "Schätzer"), scatter ("Lineare Anpassung",
+  "Steigung"), time series ("Rohwerte", "Gleitender Mittelwert (7)", "Mittelwert des Zeitraums"), risk of bias
+  ("Geringes Risiko", "Einige Bedenken", "Hohes Risiko", "Gesamt") and every PRISMA box and phase.
+* Study results: `hl_describe()`, `hl_distribution()`, `hl_compare()`, `hl_survival()`, `hl_effects()`,
+  `hl_over_time()` and `hl_profile()` write their titles, table headings, sentences and test names in the locale
+  ("Merkmal", "Gruppe", "Ereignisse", "Wilcoxon-Rangsummentest", "1 ohne Wert wurde ausgelassen"); `TRUE`/`FALSE`
+  read "Ja"/"Nein"; the default unit is "Personen"; labels keep their capitals inside a German sentence. Printing
+  a study and every error and warning stay English.
+* Export: the HTML page and report name their language (`<html lang="de">`); tooltips and alt text write dates as
+  "31.01.2025" and join two values with a semicolon where the comma is the decimal mark; an undefined test reads
+  "p nicht definiert".
+* `hl_kaplan_meier(x_title =, endpoint =)`, `hl_forest()`'s `study_heading` and `weight_heading` and
+  `hl_timeseries(raw_label =)` default to `NULL` (the locale's word); `hl_risk_of_bias(overall = TRUE)` names the
+  overall row in the locale.
+
+The English texts are unchanged.
+
+## Fixes
+
+* `hl_profile()`: one row without a group reads "1 without a sex is in Overall only", no longer "are".
+
 # hairline 0.4.0
 
 New charts beyond 0.3.0: waffle, scatter in hexagons, heatmap with marginal bars, process in swimlanes and

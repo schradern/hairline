@@ -181,7 +181,7 @@ hl_ridgeline <- function(data, group, value = NULL, title = NULL, subtitle = NUL
   notes <- c(dropped$note, if (!is.null(clip)) clip_caption(every, limits, clip_stats), numbers$note)
   plot <- plot + ggplot2::scale_y_continuous(breaks = rev(seq_along(names) - 1), labels = labels, expand = c(0, 0),
                                              limits = c(0, top)) +
-    ggplot2::labs(title = title %||% paste(humanise(value), "by", gsub("_", " ", group)), subtitle = subtitle,
+    ggplot2::labs(title = title %||% titled("by", value = humanise(value), group = joined(group)), subtitle = subtitle,
                   caption = with_caption(caption, notes), x = humanise(value), y = NULL) + theme_hairline()
   if (!is.null(facet)) {
     plot <- plot + ggplot2::facet_wrap(ggplot2::vars(.data$.facet), ncol = columns %||% min(length(panels), 2))

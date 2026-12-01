@@ -12,7 +12,7 @@ import pandas as pd
 from matplotlib.collections import PolyCollection
 
 from hairline import entities
-from hairline.charts.common import check_columns, check_numeric, humanise
+from hairline.charts.common import check_columns, check_numeric, humanise, titled
 from hairline.charts.time_of_day import (
     MINUTES,
     add_caption,
@@ -116,7 +116,8 @@ def draw_shading(result: HairlineFigure, index: int, name: str, peaks: np.ndarra
             low, high = hour_span(int(bin_index), bin_minutes)
             polygons.append([(low, level - half), (high, level - half), (high, level + half), (low, level + half)])
             faces.append(ramp[step_index(share, steps)])
-            result.hover(index, f"{name or 'Count'} {level}", color, (low, level - half, high, level + half),
+            series = name or word("count_column")
+            result.hover(index, f"{series} {level}", color, (low, level - half, high, level + half),
                          f"{name + ': ' if name else ''}{format_number(level, 0)}, {clock(low)}–{clock(high)}: "
                          f"{format_percent(share, 0)}")
     result.axes[index].add_collection(PolyCollection(polygons, facecolors=faces, edgecolors="none", linewidths=0,
@@ -155,7 +156,8 @@ def levels(data: pd.DataFrame, time: str, count: str | None = None, *, end: str 
     tallest = max(int(peaks.max()) for _, peaks in groups) + 1
 
     def make() -> HairlineFigure:
-        made = figure(title or f"{humanise(count or 'people')} over the day", subtitle=subtitle_text,
+        named = humanise(count) if count else titled("people")
+        made = figure(title or titled("over_day", value=named), subtitle=subtitle_text,
                       caption=caption, size=size, height_mm=40, panels=len(groups), layout="rows", sharey=False)
         made.min_plot = len(groups) * max(tallest, rules["min_rows"]) * rules["row_pitch"]
         return made

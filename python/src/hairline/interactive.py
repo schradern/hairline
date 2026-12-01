@@ -17,7 +17,7 @@ from matplotlib.container import BarContainer
 
 from hairline.fonts import face_weight
 from hairline.marks import FIXED_WIDTH_IDS, SECONDARY_ID, STATIC_ID
-from hairline.numbers import auto_digits, format_number, format_percent, snap_noise, word
+from hairline.numbers import auto_digits, format_number, format_percent, locale_symbols, snap_noise, word
 from hairline.settings import role_size
 from hairline.tokens import load_tokens
 
@@ -60,7 +60,8 @@ def date_texts(values, zone) -> list[str]:
                for value in values]
     seconds = any(moment.second for moment in moments)
     timed = seconds or any((moment.hour, moment.minute) != (0, 0) for moment in moments)
-    shape = "%Y-%m-%d %H:%M:%S" if seconds else "%Y-%m-%d %H:%M" if timed else "%Y-%m-%d"
+    day = locale_symbols(None)["date_format"]
+    shape = f"{day} %H:%M:%S" if seconds else f"{day} %H:%M" if timed else day
     return [moment.strftime(shape) for moment in moments]
 
 
@@ -74,6 +75,11 @@ def x_texts(figure: HairlineFigure, index: int, ax, values) -> list[str]:
     if is_date_axis(ax.xaxis):
         return date_texts(values, ax.xaxis.get_units())
     return axis_number_texts(figure, index, "x", values)
+
+
+def pair_separator(figure: HairlineFigure) -> str:
+    """What joins two values in a tooltip: a comma, or a semicolon where the comma is the decimal mark (de)."""
+    return locale_symbols(figure.settings.locale)["pair_separator"]
 
 
 def clock_text(hours: float) -> str:
@@ -187,7 +193,7 @@ def line_targets(figure: HairlineFigure, index: int, ax, to_pt) -> list[dict]:
         found.append({"name": name, "color": to_hex(line.get_color()),
                       "marks": [{"line": [to_pt(ax, point) for point in path], "width": line.get_linewidth()}
                                 for path in paths],
-                      "tips": [{"at": to_pt(ax, point), "text": tip_text(name, f"{x}, {y}")}
+                      "tips": [{"at": to_pt(ax, point), "text": tip_text(name, f"{x}{pair_separator(figure)}{y}")}
                                for point, x, y in zip(xy, xs, ys, strict=True)]})
     return found
 
@@ -206,7 +212,7 @@ def point_targets(figure: HairlineFigure, index: int, ax, to_pt) -> list[dict]:
         ys = axis_number_texts(figure, index, "y", offsets[:, 1])
         found.append({"name": name, "color": to_hex(collection.get_facecolor()[0]),
                       "marks": [{"dot": to_pt(ax, point), "r": radius} for point in offsets],
-                      "tips": [{"at": to_pt(ax, point), "text": tip_text(name, f"{x}, {y}")}
+                      "tips": [{"at": to_pt(ax, point), "text": tip_text(name, f"{x}{pair_separator(figure)}{y}")}
                                for point, x, y in zip(offsets, xs, ys, strict=True)]})
     return found
 
@@ -236,7 +242,7 @@ def bar_targets(figure: HairlineFigure, index: int, ax, to_pt) -> list[dict]:
         labels = category_texts(figure, index, "y" if horizontal else "x", centres)
         for mark, label, value in zip(marks, labels, texts, strict=True):
             x, y, width, height = mark["rect"]
-            tips.append({"at": [x + width / 2, y], "text": tip_text(name, f"{label}, {value}")})
+            tips.append({"at": [x + width / 2, y], "text": tip_text(name, f"{label}{pair_separator(figure)}{value}")})
         found.append({"name": name, "color": to_hex(patches[0].get_facecolor()) if marks else "#000000",
                       "marks": marks, "tips": tips})
     return found
@@ -425,8 +431,8 @@ def figure_html(svg: str, targets: dict, family: str, alt: str = "", assets: boo
             f'<script>{asset("hairline.js")}</script></figure>')
 
 
-def page(title: str, fragment: str, surface: str = "#ffffff") -> str:
+def page(title: str, fragment: str, surface: str = "#ffffff", locale: str = "en") -> str:
     safe = title.replace("&", "&amp;").replace("<", "&lt;")
-    return (f'<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
+    return (f'<!doctype html>\n<html lang="{locale}"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width, initial-scale=1"><title>{safe}</title>'
             f'<style>body{{margin:0;padding:16px;background:{surface}}}</style></head><body>{fragment}</body></html>\n')

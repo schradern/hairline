@@ -124,8 +124,8 @@ km_layers <- function(layers, colours, median_line) {
 #'   `time` may also be a formula `Surv(time, event) ~ group`.
 #' @param by Grouping column; one curve per group.
 #' @param title,subtitle,caption Frame texts.
-#' @param x_title Axis title under the x-axis.
-#' @param endpoint Panel header name, e.g. `"Overall survival"`.
+#' @param x_title Axis title under the x-axis; `NULL` gives "Time" in the session's locale.
+#' @param endpoint Panel header name, e.g. `"Overall survival"`; `NULL` gives "Survival" in the session's locale.
 #' @param median_line Draw the dotted 50 % line.
 #' @param stats Named character vector of key numbers, e.g. `c(HR = "0.64 [0.45, 0.91]")`.
 #' @param at_risk Show the number at risk.
@@ -144,7 +144,7 @@ km_layers <- function(layers, colours, median_line) {
 #' hl_kaplan_meier(trial, "months", "died", by = "arm", x_title = "Months since discharge")
 #' @export
 hl_kaplan_meier <- function(data, time = NULL, event = NULL, by = NULL, title = NULL, subtitle = NULL, caption = NULL,
-                            x_title = "Time", endpoint = "Survival", median_line = TRUE, stats = character(),
+                            x_title = NULL, endpoint = NULL, median_line = TRUE, stats = character(),
                             at_risk = TRUE, times = NULL, order = NULL, test = TRUE, colors = NULL, reference = NULL,
                             highlight = NULL, key_title = NULL, reference_legend = FALSE) {
   if (inherits(time, "formula")) {
@@ -153,12 +153,15 @@ hl_kaplan_meier <- function(data, time = NULL, event = NULL, by = NULL, title = 
     event <- as.character(sides$left[[3]])
     by <- if (length(sides$right)) sides$right[1] else NULL
   }
-  title <- title %||% if (is.null(by)) endpoint else paste(endpoint, "by", gsub("_", " ", by))
+  endpoint <- endpoint %||% titled("survival")
+  x_title <- x_title %||% word("km_time")
+  title <- title %||% if (is.null(by)) endpoint else titled("by", value = endpoint, group = joined(by))
   estimates <- if (inherits(data, "survfit")) km_from_fit(data) else km_from_data(data, time, event, by, order)
   if (!length(estimates)) stop("hairline: kaplan_meier: no rows to draw", call. = FALSE)
-  if (!inherits(data, "survfit") && !is.null(by) && test && !any(startsWith(tolower(names(stats)), "log-rank"))) {
+  if (!inherits(data, "survfit") && !is.null(by) && test && !any(km_is_log_rank(names(stats)))) {
     shown <- if (length(order)) data[as.character(data[[by]]) %in% as.character(order), , drop = FALSE] else data
-    stats <- c(stats, `Log-rank` = logrank_text(shown[[time]], shown[[event]], shown[[by]]))
+    test <- logrank_text(shown[[time]], shown[[event]], shown[[by]])
+    if (!is.null(test)) stats <- c(stats, stats::setNames(test, word("km_log_rank")))
   }
   grouped <- !is.null(by) || length(estimates) > 1
   names <- vapply(estimates, function(estimate) if (nzchar(estimate$name)) estimate$name else endpoint, character(1))
@@ -170,11 +173,12 @@ hl_kaplan_meier <- function(data, time = NULL, event = NULL, by = NULL, title = 
   digits <- median_digits(lapply(estimates, `[[`, "table"))
   medians <- paste(vapply(estimates, function(estimate) {
     median <- km_median(estimate$table)
-    if (is.null(median)) "not reached" else hl_format_number(median, digits)
-  }, character(1)), collapse = " vs ")
+    if (is.null(median)) word("km_unreached") else hl_format_number(median, digits)
+  }, character(1)), collapse = word("km_vs"))
   plot <- ggplot2::ggplot() + km_layers(km_layer_data(estimates), colours, median_line) +
     ggplot2::labs(title = title, subtitle = subtitle, caption = caption, x = x_title, y = NULL) + theme_hairline() +
-    scale_y_hairline(percent = TRUE) + hl_panel_header(name = endpoint, stats = c(Median = medians, stats))
+    scale_y_hairline(percent = TRUE) +
+    hl_panel_header(name = endpoint, stats = c(stats::setNames(medians, word("median")), stats))
   if (!grouped) plot <- plot + hl_legend(list())
   if (at_risk && any(vapply(estimates, function(estimate) isTRUE(estimate$delayed), logical(1)))) {
     warning(paste("hairline: kaplan_meier: the fit has delayed entry, and a survfit keeps no entry times, so the",
@@ -187,7 +191,7 @@ hl_kaplan_meier <- function(data, time = NULL, event = NULL, by = NULL, title = 
       list(label = names[index], colour = unname(colours[index]), x = moments,
            text = vapply(counts, hl_format_number, character(1), digits = auto_digits(counts)))
     })
-    plot@meta$hairline_table <- list(heading = "Number at risk", rows = rows)
+    plot@meta$hairline_table <- list(heading = word("km_at_risk"), rows = rows)
   }
   plot <- chart_options(plot, "kaplan_meier", names, reference = reference, reference_legend = reference_legend,
                         key_title = key_title)

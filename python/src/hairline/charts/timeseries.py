@@ -17,8 +17,10 @@ from hairline.charts.common import (
     clip_caption,
     clip_limits,
     humanise,
+    joined,
     ordered_names,
     partial_caption,
+    titled,
     with_caption,
 )
 from hairline.charts.options import Reference, apply_options
@@ -34,7 +36,7 @@ from hairline.figure import HairlineFigure, figure
 from hairline.focus import REFERENCE_ID
 from hairline.fonts import families
 from hairline.marks import SECONDARY_ID, lone_color
-from hairline.numbers import format_number, format_percent
+from hairline.numbers import format_number, format_percent, word
 from hairline.settings import current_settings, role_size
 from hairline.tokens import load_tokens
 
@@ -169,7 +171,7 @@ def legend_items(raw: bool, period_mean: bool, bands: Sequence[Mapping], labels:
     items = [("thin", neutral["ink"], labels["raw"])] if raw else []
     items += summary_legend_items(marks) if marks else [("line", neutral["ink"], labels["mean"])]
     if period_mean:
-        items.append(("dash", neutral["muted"], "Period mean"))
+        items.append(("dash", neutral["muted"], word("period_mean")))
     if labels["threshold"]:
         items.append(("dash", load_tokens()["reference"]["color"], labels["threshold"]))
     items += [("band", neutral["band"], band["label"]) for band in bands[:1] if band.get("label")]
@@ -183,7 +185,7 @@ def timeseries(data: pd.DataFrame, x: str, y: str, by: str | None = None, *, tit
                stats: Sequence[str] = ("mean", "median"), share_label: str | None = None, key: str | None = None,
                key_panels: Sequence[str] | None = None, highlight: Sequence[str] | None = None,
                qualifiers: Mapping[str, str] | None = None, bands: Sequence[Mapping] = (),
-               events: Sequence[Mapping] = (), order: Sequence[str] | None = None, raw_label: str = "Raw values",
+               events: Sequence[Mapping] = (), order: Sequence[str] | None = None, raw_label: str | None = None,
                mean_label: str | None = None, colors: Mapping[str, str] | None = None,
                size: str = "double", partial: Mapping[str, str] | None = None, color_by: str | None = None,
                dimension: str | None = None, clip: float | tuple[float | None, float | None] | None = None,
@@ -209,7 +211,8 @@ def timeseries(data: pd.DataFrame, x: str, y: str, by: str | None = None, *, tit
     check_marks(bands, events)
     marks = checked_summary(summary)
     data = with_iso_dates(data, x)
-    title = title or (f"{humanise(y)} by {str(by).replace('_', ' ')}" if by else f"{humanise(y)} over time")
+    title = title or (titled("by", value=humanise(y), group=joined([by])) if by else
+                      titled("over_time", value=humanise(y)))
     groups = groups_of(data, by, order, "timeseries")
     every = pd.concat([rows[y] for _, rows in groups]).dropna().to_numpy(dtype=float)
     limits = clip_limits(every, clip, "timeseries")
@@ -246,7 +249,8 @@ def timeseries(data: pd.DataFrame, x: str, y: str, by: str | None = None, *, tit
     if highlight:
         result.highlight(panels=list(highlight))
     result.description = timeseries_description(lines, percent, current_settings().locale)
-    labels = {"raw": raw_label, "threshold": threshold_legend, "mean": mean_label or f"Rolling mean ({window})"}
+    labels = {"raw": raw_label or word("raw_values"), "threshold": threshold_legend,
+              "mean": mean_label or word("rolling_mean", window=format_number(window, 0))}
     result.legend(legend_items(raw and not marks, period_mean, list(bands), labels, marks))
     return apply_options(result, "timeseries", x_title=x_title, y_title=y_title, reference=reference,
                          reference_legend=reference_legend, key_title=key_title)

@@ -107,7 +107,8 @@ report_html <- function(report) {
   } else {
     ""
   }
-  paste0('<!doctype html>\n<html><head><meta charset="utf-8"><title>', html_escaped(report$title %||% "Report"),
+  paste0('<!doctype html>\n<html lang="', hl_settings()$locale, '"><head><meta charset="utf-8"><title>',
+         html_escaped(report$title %||% titled("report")),
          "</title><style>body{margin:0 auto;max-width:760px;padding:24px;font-family:sans-serif}",
          ".hl-item{margin:0 0 32px}figcaption{font-size:0.9em;margin-top:6px}</style>", assets, "</head><body>",
          paste(parts, collapse = ""), "</body></html>\n")

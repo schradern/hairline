@@ -7,7 +7,7 @@ from collections.abc import Sequence
 import pandas as pd
 
 from hairline.charts.arcs_geometry import arcs_drawing
-from hairline.charts.common import flow_rows, humanise, with_counts
+from hairline.charts.common import flow_rows, humanise, joined, titled, with_counts
 from hairline.charts.diagrams_alt import arcs_description
 from hairline.drawing import fit_height
 from hairline.figure import HairlineFigure, figure
@@ -60,8 +60,8 @@ def arcs(data: pd.DataFrame, source: str, target: str, value: str | None = None,
     """Flows between nodes as arcs above a baseline; without `value` each row counts once. `key_title` names the
     width key (the value's name, or "Count")."""
     spec = arcs_spec(data, source, target, value, order, key_title)
-    label = humanise(value) if value else "Count"
-    result = figure(title or f"{label} from {str(source).replace('_', ' ')} to {str(target).replace('_', ' ')}",
+    label = humanise(value) if value else word("count_column")
+    result = figure(title or titled("from_to", value=label, source=joined([source]), target=joined([target])),
                     subtitle=subtitle, caption=caption, size=size)
     result.description = arcs_description(spec, current_settings().locale)
     result.draw(0, lambda box, measure, style: arcs_drawing(spec, box, measure, style))

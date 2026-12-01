@@ -3,7 +3,8 @@
 
 scatter_stats <- function(x, y) {
   c(n = hl_format_number(length(x), 0), r = hl_format_number(pearson_test(x, y)[1], 2),
-    Slope = hl_format_number(linear_fit(x, y)$slope, significant_places(linear_fit(x, y)$slope)))
+    stats::setNames(hl_format_number(linear_fit(x, y)$slope, significant_places(linear_fit(x, y)$slope)),
+                    word("slope")))
 }
 
 scatter_fit_layers <- function(x, y, facet = NULL) {
@@ -119,7 +120,7 @@ hl_scatter <- function(data, x, y, by = NULL, title = NULL, subtitle = NULL, cap
                                        stats = scatter_stats(shown[[x]], shown[[y]]))
       plot <- plot + scatter_fit_layers(shown[[x]], shown[[y]], tag) +
         hl_panel_header(panel = if (is.null(facet)) NULL else panel,
-                        name = if (is.null(facet)) "Linear fit" else panel, stats = fits[[length(fits)]]$stats)
+                        name = if (is.null(facet)) word("linear_fit") else panel, stats = fits[[length(fits)]]$stats)
     } else if (!is.null(facet)) {
       plot <- plot + hl_panel_header(panel = panel, name = panel)
     }
@@ -129,7 +130,7 @@ hl_scatter <- function(data, x, y, by = NULL, title = NULL, subtitle = NULL, cap
   }
   # Limits end on a break, so a point at the limit would be cut in half by the panel's edge.
   plot <- plot + ggplot2::coord_cartesian(clip = "off") +
-    ggplot2::labs(title = title %||% paste(humanise(y), "and", gsub("_", " ", x)), subtitle = subtitle,
+    ggplot2::labs(title = title %||% word("pair_name", first = humanise(y), second = joined(x)), subtitle = subtitle,
                   caption = with_caption(caption, note, kept$note), x = humanise(x), y = humanise(y)) +
     theme_hairline()
   if (percent) plot <- plot + scale_y_hairline(percent = TRUE)

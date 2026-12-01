@@ -237,7 +237,7 @@ def test_tooltips_keep_the_locale_the_figure_was_made_in():
     figure.ax.plot([1.1, 2.2], [1.1, 2.2], label="Series")
     hl.use(locale="en")
     texts = [tip["text"] for tip in figure_targets(figure)["series"][0]["tips"]]
-    assert texts == ["Series: 1,1, 1,1", "Series: 2,2, 2,2"]
+    assert texts == ["Series: 1,1; 1,1", "Series: 2,2; 2,2"]
 
 
 def test_tiff_names_its_figure(tmp_path):

@@ -9,7 +9,7 @@ study_is_missing <- function(values) {
 }
 
 level_text <- function(values) {
-  if (is.logical(values)) return(ifelse(values, "Yes", "No"))
+  if (is.logical(values)) return(ifelse(values, word("yes"), word("no")))
   if (is.numeric(values)) {
     # 15 significant digits, never in scientific notation, and -0 is 0: the same text in both languages.
     values[!is.na(values) & values == 0] <- 0

@@ -19,7 +19,9 @@ from hairline.charts.common import (
     coarse_groups,
     drop_small,
     humanise,
+    joined,
     series_colors,
+    titled,
     with_caption,
     within,
 )
@@ -310,7 +312,7 @@ def spread(data: pd.DataFrame, group: str, value: str, *, title: str | None = No
                            mean=mean, sort=sort, reference=reference, highlight=highlight, summary=summary,
                            compare=compare, columns=columns)
     spec["numbers"] = check_numbers(numbers, "spread")
-    result = figure(title or f"{humanise(value)} by {str(group).replace('_', ' ')}", subtitle=subtitle,
+    result = figure(title or titled("by", value=humanise(value), group=joined([group])), subtitle=subtitle,
                     caption=with_caption(caption, *spec["notes"]), size=size)
     result.description = spec["description"]
     result.draw(0, lambda box, measure, style: spread_drawing(spec, box, measure, style))

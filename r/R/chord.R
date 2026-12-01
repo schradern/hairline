@@ -151,9 +151,9 @@ chord_drawing <- function(spec, box, measure, style) {
 hl_chord <- function(data, source, target, value = NULL, title = NULL, subtitle = NULL, caption = NULL, order = NULL,
                      colors = NULL) {
   spec <- chord_spec(data, source, target, value, order, colors)
-  label <- if (is.null(value)) "Count" else humanise(value)
+  label <- if (is.null(value)) word("count_column") else humanise(value)
   plot <- ggplot2::ggplot() + ggplot2::geom_blank() +
-    ggplot2::labs(title = title %||% paste(label, "between", gsub("_", " ", source), "and", gsub("_", " ", target)),
+    ggplot2::labs(title = title %||% titled("between", value = label, first = joined(source), second = joined(target)),
                   subtitle = subtitle, caption = caption, x = NULL, y = NULL) + theme_hairline(axes = FALSE)
   plot@meta$hairline_drawing <- function(box, measure, style) chord_drawing(spec, box, measure, style)
   plot@meta$hairline_fit_height <- "grow"

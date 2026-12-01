@@ -9,6 +9,8 @@ from collections.abc import Mapping, Sequence
 import numpy as np
 import pandas as pd
 
+from hairline.numbers import locale_symbols, word
+
 
 def check_columns(data: pd.DataFrame, columns: Sequence[str | None]) -> None:
     for column in columns:
@@ -114,9 +116,10 @@ def flow_rows(data: pd.DataFrame, source: str, target: str, value: str, chart: s
 
 
 def fold_other(labels: Sequence[str], values: Sequence[float], keep: int = 7,
-               other: str = "Other") -> tuple[list[str], list[float]]:
-    """More than `keep` entries: the `keep - 1` largest stay in given order, the rest sum into `other`. An entry
-    already named `other` always joins the rest, so the chart never shows two of them."""
+               other: str | None = None) -> tuple[list[str], list[float]]:
+    """More than `keep` entries: the `keep - 1` largest stay in given order, the rest sum into `other` ('Other' in
+    the locale). An entry already named `other` always joins the rest, so the chart never shows two of them."""
+    other = other or word("other")
     labels, values = list(labels), list(values)
     if len(labels) <= keep:
         return labels, values
@@ -127,9 +130,6 @@ def fold_other(labels: Sequence[str], values: Sequence[float], keep: int = 7,
     return [labels[index] for index in kept] + [other], [values[index] for index in kept] + [rest]
 
 
-COUNT = "Count"
-
-
 def humanise(name: str) -> str:
     """A column name as words: 'length_of_stay' -> 'Length of stay'."""
     words = str(name).replace("_", " ").replace(".", " ").strip()
@@ -137,17 +137,29 @@ def humanise(name: str) -> str:
 
 
 def joined(names: Sequence[str]) -> str:
+    """Column names as words in a title: 'ward', 'ward and arm', 'a, b and c' ('und' in de)."""
     names = [str(name).replace("_", " ") for name in names]
-    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} {word('and')} {names[-1]}"
 
 
-COUNT_NAMES = (COUNT, "Rows", "Row count")
+def titled(kind: str, **fields: str) -> str:
+    """A default title in the session's locale: titled("by", value="Stay", group="ward") reads 'Stay by ward'."""
+    return word(f"title_{kind}", None, **fields)
+
+
+def lowered(text: str) -> str:
+    """A label inside a title, lower-cased where the locale writes nouns in lower case ('effects by study'); a
+    German noun keeps its capital."""
+    return text.lower() if locale_symbols(None)["lowercase_labels"] else text
 
 
 def count_column(data: pd.DataFrame) -> str:
-    """A name for the row counts that no data column has: Count, else Rows, else Row count, else numbered."""
+    """A name for the row counts that no data column has: Count, else Rows, else Row count, else numbered (in the
+    locale: Anzahl, Zeilen, Zeilenzahl)."""
     taken = {str(column) for column in data.columns}
-    candidates = [*COUNT_NAMES, *(f"{COUNT} {index}" for index in range(2, len(taken) + 3))]
+    count = word("count_column")
+    candidates = [count, word("count_rows"), word("count_row_count"),
+                  *(f"{count} {index}" for index in range(2, len(taken) + 3))]
     return next(name for name in candidates if name not in taken)
 
 

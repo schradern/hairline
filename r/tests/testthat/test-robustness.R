@@ -173,7 +173,7 @@ test_that("tooltips keep the locale the plot was made in", {
     ggplot2::labs(title = "T") + theme_hairline()
   hl_use(brand = FALSE, locale = "en")
   tips <- vapply(interactive_targets(plot)$series[[1]]$tips, `[[`, character(1), "text")
-  expect_match(tips[1], "1,1, 1,1", fixed = TRUE)
+  expect_match(tips[1], "1,1; 1,1", fixed = TRUE)
 })
 
 test_that("html embeds the requested font, not the bundled one", {

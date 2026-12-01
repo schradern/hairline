@@ -63,9 +63,14 @@ count_share <- function(count, total) {
   sprintf("%s (%s)", hl_format_number(count, 0), share)
 }
 
-listed_text <- function(items) {
-  if (length(items) == 1) items else paste(paste(items[-length(items)], collapse = ", "), "and", items[length(items)])
+# "a, b and c", "a, b und c" in de.
+listed_text <- function(items, locale = NULL) {
+  if (length(items) == 1) return(items)
+  paste(paste(items[-length(items)], collapse = ", "), word("and", locale), items[length(items)])
 }
+
+# A statistic's name in a table row: "median (IQR)", "Median (IQR)" in de.
+study_stat_label <- function(stat, locale = NULL) word(paste0("study_", stat), locale)
 
 share_of <- function(count, total) if (total) count / total else NA_real_
 
@@ -74,10 +79,6 @@ study_mean_text <- function(mean, digits, whole) {
   if (is.na(mean)) return(study_empty)
   hl_format_number(snap_noise(mean), digits + if (whole) 1 else 0)
 }
-
-study_missing_nouns <- c(variable = "a value", group = "a group", date = "a date")
-
-study_other_groups <- "in groups not named in order"
 
 # " 39 of 40 participants; 1 without a value was left out." from a result's rows; empty when none were. With
 # `in_overall`, rows without a group or in other groups are not left out (they count in Overall).
@@ -96,22 +97,24 @@ left_out_text <- function(rows, nouns, in_overall = FALSE) {
   roles <- setdiff(names(rows$missing), if (in_overall) "group")
   counts <- c(vapply(roles, function(role) rows$missing[[role]], numeric(1), USE.NAMES = FALSE),
               if (in_overall) 0 else rows$other_groups %||% 0)
-  lead <- sprintf(" %s of %s;", hl_format_number(rows$analysed, 0), counted_text(rows$total, nouns))
-  parts_text(counts, c(paste("without", study_missing_nouns[roles]), study_other_groups), lead, c("was", "were"),
-             "left out")
+  lead <- word("study_of_total", analysed = hl_format_number(rows$analysed, 0), total = counted_text(rows$total, nouns))
+  labels <- c(vapply(roles, function(role) word(paste0("study_without_", role)), character(1), USE.NAMES = FALSE),
+              word("study_other_groups"))
+  parts_text(counts, labels, lead, "study_left_out")
 }
 
 # " 1 without a group is counted in Overall only."; empty when every row is in a group of the study.
-overall_only_text <- function(rows) {
-  parts_text(c(rows$missing$group %||% 0, rows$other_groups %||% 0), c("without a group", study_other_groups), "",
-             c("is", "are"), "counted in Overall only")
+overall_only_text <- function(rows, overall) {
+  parts_text(c(rows$missing$group %||% 0, rows$other_groups %||% 0),
+             c(word("study_without_group"), word("study_other_groups")), "", "study_overall_only", overall = overall)
 }
 
-# "<lead> 2 without a value and 1 without a group were <tail>." over the nonzero counts; empty without any.
-parts_text <- function(counts, labels, lead, verbs, tail) {
+# "<lead> 2 without a value and 1 without a group were left out." over the nonzero counts, from the words
+# `<key>_one` and `<key>_many`; empty without any. As Python's parts_text().
+parts_text <- function(counts, labels, lead, key, ...) {
   shown <- counts > 0
   if (!any(shown)) return("")
-  verb <- if (sum(counts[shown]) == 1) verbs[1] else verbs[2]
+  number <- if (sum(counts[shown]) == 1) "one" else "many"
   parts <- paste(vapply(counts[shown], hl_format_number, character(1), digits = 0), labels[shown])
-  sprintf("%s %s %s %s.", lead, listed_text(parts), verb, tail)
+  paste0(lead, " ", word(paste0(key, "_", number), items = listed_text(parts), ...), ".")
 }

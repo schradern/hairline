@@ -14,7 +14,8 @@ judgement_of <- function(value, study, domain) {
   judgement_synonyms[[key]]
 }
 
-risk_of_bias_spec <- function(data, study, domain = NULL, judgement = NULL, domains = NULL, overall = "Overall") {
+risk_of_bias_spec <- function(data, study, domain = NULL, judgement = NULL, domains = NULL, overall = TRUE) {
+  overall <- if (isTRUE(overall)) word("study_overall") else if (isFALSE(overall)) NULL else overall
   if (!is.null(domains)) {
     check_columns(data, c(study, domains))
     check_labels(data, study, "risk of bias")
@@ -63,7 +64,7 @@ risk_segments <- function(counts, left, right, top, height, colours, measure, st
     inner_left <- start + if (start > left) gap / 2 else 0
     inner_right <- end - if (end < right - 1e-9) gap / 2 else 0
     fill <- colours[[judgement_levels[index]]]
-    label <- hl_tokens()$risk_of_bias$labels[[judgement_levels[index]]]
+    label <- word(paste0("rob_", judgement_levels[index]))
     segment <- list(kind = "polygon", role = judgement_levels[index], fill = fill,
                     points = rbind(c(inner_left, top), c(inner_right, top), c(inner_right, top + height),
                                    c(inner_left, top + height)))
@@ -144,7 +145,8 @@ risk_of_bias_drawing <- function(spec, box, measure, style) {
 #' @param study Study column.
 #' @param domain,judgement Columns of a long table.
 #' @param domains Domain columns of a wide table, in place of `domain` and `judgement`.
-#' @param overall Name of the overall row; `NULL` leaves it out.
+#' @param overall Name of the overall row; `TRUE` names it "Overall" in the session's locale, `NULL` or `FALSE`
+#'   leaves it out.
 #' @param title,subtitle,caption Frame texts.
 #' @return A ggplot with the hairline frame.
 #' @examples
@@ -152,15 +154,15 @@ risk_of_bias_drawing <- function(spec, box, measure, style) {
 #'                      Reporting = c("Low", "High"), check.names = FALSE)
 #' hl_risk_of_bias(trials, "study", domains = c("Randomisation", "Reporting"))
 #' @export
-hl_risk_of_bias <- function(data, study, domain = NULL, judgement = NULL, domains = NULL, overall = "Overall",
+hl_risk_of_bias <- function(data, study, domain = NULL, judgement = NULL, domains = NULL, overall = TRUE,
                             title = NULL, subtitle = NULL, caption = NULL) {
   spec <- risk_of_bias_spec(data, study, domain, judgement, domains, overall)
-  labels <- hl_tokens()$risk_of_bias$labels
   key <- lapply(judgement_levels, function(level) {
-    list(kind = "square", colour = spec$colors[[level]], label = labels[[level]])
+    list(kind = "square", colour = spec$colors[[level]], label = word(paste0("rob_", level)))
   })
   plot <- ggplot2::ggplot() + ggplot2::geom_blank() +
-    ggplot2::labs(title = title %||% "Risk of bias", subtitle = subtitle, caption = caption, x = NULL, y = NULL) +
+    ggplot2::labs(title = title %||% titled("risk_of_bias"), subtitle = subtitle, caption = caption, x = NULL,
+                  y = NULL) +
     theme_hairline(axes = FALSE) + hl_legend(key)
   plot@meta$hairline_drawing <- function(box, measure, style) risk_of_bias_drawing(spec, box, measure, style)
   plot@meta$hairline_fit_height <- TRUE

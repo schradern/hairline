@@ -6,13 +6,22 @@ from typing import TYPE_CHECKING
 
 import pandas as pd
 
+from hairline.charts.common import titled
 from hairline.charts.timeseries import iso_datetimes, timeseries
-from hairline.numbers import format_number, is_whole
+from hairline.numbers import format_number, is_whole, word
 from hairline.study.columns import is_missing, is_text, numbers
 from hairline.study.compare import present_rows, require_values
 from hairline.study.describe import counted_rows, group_role, subsets
 from hairline.study.result import Result, figure_for
-from hairline.study.summaries import digits_for, left_out_text, listed, mean_text, summary_numbers, summary_text
+from hairline.study.summaries import (
+    digits_for,
+    left_out_text,
+    listed,
+    mean_text,
+    stat_label,
+    summary_numbers,
+    summary_text,
+)
 
 if TYPE_CHECKING:
     from hairline.study.model import Study
@@ -55,7 +64,7 @@ def over_time(study: Study, date: str, value: str, window: int = 7, size: str = 
 
     def draw():
         drawn = timeseries(data.sort_values(date), x=date, y=value, by=key if study.group else None, order=names,
-                           window=window, title=f"{study.label(value)} over time", size=size)
+                           window=window, title=titled("over_time", value=study.label(value)), size=size)
         if study.measure(value):
             drawn.y_title(study.measure(value))
         return drawn
@@ -63,6 +72,8 @@ def over_time(study: Study, date: str, value: str, window: int = 7, size: str = 
     means = [mean_text(found[name]["mean"], digits, whole) for name in names]
     parts = listed([f"{name} {mean}" for name, mean in zip(names, means, strict=True)])
     counted = counted_rows(study, {"variable": value, **group_role(study), "date": date})
-    text = f"{label}, mean over the period: {parts}." + left_out_text(counted, ("row", "rows"))
-    return Result(figure, pd.DataFrame(rows, columns=["Group", "n", "mean (SD)", "median (IQR)"]),
+    text = word("over_time_mean", label=label, parts=parts) + \
+        left_out_text(counted, (word("study_row_one"), word("study_row_many")))
+    columns = [word("study_group"), "n", stat_label("mean_sd"), stat_label("median_iqr")]
+    return Result(figure, pd.DataFrame(rows, columns=columns),
                   dict(zip(names, means, strict=True)), text, {"rows": counted, "groups": found})

@@ -275,8 +275,8 @@ bar_layers <- function(frames, colours, horizontal, stacked, labels, percent, se
 
 # "Count by unit", or "Count by unit and sex" when bars are split by a second column.
 bars_title <- function(value, category, by) {
-  split <- if (!is.null(by) && !identical(by, category)) paste(" and", gsub("_", " ", by)) else ""
-  paste0(humanise(value), " by ", gsub("_", " ", category), split)
+  groups <- if (!is.null(by) && !identical(by, category)) c(category, by) else category
+  titled("by", value = humanise(value), group = joined(groups))
 }
 
 # One frame per panel. Facets key each category by its facet (each panel has its own categories and their n), so

@@ -14,6 +14,7 @@ from hairline.charts.common import (
     fold_other,
     humanise,
     joined,
+    titled,
     with_counts,
 )
 from hairline.charts.donut_alt import donut_description
@@ -110,7 +111,7 @@ def donut(data: pd.DataFrame, label: str | None = None, value: str | None = None
 
     Without `value`, every row counts once."""
     data, value = with_counts(data, value)
-    title = title or f"{humanise(value)} by {joined(levels or [label])}"
+    title = title or titled("by", value=humanise(value), group=joined(levels or [label]))
     rings = donut_rings(data, label, value, levels, colors=colors, order=order)
     mode = labels or ("outside" if len(rings) == 1 else "key")
     if mode not in LABEL_MODES or (mode == "outside" and len(rings) > 1):

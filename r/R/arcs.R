@@ -154,9 +154,9 @@ arcs_drawing <- function(spec, box, measure, style) {
 hl_arcs <- function(data, source, target, value = NULL, title = NULL, subtitle = NULL, caption = NULL, order = NULL,
                     key_title = NULL) {
   spec <- arcs_spec(data, source, target, value, order, key_title)
-  label <- if (is.null(value)) "Count" else humanise(value)
+  label <- if (is.null(value)) word("count_column") else humanise(value)
   plot <- ggplot2::ggplot() + ggplot2::geom_blank() +
-    ggplot2::labs(title = title %||% paste(label, "from", gsub("_", " ", source), "to", gsub("_", " ", target)),
+    ggplot2::labs(title = title %||% titled("from_to", value = label, source = joined(source), target = joined(target)),
                   subtitle = subtitle, caption = caption, x = NULL, y = NULL) + theme_hairline(axes = FALSE)
   plot@meta$hairline_drawing <- function(box, measure, style) arcs_drawing(spec, box, measure, style)
   plot@meta$hairline_fit_height <- TRUE

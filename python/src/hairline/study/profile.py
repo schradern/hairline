@@ -9,10 +9,11 @@ from typing import TYPE_CHECKING
 import pandas as pd
 
 from hairline.charts.timeseries import iso_datetimes
-from hairline.numbers import format_number
+from hairline.numbers import format_number, word
+from hairline.settings import current_locale
 from hairline.study.columns import is_missing, is_text
 from hairline.study.describe import categorical_rows, numeric_rows
-from hairline.study.profile_strata import MISSING, Stratum, strata
+from hairline.study.profile_strata import Stratum, strata
 from hairline.study.profile_tiles import profile_figure
 from hairline.study.result import Result, figure_for
 from hairline.study.summaries import EMPTY, counted_text, listed
@@ -38,42 +39,49 @@ def date_values(study: Study, name: str) -> pd.Series:
     return parsed
 
 
-def date_rows(study: Study, name: str, dates: pd.Series, parts: list) -> tuple[list[list[str]], dict, dict]:
-    """'Surgery date, first to last' and '2022-01-05 to 2024-12-28' per column (a dash without dates)."""
+def date_rows(study: Study, name: str, dates: pd.Series, parts: list,
+              locale: str) -> tuple[list[list[str]], dict, dict]:
+    """'Surgery date, first to last' and '2022-01-05 to 2024-12-28' per column (a dash without dates), in the
+    locale."""
     found, spans = {}, []
     for label, rows in parts:
         days = dates[dates.index.isin(rows.index)]
-        spans.append(f"{days.min():%Y-%m-%d} to {days.max():%Y-%m-%d}" if len(days) else EMPTY)
+        spans.append(word("profile_span", locale, first=f"{days.min():%Y-%m-%d}", last=f"{days.max():%Y-%m-%d}")
+                     if len(days) else EMPTY)
         found[label] = {"n": len(days), "missing": len(rows) - len(days),
                         "first": days.min() if len(days) else pd.NaT, "last": days.max() if len(days) else pd.NaT}
     values = {name: {label: span for (label, _), span in zip(parts, spans, strict=True)}}
-    return [[f"{study.label(name)}, first to last", *spans]], values, found
+    return [[word("profile_date_row", locale, label=study.label(name)), *spans]], values, found
 
 
-def missing_sentence(study: Study, found: dict) -> str:
+def missing_sentence(study: Study, found: dict, locale: str) -> str:
     """' Missing: Weight 12.'; empty when every value is there."""
-    missing = {name: entry[study.overall]["missing"] for name, entry in found.items()}
-    parts = [f"{study.label(name)} {format_number(count, 0)}" for name, count in missing.items() if count]
-    return f" Missing: {listed(parts)}." if parts else ""
+    missing = {name: entry[study.overall_in(locale)]["missing"] for name, entry in found.items()}
+    parts = [f"{study.label(name)} {format_number(count, 0, locale)}" for name, count in missing.items() if count]
+    return word("profile_missing_values", locale, values=listed(parts, locale)) if parts else ""
 
 
-def counts_sentence(study: Study, groups: list[Stratum], by: str | None) -> str:
+def counts_sentence(study: Study, groups: list[Stratum], by: str | None, locale: str) -> str:
     """'412 patients.', or by group: '412 patients; by sex, 181 Female and 231 Male. 3 without a sex are in
     Overall only.'"""
-    total = counted_text(len(study.data), study.nouns)
+    total = counted_text(len(study.data), study.nouns_in(locale))
     if by is None:
         return f"{total}."
-    named = [stratum for stratum in groups if stratum.name != MISSING]
-    counts = listed([f"{format_number(int(stratum.mask.sum()), 0)} {stratum.name}" for stratum in named])
-    rest = sum(int(stratum.mask.sum()) for stratum in groups if stratum.name == MISSING)
-    left = f" {format_number(rest, 0)} without a {study.in_sentence(by)} are in Overall only." if rest else ""
-    return f"{total}; by {study.in_sentence(by)}, {counts}.{left}"
+    named = [stratum for stratum in groups if not stratum.is_missing]
+    counts = listed([f"{format_number(int(stratum.mask.sum()), 0, locale)} {stratum.name}" for stratum in named],
+                    locale)
+    rest = sum(int(stratum.mask.sum()) for stratum in groups if stratum.is_missing)
+    fields = {"by": study.in_sentence(by, locale), "overall": study.overall_in(locale)}
+    left = "" if not rest else word("profile_overall_only_one", locale, **fields) if rest == 1 else \
+        word("profile_overall_only_many", locale, n=format_number(rest, 0, locale), **fields)
+    return word("profile_counts_by", locale, total=total, by=fields["by"], counts=counts) + left
 
 
-def table_parts(study: Study, groups: list[Stratum], by: str | None) -> list[tuple[str, pd.DataFrame]]:
+def table_parts(study: Study, groups: list[Stratum], by: str | None,
+                locale: str) -> list[tuple[str, pd.DataFrame]]:
     """A column per group of `by`, then Overall (every row); without `by` only Overall."""
-    named = [(stratum.name, study.data[stratum.mask]) for stratum in groups if by and stratum.name != MISSING]
-    return [*named, (study.overall, study.data)]
+    named = [(stratum.name, study.data[stratum.mask]) for stratum in groups if by and not stratum.is_missing]
+    return [*named, (study.overall_in(locale), study.data)]
 
 
 def profile(study: Study, dates: str | Sequence[str] = (), by: str | None = None, size: str = "double") -> Result:
@@ -84,22 +92,23 @@ def profile(study: Study, dates: str | Sequence[str] = (), by: str | None = None
     study.require(list(study.variables), "profile")
     study.require_one_row("profile")
     parsed = {name: date_values(study, name) for name in dict.fromkeys(dates)}
-    groups = strata(study, by)
-    parts = table_parts(study, groups, by)
-    counts = [format_number(len(rows), 0) for _, rows in parts]
+    locale = current_locale()
+    groups = strata(study, by, locale)
+    parts = table_parts(study, groups, by, locale)
+    counts = [format_number(len(rows), 0, locale) for _, rows in parts]
     table, values, found = [["n", *counts]], {"n": {label: count for (label, _), count in zip(parts, counts,
                                                                                                 strict=True)}}, {}
     for name in study.variables:
-        rows, shown, found[name] = (numeric_rows(study, name, parts, ("median_iqr",))
+        rows, shown, found[name] = (numeric_rows(study, name, parts, ("median_iqr",), locale)
                                     if study.types[name] == "numeric" else categorical_rows(study, name, parts))
         table += rows
         values.update(shown)
     for name, column in parsed.items():
-        rows, shown, found[name] = date_rows(study, name, column, parts)
+        rows, shown, found[name] = date_rows(study, name, column, parts, locale)
         table += rows
         values.update(shown)
-    text = counts_sentence(study, groups, by) + missing_sentence(study, found)
-    frame = pd.DataFrame(table, columns=["Characteristic", *[label for label, _ in parts]])
-    named = [stratum.name for stratum in groups if stratum.name not in (None, MISSING)]
+    text = counts_sentence(study, groups, by, locale) + missing_sentence(study, found, locale)
+    frame = pd.DataFrame(table, columns=[word("study_characteristic", locale), *[label for label, _ in parts]])
+    named = [stratum.name for stratum in groups if stratum.name is not None and not stratum.is_missing]
     figure = figure_for("profile", named, "groups", lambda: profile_figure(study, parsed, groups, by, size))
     return Result(figure, frame, values, text, {"n": len(study.data), "variables": found})

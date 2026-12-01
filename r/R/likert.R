@@ -227,7 +227,7 @@ hl_likert <- function(data, item, rating, levels = NULL, split = NULL, bins = NU
                       min_n = NULL, x_title = NULL, facet = NULL, show_n = TRUE) {
   check_size_preset(size)
   check_columns(data, c(item, rating))
-  title <- title %||% paste(humanise(rating), "by", gsub("_", " ", item))
+  title <- title %||% titled("by", value = humanise(rating), group = joined(item))
   if (!is.null(facet)) {
     keyed <- likert_faceted_items(data, item, facet, group, order, reverse)
     data <- keyed$data

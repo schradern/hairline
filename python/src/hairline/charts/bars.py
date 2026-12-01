@@ -18,9 +18,11 @@ from hairline.charts.common import (
     coarse_groups,
     group_names,
     humanise,
+    joined,
     labels_with_n,
     ordered_names,
     partial_caption,
+    titled,
     with_caption,
     with_counts,
     without_small_categories,
@@ -461,8 +463,8 @@ def bars(data: pd.DataFrame, category: str, value: str | None = None, by: str | 
         x_title, y_title = (y_title, x_title) if horizontal else (x_title, y_title)
     options["show_n"] = show_n
     sharex, sharey = bar_sharing(scales, horizontal) if facet else (False, False)
-    split = f" and {str(by).replace('_', ' ')}" if by and by != category else ""
-    result = figure(title or f"{humanise(value)} by {str(category).replace('_', ' ')}{split}", subtitle=subtitle,
+    split = [category, by] if by and by != category else [category]
+    result = figure(title or titled("by", value=humanise(value), group=joined(split)), subtitle=subtitle,
                     caption=with_caption(caption, partial_caption(partial, locale),
                                          word("several_answers", locale) if respondents else None, small),
                     size=size, panels=len(panels),

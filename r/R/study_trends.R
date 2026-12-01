@@ -98,13 +98,14 @@ hl_over_time <- function(study, date, value, window = 7) {
   figure <- study_figure("over_time", names, "groups", function() {
     drawn <- hl_timeseries(data[order(data[[date]]), , drop = FALSE], date, value,
                            by = if (!is.null(study$roles$group)) key, order = names, window = window,
-                           title = paste(study_label(study, value), "over time"))
+                           title = titled("over_time", value = study_label(study, value)))
     if (is.null(unit)) drawn else drawn + ggplot2::labs(y = unit)
   })
   table <- as.data.frame(do.call(rbind, rows), stringsAsFactors = FALSE)
-  names(table) <- c("Group", "n", "mean (SD)", "median (IQR)")
+  names(table) <- c(word("study_group"), "n", study_stat_label("mean_sd"), study_stat_label("median_iqr"))
   counted <- study_counted_rows(study, c(list(variable = value), study_group_role(study), list(date = date)))
-  text <- paste0(sprintf("%s, mean over the period: %s.", study_label_unit(study, value),
-                         listed_text(paste(names, means))), left_out_text(counted, c("row", "rows")))
+  text <- paste0(word("over_time_mean", label = study_label_unit(study, value),
+                      parts = listed_text(paste(names, means))),
+                 left_out_text(counted, c(word("study_row_one"), word("study_row_many"))))
   study_result(figure, table, stats::setNames(as.list(means), names), text, list(rows = counted, groups = found))
 }

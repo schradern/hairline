@@ -124,6 +124,41 @@ def test_profile_by_keeps_rows_without_a_group_as_missing_in_grey():
     assert result.table.iloc[0, -1] == "120"
 
 
+def test_profile_by_counts_one_row_without_a_group_in_the_singular():
+    data = operations().assign(sex=lambda frame: frame["sex"].where(frame.index >= 1))
+    assert "1 without a sex is in Overall only." in cohort_study(data).profile(by="sex").text
+
+
+def test_profile_writes_every_text_in_a_german_figure():
+    data = operations().assign(sex=lambda frame: frame["sex"].where(frame.index >= 3))
+    hl.use(brand=False, locale="de")
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            study = hl.study(data, id="id", variables=["age", "weight", "asa"],
+                             labels={"sex": "Geschlecht", "age": "Alter", "weight": "Gewicht",
+                                     "surgery_date": "Operationsdatum"}, units={"age": "Jahre", "weight": "kg"})
+        result = study.profile(dates="surgery_date", by="sex")
+    finally:
+        hl.use(brand=False)
+    females = int((data["sex"] == "Female").sum())
+    assert result.text == (f"120 Personen; nach Geschlecht: {females} Female und {117 - females} Male. 3 ohne Angabe "
+                           "zu Geschlecht zählen nur zu Gesamt. Fehlend: Gewicht 1.")
+    assert list(result.table.columns) == ["Merkmal", "Female", "Male", "Gesamt"]
+    assert result.table.iloc[1, 0] == "Alter (Jahre), Median (IQR)"
+    assert result.table.iloc[-1, 0] == "Operationsdatum, Zeitraum" and " bis " in result.table.iloc[-1, -1]
+    figure = result.figure
+    assert (figure.title, figure.subtitle) == ("Merkmale der Kohorte", "120 Personen")
+    assert [item.label for item in figure.legend_items][-1] == "Fehlend"
+    headers = figure.headers
+    assert headers[0].stats[0][0] == "Median (IQR)"
+    assert headers[1].qualifier == "1 fehlend"
+    assert headers[3].qualifier == "pro Monat" and headers[3].stats[0][0] == "Zeitraum"
+    assert " bis " in headers[3].stats[0][1]
+    tips = [tip["text"] for entry in figure_targets(figure)["series"] for tip in entry["tips"]]
+    assert any(" bis unter " in text for text in tips)
+
+
 def test_profile_by_refuses_numbers_and_unknown_columns():
     with pytest.raises(ValueError, match="by 'age' holds numbers"):
         cohort_study().profile(by="age")

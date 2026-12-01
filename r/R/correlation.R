@@ -179,7 +179,7 @@ hl_correlation <- function(data, columns = NULL, method = "pearson", title = NUL
   spec <- correlation_spec(data, columns, method)
   key <- as.numeric(unlist(hl_tokens()$correlation$key))
   plot <- ggplot2::ggplot() + ggplot2::geom_blank() +
-    ggplot2::labs(title = title %||% paste(tools::toTitleCase(method), "correlations"), subtitle = subtitle,
+    ggplot2::labs(title = title %||% titled("correlations", method = tools::toTitleCase(method)), subtitle = subtitle,
                   caption = caption, x = NULL, y = NULL) + theme_hairline(axes = FALSE) + hl_legend(list()) +
     hl_legend_ramp(vapply(key, correlation_colour, ""), key, format = "number", limits = c(-1, 1))
   plot@meta$hairline_drawing <- function(box, measure, style) correlation_drawing(spec, box, measure, style)

@@ -11,7 +11,7 @@ import pandas as pd
 from matplotlib.patches import Rectangle
 
 from hairline import entities
-from hairline.charts.common import check_columns, check_labels, humanise, ordered_names
+from hairline.charts.common import check_columns, check_labels, humanise, ordered_names, titled
 from hairline.charts.correlation_geometry import text_color
 from hairline.charts.swimlanes_alt import swimlanes_description
 from hairline.charts.time_of_day import add_legend, clock, first_free, row_layout, separators, target_panels
@@ -110,8 +110,9 @@ def swimlanes(data: pd.DataFrame, row: str | None, start: str, end: str, *, labe
         blocks = [(name, current_settings().neutral["ink"], labels) for name, _, labels in blocks]
 
     def make() -> HairlineFigure:
-        made = figure(title or f"{humanise(row or 'tasks')} over the day", subtitle=subtitle, caption=caption,
-                      size=size, height_mm=40)
+        named = humanise(row) if row else titled("tasks")
+        made = figure(title or titled("over_day", value=named), subtitle=subtitle, caption=caption, size=size,
+                      height_mm=40)
         made.min_plot = len(rows) * load_tokens()["swimlanes"]["row_pitch"]
         return made
     result, (index,) = target_panels(into, panel, 1, make)

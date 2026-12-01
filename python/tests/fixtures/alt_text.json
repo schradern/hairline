@@ -319,7 +319,7 @@
     ]
    },
    "options": {},
-   "alt": "N by unit. Balkendiagramm. Am höchsten: Ward (62); am niedrigsten: ICU (22)."
+   "alt": "N nach unit. Balkendiagramm. Am höchsten: Ward (62); am niedrigsten: ICU (22)."
   },
   {
    "locale": "de",
@@ -352,7 +352,7 @@
    "options": {
     "by": "year"
    },
-   "alt": "N by unit and year. Balkendiagramm. Am höchsten: Ward · 2025 (32); am niedrigsten: ICU · 2024 (10)."
+   "alt": "N nach unit und year. Balkendiagramm. Am höchsten: Ward · 2025 (32); am niedrigsten: ICU · 2024 (10)."
   },
   {
    "locale": "de",
@@ -386,7 +386,7 @@
     "by": "year",
     "stacked": true
    },
-   "alt": "N by unit and year. Balkendiagramm. Am höchsten: Ward (62); am niedrigsten: ICU (22)."
+   "alt": "N nach unit und year. Balkendiagramm. Am höchsten: Ward (62); am niedrigsten: ICU (22)."
   },
   {
    "locale": "de",
@@ -421,7 +421,7 @@
     "stacked": true,
     "percent": true
    },
-   "alt": "N by unit and year. Balkendiagramm. Am höchsten: ICU · 2025 (55 %); am niedrigsten: ICU · 2024 (45 %)."
+   "alt": "N nach unit und year. Balkendiagramm. Am höchsten: ICU · 2025 (55 %); am niedrigsten: ICU · 2024 (45 %)."
   },
   {
    "locale": "de",
@@ -455,7 +455,7 @@
     "by": "year",
     "facet": "year"
    },
-   "alt": "N by unit and year. Balkendiagramm. Am höchsten: 2025 · Ward (32); am niedrigsten: 2024 · ICU (10)."
+   "alt": "N nach unit und year. Balkendiagramm. Am höchsten: 2025 · Ward (32); am niedrigsten: 2024 · ICU (10)."
   },
   {
    "locale": "de",
@@ -489,7 +489,7 @@
     "by": "year",
     "normalize": true
    },
-   "alt": "N by unit and year. Balkendiagramm. Am höchsten: ICU · 2025 (55 %); am niedrigsten: ICU · 2024 (45 %)."
+   "alt": "N nach unit und year. Balkendiagramm. Am höchsten: ICU · 2025 (55 %); am niedrigsten: ICU · 2024 (45 %)."
   },
   {
    "locale": "de",
@@ -510,7 +510,7 @@
     ]
    },
    "options": {},
-   "alt": "N by unit. Balkendiagramm. Am höchsten: a, b, c und 1 weitere (5); am niedrigsten: e (1)."
+   "alt": "N nach unit. Balkendiagramm. Am höchsten: a, b, c und 1 weitere (5); am niedrigsten: e (1)."
   },
   {
    "locale": "de",
@@ -525,7 +525,7 @@
     ]
    },
    "options": {},
-   "alt": "N by unit. Balkendiagramm. Am höchsten: South (3,5 Mrd.); am niedrigsten: North (1,2 Mrd.)."
+   "alt": "N nach unit. Balkendiagramm. Am höchsten: South (3,5 Mrd.); am niedrigsten: North (1,2 Mrd.)."
   },
   {
    "locale": "de",
@@ -542,7 +542,7 @@
     ]
    },
    "options": {},
-   "alt": "N by unit. Balkendiagramm. Am höchsten: ER (20); am niedrigsten: ICU (10)."
+   "alt": "N nach unit. Balkendiagramm. Am höchsten: ER (20); am niedrigsten: ICU (10)."
   },
   {
    "locale": "de",
@@ -555,7 +555,7 @@
     ]
    },
    "options": {},
-   "alt": "N by unit. Balkendiagramm. ICU: 7."
+   "alt": "N nach unit. Balkendiagramm. ICU: 7."
   },
   {
    "locale": "de",
@@ -1613,7 +1613,7 @@
    "options": {
     "by": "unit"
    },
-   "alt": "V by unit. Liniendiagramm. Unit A: von 46 (2025-01-01) auf 49 (2025-12-01), am höchsten am Ende. Unit B: von 54 (2025-01-01) auf 57 (2025-12-01), am höchsten am Ende. Unit C: von 58 (2025-01-01) auf 66 (2025-12-01), am höchsten am Ende."
+   "alt": "V nach unit. Liniendiagramm. Unit A: von 46 (01.01.2025) auf 49 (01.12.2025), am höchsten am Ende. Unit B: von 54 (01.01.2025) auf 57 (01.12.2025), am höchsten am Ende. Unit C: von 58 (01.01.2025) auf 66 (01.12.2025), am höchsten am Ende."
   },
   {
    "locale": "de",
@@ -1737,7 +1737,7 @@
     "by": "unit",
     "window": 3
    },
-   "alt": "V by unit. Liniendiagramm. Unit A: von 46 (2025-01-01) auf 47 (2025-12-01), am höchsten 52 (2025-09-01). Unit B: von 54 (2025-01-01) auf 57 (2025-12-01), am höchsten 59 (2025-08-01). Unit C: von 58 (2025-01-01) auf 69 (2025-12-01), am höchsten am Ende."
+   "alt": "V nach unit. Liniendiagramm. Unit A: von 46 (01.01.2025) auf 47 (01.12.2025), am höchsten 52 (01.09.2025). Unit B: von 54 (01.01.2025) auf 57 (01.12.2025), am höchsten 59 (01.08.2025). Unit C: von 58 (01.01.2025) auf 69 (01.12.2025), am höchsten am Ende."
   },
   {
    "locale": "de",
@@ -1863,7 +1863,7 @@
      "iqr"
     ]
    },
-   "alt": "V over time. Liniendiagramm. Von 54 (2025-01-01) auf 63 (2025-12-01), am höchsten am Ende."
+   "alt": "V im Zeitverlauf. Liniendiagramm. Von 54 (01.01.2025) auf 63 (01.12.2025), am höchsten am Ende."
   },
   {
    "locale": "de",
@@ -2095,7 +2095,7 @@
     "by": "unit",
     "window": 1
    },
-   "alt": "V by unit. Liniendiagramm. Unit A: von 46 (2025-01-01) auf 49 (2025-12-01), am höchsten 54 (2025-08-01). Unit B: von 54 (2025-01-01) auf 63 (2025-12-01), am höchsten am Ende. Unit C: von 58 (2025-01-01) auf 74 (2025-12-01), am höchsten am Ende. Unit D: von 60 (2025-01-01) auf 80 (2025-12-01), am höchsten 81 (2025-11-01). 2 weitere Reihen."
+   "alt": "V nach unit. Liniendiagramm. Unit A: von 46 (01.01.2025) auf 49 (01.12.2025), am höchsten 54 (01.08.2025). Unit B: von 54 (01.01.2025) auf 63 (01.12.2025), am höchsten am Ende. Unit C: von 58 (01.01.2025) auf 74 (01.12.2025), am höchsten am Ende. Unit D: von 60 (01.01.2025) auf 80 (01.12.2025), am höchsten 81 (01.11.2025). 2 weitere Reihen."
   },
   {
    "locale": "de",
@@ -2144,7 +2144,7 @@
     ]
    },
    "options": {},
-   "alt": "V over time. Liniendiagramm. Von 46 (2025-01-01 08:30) auf 49 (2025-12-01 08:30), am höchsten am Ende."
+   "alt": "V im Zeitverlauf. Liniendiagramm. Von 46 (01.01.2025 08:30) auf 49 (01.12.2025 08:30), am höchsten am Ende."
   },
   {
    "locale": "de",
@@ -2232,7 +2232,7 @@
     "by": "unit",
     "window": 2
    },
-   "alt": "V by unit. Liniendiagramm. Unit A: von 46 (1) auf 47 (12), am höchsten 53 (9). Unit B: von 54 (1) auf 59 (12), am höchsten 60 (8)."
+   "alt": "V nach unit. Liniendiagramm. Unit A: von 46 (1) auf 47 (12), am höchsten 53 (9). Unit B: von 54 (1) auf 59 (12), am höchsten 60 (8)."
   },
   {
    "locale": "de",
@@ -2248,7 +2248,7 @@
     ]
    },
    "options": {},
-   "alt": "V over time. Liniendiagramm. 4,5 (2025-01-01)."
+   "alt": "V im Zeitverlauf. Liniendiagramm. 4,5 (01.01.2025)."
   },
   {
    "locale": "de",
@@ -2273,7 +2273,7 @@
     "by": "unit",
     "window": 1
    },
-   "alt": "V by unit. Liniendiagramm. Unit A: von 3 (2025-01-01) auf 5 (2025-02-01), am höchsten am Ende."
+   "alt": "V nach unit. Liniendiagramm. Unit A: von 3 (01.01.2025) auf 5 (01.02.2025), am höchsten am Ende."
   },
   {
    "locale": "de",
@@ -2400,7 +2400,7 @@
      60
     ]
    },
-   "alt": "V by unit. Liniendiagramm. Unit A: von 46 (2025-01-01) auf 49 (2025-12-01), am höchsten 52 (2025-09-01). Unit B: von 54 (2025-01-01) auf 56 (2025-12-01), am höchsten am Ende. Unit C: von 58 (2025-01-01) auf 59 (2025-12-01), am höchsten 59 (2025-11-01)."
+   "alt": "V nach unit. Liniendiagramm. Unit A: von 46 (01.01.2025) auf 49 (01.12.2025), am höchsten 52 (01.09.2025). Unit B: von 54 (01.01.2025) auf 56 (01.12.2025), am höchsten am Ende. Unit C: von 58 (01.01.2025) auf 59 (01.12.2025), am höchsten 59 (01.11.2025)."
   },
   {
    "locale": "de",
@@ -2524,7 +2524,7 @@
     "by": "unit",
     "percent": true
    },
-   "alt": "V by unit. Liniendiagramm. Unit A: von 46 % (2025-01-01) auf 49 % (2025-12-01), am höchsten am Ende. Unit B: von 54 % (2025-01-01) auf 57 % (2025-12-01), am höchsten am Ende. Unit C: von 58 % (2025-01-01) auf 66 % (2025-12-01), am höchsten am Ende."
+   "alt": "V nach unit. Liniendiagramm. Unit A: von 46 % (01.01.2025) auf 49 % (01.12.2025), am höchsten am Ende. Unit B: von 54 % (01.01.2025) auf 57 % (01.12.2025), am höchsten am Ende. Unit C: von 58 % (01.01.2025) auf 66 % (01.12.2025), am höchsten am Ende."
   }
  ],
  "distributions": [
@@ -9330,7 +9330,7 @@
     ]
    },
    "options": {},
-   "alt": "Days by unit. Intervalldiagramm. Höchster Median: Unit C (7,2); niedrigster: Unit A (4,2)."
+   "alt": "Days nach unit. Intervalldiagramm. Höchster Median: Unit C (7,2); niedrigster: Unit A (4,2)."
   },
   {
    "chart": "spread",
@@ -9886,7 +9886,7 @@
    "options": {
     "facet": "year"
    },
-   "alt": "Days by unit. Intervalldiagramm. Höchster Median: 2025 · Unit C (7,7); niedrigster: 2024 · Unit A (3,7)."
+   "alt": "Days nach unit. Intervalldiagramm. Höchster Median: 2025 · Unit C (7,7); niedrigster: 2024 · Unit A (3,7)."
   },
   {
    "chart": "spread",
@@ -10445,7 +10445,7 @@
      "sd"
     ]
    },
-   "alt": "Days by unit. Intervalldiagramm. Höchster Mittelwert: Unit C (7,2); niedrigster: Unit A (4,2)."
+   "alt": "Days nach unit. Intervalldiagramm. Höchster Mittelwert: Unit C (7,2); niedrigster: Unit A (4,2)."
   },
   {
    "chart": "spread",
@@ -11005,7 +11005,7 @@
     ],
     "clip_stats": true
    },
-   "alt": "Days by unit. Intervalldiagramm. Höchster Median: Unit C (6,3); niedrigster: Unit A (4,3)."
+   "alt": "Days nach unit. Intervalldiagramm. Höchster Median: Unit C (6,3); niedrigster: Unit A (4,3)."
   },
   {
    "chart": "spread",
@@ -11561,7 +11561,7 @@
    "options": {
     "percent": true
    },
-   "alt": "Days by unit. Intervalldiagramm. Höchster Median: Unit C (36 %); niedrigster: Unit A (21 %)."
+   "alt": "Days nach unit. Intervalldiagramm. Höchster Median: Unit C (36 %); niedrigster: Unit A (21 %)."
   },
   {
    "chart": "spread",
@@ -11665,7 +11665,7 @@
     ]
    },
    "options": {},
-   "alt": "Days by unit. Intervalldiagramm. Unit A: Median 3,7."
+   "alt": "Days nach unit. Intervalldiagramm. Unit A: Median 3,7."
   },
   {
    "chart": "spread",
@@ -11691,7 +11691,7 @@
     ]
    },
    "options": {},
-   "alt": "Days by unit. Intervalldiagramm. Jede Gruppe: Median 3."
+   "alt": "Days nach unit. Intervalldiagramm. Jede Gruppe: Median 3."
   },
   {
    "chart": "raincloud",
@@ -12245,7 +12245,7 @@
     ]
    },
    "options": {},
-   "alt": "Days by unit. Raincloud-Plot. Höchster Median: Unit C (7,2); niedrigster: Unit A (4,2)."
+   "alt": "Days nach unit. Raincloud-Plot. Höchster Median: Unit C (7,2); niedrigster: Unit A (4,2)."
   },
   {
    "chart": "raincloud",
@@ -12801,7 +12801,7 @@
    "options": {
     "facet": "year"
    },
-   "alt": "Days by unit. Raincloud-Plot. Höchster Median: 2025 · Unit C (7,7); niedrigster: 2024 · Unit A (3,7)."
+   "alt": "Days nach unit. Raincloud-Plot. Höchster Median: 2025 · Unit C (7,7); niedrigster: 2024 · Unit A (3,7)."
   },
   {
    "chart": "raincloud",
@@ -13360,7 +13360,7 @@
      "ci"
     ]
    },
-   "alt": "Days by unit. Raincloud-Plot. Höchster Mittelwert: Unit C (7,2); niedrigster: Unit A (4,2)."
+   "alt": "Days nach unit. Raincloud-Plot. Höchster Mittelwert: Unit C (7,2); niedrigster: Unit A (4,2)."
   },
   {
    "chart": "ridgeline",
@@ -13914,7 +13914,7 @@
     ]
    },
    "options": {},
-   "alt": "Days by unit. Ridgeline-Plot. Höchster Median: Unit C (7,2); niedrigster: Unit A (4,2)."
+   "alt": "Days nach unit. Ridgeline-Plot. Höchster Median: Unit C (7,2); niedrigster: Unit A (4,2)."
   },
   {
    "chart": "ridgeline",
@@ -14470,7 +14470,7 @@
    "options": {
     "summary": "mean"
    },
-   "alt": "Days by unit. Ridgeline-Plot. Höchster Mittelwert: Unit C (7,2); niedrigster: Unit A (4,2)."
+   "alt": "Days nach unit. Ridgeline-Plot. Höchster Mittelwert: Unit C (7,2); niedrigster: Unit A (4,2)."
   },
   {
    "chart": "ridgeline",
@@ -15026,7 +15026,7 @@
    "options": {
     "facet": "year"
    },
-   "alt": "Days by unit. Ridgeline-Plot. Höchster Median: 2025 · Unit C (7,7); niedrigster: 2024 · Unit A (3,7)."
+   "alt": "Days nach unit. Ridgeline-Plot. Höchster Median: 2025 · Unit C (7,7); niedrigster: 2024 · Unit A (3,7)."
   }
  ],
  "kaplan_meier": [
@@ -15369,7 +15369,7 @@
    "options": {
     "by": "g"
    },
-   "alt": "Survival by g. Kaplan-Meier-Kurve. Median: ICU 9,0; Ward nicht erreicht (64 % bei 24). Log-rank: p = 0,038."
+   "alt": "Überleben nach g. Kaplan-Meier-Kurve. Median: ICU 9,0; Ward nicht erreicht (64 % bei 24). Log-Rank: p = 0,038."
   },
   {
    "locale": "de",
@@ -15427,7 +15427,7 @@
     "by": "g",
     "test": false
    },
-   "alt": "Survival by g. Kaplan-Meier-Kurve. Median: ICU 9,0; Ward nicht erreicht (64 % bei 24)."
+   "alt": "Überleben nach g. Kaplan-Meier-Kurve. Median: ICU 9,0; Ward nicht erreicht (64 % bei 24)."
   },
   {
    "locale": "de",
@@ -15482,7 +15482,7 @@
     ]
    },
    "options": {},
-   "alt": "Survival. Kaplan-Meier-Kurve. Median: 15,0."
+   "alt": "Überleben. Kaplan-Meier-Kurve. Median: 15,0."
   },
   {
    "locale": "de",
@@ -15543,7 +15543,7 @@
      "ICU"
     ]
    },
-   "alt": "Survival by g. Kaplan-Meier-Kurve. Median: Ward nicht erreicht (64 % bei 24); ICU 9,0. Log-rank: p = 0,038."
+   "alt": "Überleben nach g. Kaplan-Meier-Kurve. Median: Ward nicht erreicht (64 % bei 24); ICU 9,0. Log-Rank: p = 0,038."
   },
   {
    "locale": "de",
@@ -15568,7 +15568,7 @@
     ]
    },
    "options": {},
-   "alt": "Survival. Kaplan-Meier-Kurve. Median: 2,0."
+   "alt": "Überleben. Kaplan-Meier-Kurve. Median: 2,0."
   },
   {
    "locale": "de",
@@ -15596,7 +15596,7 @@
     ]
    },
    "options": {},
-   "alt": "Survival. Kaplan-Meier-Kurve. Median: 0,80."
+   "alt": "Überleben. Kaplan-Meier-Kurve. Median: 0,80."
   }
  ],
  "forest": [
@@ -15797,7 +15797,7 @@
      "high": 0.96
     }
    },
-   "alt": "Effects by study. Forest-Plot. Pooled: 0,82 [0,70; 0,96]. Am höchsten: Lee 2021 (1,20); am niedrigsten: Smith 2019 (0,55)."
+   "alt": "Effekte nach Study. Forest-Plot. Gepoolt: 0,82 [0,70; 0,96]. Am höchsten: Lee 2021 (1,20); am niedrigsten: Smith 2019 (0,55)."
   },
   {
    "locale": "de",
@@ -15824,7 +15824,7 @@
     ]
    },
    "options": {},
-   "alt": "Effects by study. Forest-Plot. Am höchsten: Lee 2021 (1,20); am niedrigsten: Smith 2019 (0,55)."
+   "alt": "Effekte nach Study. Forest-Plot. Am höchsten: Lee 2021 (1,20); am niedrigsten: Smith 2019 (0,55)."
   },
   {
    "locale": "de",
@@ -15853,7 +15853,7 @@
    "options": {
     "interval": false
    },
-   "alt": "Effects by study. Forest-Plot. Am höchsten: Lee 2021 (1,20); am niedrigsten: Smith 2019 (0,55)."
+   "alt": "Effekte nach Study. Forest-Plot. Am höchsten: Lee 2021 (1,20); am niedrigsten: Smith 2019 (0,55)."
   },
   {
    "locale": "de",
@@ -15882,7 +15882,7 @@
    "options": {
     "digits": 1
    },
-   "alt": "Effects by study. Forest-Plot. Am höchsten: Lee 2021 (1,2); am niedrigsten: Smith 2019 (0,6)."
+   "alt": "Effekte nach Study. Forest-Plot. Am höchsten: Lee 2021 (1,2); am niedrigsten: Smith 2019 (0,6)."
   },
   {
    "locale": "de",
@@ -15909,7 +15909,7 @@
     ]
    },
    "options": {},
-   "alt": "Effects by study. Forest-Plot. Am höchsten: A, B (1,50); am niedrigsten: C (0,90)."
+   "alt": "Effekte nach Study. Forest-Plot. Am höchsten: A, B (1,50); am niedrigsten: C (0,90)."
   },
   {
    "locale": "de",
@@ -15930,7 +15930,7 @@
    "options": {
     "ratio": false
    },
-   "alt": "Effects by study. Forest-Plot. A: −0,40."
+   "alt": "Effekte nach Study. Forest-Plot. A: −0,40."
   }
  ],
  "dotplot": [
@@ -16524,7 +16524,7 @@
     "low": "low",
     "high": "high"
    },
-   "alt": "Mortality by unit. Punktdiagramm. Am höchsten: Medical, ICU (0,13); am niedrigsten: Cardiac (0,06)."
+   "alt": "Mortality nach unit. Punktdiagramm. Am höchsten: Medical, ICU (0,13); am niedrigsten: Cardiac (0,06)."
   },
   {
    "locale": "de",
@@ -16567,7 +16567,7 @@
     "high": "high",
     "percent": true
    },
-   "alt": "Mortality by unit. Punktdiagramm. Am höchsten: Medical, ICU (13,00 %); am niedrigsten: Cardiac (6,00 %)."
+   "alt": "Mortality nach unit. Punktdiagramm. Am höchsten: Medical, ICU (13,00 %); am niedrigsten: Cardiac (6,00 %)."
   },
   {
    "locale": "de",
@@ -16609,7 +16609,7 @@
     "n": "n",
     "digits": 3
    },
-   "alt": "Mortality by unit. Punktdiagramm. Am höchsten: Medical, ICU (0,130); am niedrigsten: Cardiac (0,060)."
+   "alt": "Mortality nach unit. Punktdiagramm. Am höchsten: Medical, ICU (0,130); am niedrigsten: Cardiac (0,060)."
   },
   {
    "locale": "de",
@@ -16634,7 +16634,7 @@
     "label": "unit",
     "estimate": "mortality"
    },
-   "alt": "Mortality by unit. Punktdiagramm. Medical: 0,13."
+   "alt": "Mortality nach unit. Punktdiagramm. Medical: 0,13."
   },
   {
    "locale": "de",
@@ -16832,7 +16832,7 @@
     "summary": "median",
     "facet": "year"
    },
-   "alt": "Days by unit. Punktdiagramm. Höchster Median: 2025 · Unit C (7,8); niedrigster: 2024 · Unit A (3,8)."
+   "alt": "Days nach unit. Punktdiagramm. Höchster Median: 2025 · Unit C (7,8); niedrigster: 2024 · Unit A (3,8)."
   },
   {
    "locale": "de",
@@ -17032,7 +17032,7 @@
      "ci"
     ]
    },
-   "alt": "Days by unit. Punktdiagramm. Höchster Mittelwert: Unit C (7,3); niedrigster: Unit A (4,3)."
+   "alt": "Days nach unit. Punktdiagramm. Höchster Mittelwert: Unit C (7,3); niedrigster: Unit A (4,3)."
   }
  ],
  "scatter": [
@@ -17726,7 +17726,7 @@
     ]
    },
    "options": {},
-   "alt": "Y and x. Streudiagramm. Lineare Anpassung: n = 15, r = 0,95, Steigung 0,47."
+   "alt": "Y und x. Streudiagramm. Lineare Anpassung: n = 15, r = 0,95, Steigung 0,47."
   },
   {
    "locale": "de",
@@ -17803,7 +17803,7 @@
    "options": {
     "fit": null
    },
-   "alt": "Y and x. Streudiagramm. 15 Punkte."
+   "alt": "Y und x. Streudiagramm. 15 Punkte."
   },
   {
    "locale": "de",
@@ -17880,7 +17880,7 @@
    "options": {
     "by": "group"
    },
-   "alt": "Y and x. Streudiagramm. Lineare Anpassung: n = 15, r = 0,95, Steigung 0,47."
+   "alt": "Y und x. Streudiagramm. Lineare Anpassung: n = 15, r = 0,95, Steigung 0,47."
   },
   {
    "locale": "de",
@@ -17957,7 +17957,7 @@
    "options": {
     "facet": "site"
    },
-   "alt": "Y and x. Streudiagramm. Lineare Anpassung je Panel. Site A: n = 3, r = 0,33, Steigung 0,25; Site B: n = 3, r = 0,33, Steigung 0,25; Site C: n = 3, r = 0,33, Steigung 0,25; Site D: n = 3, r = 1,00, Steigung 1,50. Ein weiteres Panel."
+   "alt": "Y und x. Streudiagramm. Lineare Anpassung je Panel. Site A: n = 3, r = 0,33, Steigung 0,25; Site B: n = 3, r = 0,33, Steigung 0,25; Site C: n = 3, r = 0,33, Steigung 0,25; Site D: n = 3, r = 1,00, Steigung 1,50. Ein weiteres Panel."
   },
   {
    "locale": "de",
@@ -18035,7 +18035,7 @@
     "facet": "site",
     "fit": null
    },
-   "alt": "Y and x. Streudiagramm. 15 Punkte."
+   "alt": "Y und x. Streudiagramm. 15 Punkte."
   },
   {
    "locale": "de",
@@ -18112,7 +18112,7 @@
    "options": {
     "density": true
    },
-   "alt": "Y and x. Streudiagramm mit Sechseckraster. Lineare Anpassung: n = 15, r = 0,95, Steigung 0,47. Meiste Punkte in einem Sechseck: 1."
+   "alt": "Y und x. Streudiagramm mit Sechseckraster. Lineare Anpassung: n = 15, r = 0,95, Steigung 0,47. Meiste Punkte in einem Sechseck: 1."
   },
   {
    "locale": "de",
@@ -18190,7 +18190,7 @@
     "density": 4,
     "fit": null
    },
-   "alt": "Y and x. Streudiagramm mit Sechseckraster. 15 Punkte. Meiste Punkte in einem Sechseck: 3."
+   "alt": "Y und x. Streudiagramm mit Sechseckraster. 15 Punkte. Meiste Punkte in einem Sechseck: 3."
   },
   {
    "locale": "de",
@@ -18268,7 +18268,7 @@
     "facet": "site",
     "density": 3
    },
-   "alt": "Y and x. Streudiagramm mit Sechseckraster. Lineare Anpassung je Panel. Site A: n = 3, r = 0,33, Steigung 0,25; Site B: n = 3, r = 0,33, Steigung 0,25; Site C: n = 3, r = 0,33, Steigung 0,25; Site D: n = 3, r = 1,00, Steigung 1,50. Ein weiteres Panel. Meiste Punkte in einem Sechseck: 3."
+   "alt": "Y und x. Streudiagramm mit Sechseckraster. Lineare Anpassung je Panel. Site A: n = 3, r = 0,33, Steigung 0,25; Site B: n = 3, r = 0,33, Steigung 0,25; Site C: n = 3, r = 0,33, Steigung 0,25; Site D: n = 3, r = 1,00, Steigung 1,50. Ein weiteres Panel. Meiste Punkte in einem Sechseck: 3."
   }
  ],
  "donut": [
@@ -18465,7 +18465,7 @@
     "label": "route",
     "value": "patients"
    },
-   "alt": "Patients by route. Ringdiagramm. Gesamt: 700. Am größten: Home (59 %); am kleinsten: Died (3 %)."
+   "alt": "Patients nach route. Ringdiagramm. Gesamt: 700. Am größten: Home (59 %); am kleinsten: Died (3 %)."
   },
   {
    "locale": "de",
@@ -18488,7 +18488,7 @@
     "value": "patients",
     "total_label": "patients"
    },
-   "alt": "Patients by route. Ringdiagramm. Gesamt: 700 patients. Am größten: Home (59 %); am kleinsten: Died (3 %)."
+   "alt": "Patients nach route. Ringdiagramm. Gesamt: 700 patients. Am größten: Home (59 %); am kleinsten: Died (3 %)."
   },
   {
    "locale": "de",
@@ -18511,7 +18511,7 @@
     "value": "patients",
     "total": false
    },
-   "alt": "Patients by route. Ringdiagramm. Am größten: Home (59 %); am kleinsten: Died (3 %)."
+   "alt": "Patients nach route. Ringdiagramm. Am größten: Home (59 %); am kleinsten: Died (3 %)."
   },
   {
    "locale": "de",
@@ -18529,7 +18529,7 @@
     "label": "route",
     "value": "patients"
    },
-   "alt": "Patients by route. Ringdiagramm. Gesamt: 100. Jedes Segment 50 %."
+   "alt": "Patients nach route. Ringdiagramm. Gesamt: 100. Jedes Segment 50 %."
   },
   {
    "locale": "de",
@@ -18561,7 +18561,7 @@
     "label": "route",
     "value": "patients"
    },
-   "alt": "Patients by route. Ringdiagramm. Gesamt: 450. Am größten: Route A (20 %); am kleinsten: Route F (9 %)."
+   "alt": "Patients nach route. Ringdiagramm. Gesamt: 450. Am größten: Route A (20 %); am kleinsten: Route F (9 %)."
   },
   {
    "locale": "de",
@@ -18582,7 +18582,7 @@
    "options": {
     "label": "route"
    },
-   "alt": "Count by route. Ringdiagramm. Gesamt: 4. Jedes Segment 25 %."
+   "alt": "Anzahl nach route. Ringdiagramm. Gesamt: 4. Jedes Segment 25 %."
   },
   {
    "locale": "de",
@@ -18616,7 +18616,7 @@
     ],
     "value": "patients"
    },
-   "alt": "Patients by unit and route. Ringdiagramm. Gesamt: 200. Am größten: Ward (82 %); am kleinsten: ICU (18 %)."
+   "alt": "Patients nach unit und route. Ringdiagramm. Gesamt: 200. Am größten: Ward (82 %); am kleinsten: ICU (18 %)."
   }
  ],
  "likert": [
@@ -19837,7 +19837,7 @@
     ]
    },
    "options": {},
-   "alt": "Rating by item. Likert-Diagramm. Höchster Anteil bei 4–5: Staffing (75 %); niedrigster: Food (15 %)."
+   "alt": "Rating nach item. Likert-Diagramm. Höchster Anteil bei 4–5: Staffing (75 %); niedrigster: Food (15 %)."
   },
   {
    "locale": "de",
@@ -20032,7 +20032,7 @@
    "options": {
     "facet": "year"
    },
-   "alt": "Rating by item. Likert-Diagramm. Höchster Anteil bei 4–5: 2025 · Staffing (80 %); niedrigster: 2024 · Food (10 %)."
+   "alt": "Rating nach item. Likert-Diagramm. Höchster Anteil bei 4–5: 2025 · Staffing (80 %); niedrigster: 2024 · Food (10 %)."
   },
   {
    "locale": "de",
@@ -20229,7 +20229,7 @@
      "Food"
     ]
    },
-   "alt": "Rating by item. Likert-Diagramm. Höchster Anteil bei 4–5: Staffing (75 %); niedrigster: Parking (35 %)."
+   "alt": "Rating nach item. Likert-Diagramm. Höchster Anteil bei 4–5: Staffing (75 %); niedrigster: Parking (35 %)."
   },
   {
    "locale": "de",
@@ -20432,7 +20432,7 @@
      7
     ]
    },
-   "alt": "Rating by item. Likert-Diagramm. Höchster Anteil bei 5–7: Staffing (40 %); niedrigster: Food (5 %)."
+   "alt": "Rating nach item. Likert-Diagramm. Höchster Anteil bei 5–7: Staffing (40 %); niedrigster: Food (5 %)."
   },
   {
    "locale": "de",
@@ -20627,7 +20627,7 @@
    "options": {
     "split": 2.5
    },
-   "alt": "Rating by item. Likert-Diagramm. Höchster Anteil bei 3–5: Staffing (90 %); niedrigster: Food (40 %)."
+   "alt": "Rating nach item. Likert-Diagramm. Höchster Anteil bei 3–5: Staffing (90 %); niedrigster: Food (40 %)."
   },
   {
    "locale": "de",
@@ -20670,7 +20670,7 @@
     ]
    },
    "options": {},
-   "alt": "Rating by item. Likert-Diagramm. Staffing: 70 % bei 4–5."
+   "alt": "Rating nach item. Likert-Diagramm. Staffing: 70 % bei 4–5."
   }
  ],
  "sankey": [
@@ -20914,7 +20914,7 @@
     ],
     "value": "n"
    },
-   "alt": "N from origin to outcome. Sankey-Diagramm. Gesamt: 270. Größter Fluss je Schritt: ER → ICU (100); ICU → Home (130)."
+   "alt": "N von origin nach outcome. Sankey-Diagramm. Gesamt: 270. Größter Fluss je Schritt: ER → ICU (100); ICU → Home (130)."
   },
   {
    "locale": "de",
@@ -20955,7 +20955,7 @@
     ],
     "value": "n"
    },
-   "alt": "N from origin to outcome. Sankey-Diagramm. Gesamt: 270. Größter Fluss: ER → Home (180)."
+   "alt": "N von origin nach outcome. Sankey-Diagramm. Gesamt: 270. Größter Fluss: ER → Home (180)."
   },
   {
    "locale": "de",
@@ -20998,7 +20998,7 @@
     "value": "n",
     "color_by": "origin"
    },
-   "alt": "N from origin to outcome. Sankey-Diagramm. Gesamt: 270. Größter Fluss je Schritt: ER → ICU (100); ICU → Home (130)."
+   "alt": "N von origin nach outcome. Sankey-Diagramm. Gesamt: 270. Größter Fluss je Schritt: ER → ICU (100); ICU → Home (130)."
   },
   {
    "locale": "de",
@@ -21038,7 +21038,7 @@
      "outcome"
     ]
    },
-   "alt": "Count from origin to outcome. Sankey-Diagramm. Gesamt: 5. Größter Fluss: ER → Home (2)."
+   "alt": "Anzahl von origin nach outcome. Sankey-Diagramm. Gesamt: 5. Größter Fluss: ER → Home (2)."
   },
   {
    "locale": "de",
@@ -21072,7 +21072,7 @@
     ],
     "value": "n"
    },
-   "alt": "N from origin to outcome. Sankey-Diagramm. Gesamt: 93. Größter Fluss je Schritt: ER → ICU, OR → ICU (40); ICU → Home (53)."
+   "alt": "N von origin nach outcome. Sankey-Diagramm. Gesamt: 93. Größter Fluss je Schritt: ER → ICU, OR → ICU (40); ICU → Home (53)."
   }
  ],
  "chord": [
@@ -21186,7 +21186,7 @@
    "options": {
     "value": "n"
    },
-   "alt": "N between source and target. Chord-Diagramm. Größter Austausch: ICU und Ward (85). Höchster Gesamtwert: Ward (125); niedrigster: ER (70)."
+   "alt": "N zwischen source und target. Chord-Diagramm. Größter Austausch: ICU und Ward (85). Höchster Gesamtwert: Ward (125); niedrigster: ER (70)."
   },
   {
    "locale": "de",
@@ -21214,7 +21214,7 @@
     ]
    },
    "options": {},
-   "alt": "Count between source and target. Chord-Diagramm. Größter Austausch: ICU und Ward, ICU und ER (2). Höchster Gesamtwert: ICU (4); niedrigster: Ward, ER (3)."
+   "alt": "Anzahl zwischen source und target. Chord-Diagramm. Größter Austausch: ICU und Ward, ICU und ER (2). Höchster Gesamtwert: ICU (4); niedrigster: Ward, ER (3)."
   },
   {
    "locale": "de",
@@ -21238,7 +21238,7 @@
    "options": {
     "value": "n"
    },
-   "alt": "N between source and target. Chord-Diagramm. Größter Austausch: A und B, B und C, A und C (30). Jede Gruppe: Gesamtwert 60."
+   "alt": "N zwischen source und target. Chord-Diagramm. Größter Austausch: A und B, B und C, A und C (30). Jede Gruppe: Gesamtwert 60."
   }
  ],
  "venn": [
@@ -21347,7 +21347,7 @@
      "obesity"
     ]
    },
-   "alt": "Overlap of diabetes and obesity. Venn-Diagramm. Mengen: Diabetes (5), Obesity (5). In beiden: 3."
+   "alt": "Überschneidung von diabetes und obesity. Venn-Diagramm. Mengen: Diabetes (5), Obesity (5). In beiden: 3."
   },
   {
    "locale": "de",
@@ -21390,7 +21390,7 @@
      "smoking"
     ]
    },
-   "alt": "Overlap of diabetes, obesity and smoking. Venn-Diagramm. Mengen: Diabetes (5), Obesity (5), Smoking (5). In allen dreien: 2."
+   "alt": "Überschneidung von diabetes, obesity und smoking. Venn-Diagramm. Mengen: Diabetes (5), Obesity (5), Smoking (5). In allen dreien: 2."
   }
  ],
  "correlation": [
@@ -21547,7 +21547,7 @@
     ]
    },
    "options": {},
-   "alt": "Pearson correlations. Korrelationsmatrix. Am höchsten: Age und Sofa (0,92); am niedrigsten: Age und Gcs (−0,96)."
+   "alt": "Pearson-Korrelationen. Korrelationsmatrix. Am höchsten: Age und Sofa (0,92); am niedrigsten: Age und Gcs (−0,96)."
   },
   {
    "locale": "de",
@@ -21586,7 +21586,7 @@
    "options": {
     "method": "spearman"
    },
-   "alt": "Spearman correlations. Korrelationsmatrix. Am höchsten: Age und Sofa (0,93); am niedrigsten: Age und Gcs (−0,97)."
+   "alt": "Spearman-Korrelationen. Korrelationsmatrix. Am höchsten: Age und Sofa (0,93); am niedrigsten: Age und Gcs (−0,97)."
   },
   {
    "locale": "de",
@@ -21628,7 +21628,7 @@
      "sofa"
     ]
    },
-   "alt": "Pearson correlations. Korrelationsmatrix. Age und Sofa: 0,92."
+   "alt": "Pearson-Korrelationen. Korrelationsmatrix. Age und Sofa: 0,92."
   }
  ],
  "funnel": [
@@ -21768,7 +21768,7 @@
     "estimate": "odds",
     "se": "se"
    },
-   "alt": "Funnel plot of odds. Funnel-Plot. 6 Studien; gepoolter Schätzer 0,87, Egger-Test p = 0,73."
+   "alt": "Funnel-Plot: Odds. Funnel-Plot. 6 Studien; gepoolter Schätzer 0,87, Egger-Test p = 0,73."
   },
   {
    "locale": "de",
@@ -21803,7 +21803,7 @@
     "se": "se",
     "pooled": 0.9
    },
-   "alt": "Funnel plot of odds. Funnel-Plot. 6 Studien; gepoolter Schätzer 0,90, Egger-Test p = 0,73."
+   "alt": "Funnel-Plot: Odds. Funnel-Plot. 6 Studien; gepoolter Schätzer 0,90, Egger-Test p = 0,73."
   },
   {
    "locale": "de",
@@ -21838,7 +21838,7 @@
     "se": "se",
     "ratio": false
    },
-   "alt": "Funnel plot of difference. Funnel-Plot. 6 Studien; gepoolter Schätzer −0,77, Egger-Test p = 0,87."
+   "alt": "Funnel-Plot: Difference. Funnel-Plot. 6 Studien; gepoolter Schätzer −0,77, Egger-Test p = 0,87."
   }
  ],
  "prisma": [
@@ -21902,7 +21902,7 @@
     "included": 20,
     "reports": 24
    },
-   "alt": "Study selection. PRISMA-Flussdiagramm. 1 230 Datensätze identifiziert, 1 000 gesichtet, 120 Berichte auf Eignung geprüft, 20 Studien eingeschlossen."
+   "alt": "Studienauswahl. PRISMA-Flussdiagramm. 1 230 Datensätze identifiziert, 1 000 gesichtet, 120 Berichte auf Eignung geprüft, 20 Studien eingeschlossen."
   },
   {
    "locale": "de",
@@ -21911,7 +21911,7 @@
     "screened": 100,
     "included": 5
    },
-   "alt": "Study selection. PRISMA-Flussdiagramm. 100 Datensätze identifiziert, 100 gesichtet, 5 Studien eingeschlossen."
+   "alt": "Studienauswahl. PRISMA-Flussdiagramm. 100 Datensätze identifiziert, 100 gesichtet, 5 Studien eingeschlossen."
   },
   {
    "locale": "de",
@@ -21924,7 +21924,7 @@
     },
     "included": 8
    },
-   "alt": "Study selection. PRISMA-Flussdiagramm. 300 Datensätze identifiziert, 300 gesichtet, 40 Berichte auf Eignung geprüft, 8 Studien eingeschlossen."
+   "alt": "Studienauswahl. PRISMA-Flussdiagramm. 300 Datensätze identifiziert, 300 gesichtet, 40 Berichte auf Eignung geprüft, 8 Studien eingeschlossen."
   }
  ],
  "risk_of_bias": [
@@ -22130,7 +22130,7 @@
      "Outcome"
     ]
    },
-   "alt": "Risk of bias. Risk-of-Bias-Übersicht. Overall: 1 niedrig, 1 mit Bedenken, 2 hoch. Am häufigsten hoch: Randomisation (2)."
+   "alt": "Verzerrungsrisiko. Risk-of-Bias-Übersicht. Gesamt: 1 niedrig, 1 mit Bedenken, 2 hoch. Am häufigsten hoch: Randomisation (2)."
   },
   {
    "locale": "de",
@@ -22167,7 +22167,7 @@
     ],
     "overall": null
    },
-   "alt": "Risk of bias. Risk-of-Bias-Übersicht. Am häufigsten hoch: Randomisation (2)."
+   "alt": "Verzerrungsrisiko. Risk-of-Bias-Übersicht. Am häufigsten hoch: Randomisation (2)."
   },
   {
    "locale": "de",
@@ -22203,7 +22203,7 @@
     ],
     "overall": "All"
    },
-   "alt": "Risk of bias. Risk-of-Bias-Übersicht. All: 3 niedrig, 1 mit Bedenken, 0 hoch."
+   "alt": "Verzerrungsrisiko. Risk-of-Bias-Übersicht. All: 3 niedrig, 1 mit Bedenken, 0 hoch."
   },
   {
    "locale": "de",
@@ -22231,7 +22231,7 @@
     "domain": "domain",
     "judgement": "judgement"
    },
-   "alt": "Risk of bias. Risk-of-Bias-Übersicht. Overall: 0 niedrig, 2 mit Bedenken, 0 hoch."
+   "alt": "Verzerrungsrisiko. Risk-of-Bias-Übersicht. Gesamt: 0 niedrig, 2 mit Bedenken, 0 hoch."
   },
   {
    "locale": "de",
@@ -22260,7 +22260,7 @@
     "judgement": "judgement",
     "overall": null
    },
-   "alt": "Risk of bias. Risk-of-Bias-Übersicht."
+   "alt": "Verzerrungsrisiko. Risk-of-Bias-Übersicht."
   }
  ],
  "arcs": [
@@ -22365,7 +22365,7 @@
    "options": {
     "value": "n"
    },
-   "alt": "N from source to target. Bogendiagramm. Größte Verbindung: ICU ↔ Ward (80)."
+   "alt": "N von source nach target. Bogendiagramm. Größte Verbindung: ICU ↔ Ward (80)."
   },
   {
    "locale": "de",
@@ -22390,7 +22390,7 @@
     ]
    },
    "options": {},
-   "alt": "Count from source to target. Bogendiagramm. Größte Verbindung: ICU ↔ Ward (2)."
+   "alt": "Anzahl von source nach target. Bogendiagramm. Größte Verbindung: ICU ↔ Ward (2)."
   },
   {
    "locale": "de",
@@ -22414,7 +22414,7 @@
    "options": {
     "value": "n"
    },
-   "alt": "N from source to target. Bogendiagramm. Größte Verbindung: A → B, B → C (2,5)."
+   "alt": "N von source nach target. Bogendiagramm. Größte Verbindung: A → B, B → C (2,5)."
   }
  ],
  "swimlanes": [
@@ -22614,7 +22614,7 @@
    "options": {
     "row": "room"
    },
-   "alt": "Room over the day. Swimlane-Diagramm. 4 Intervalle in 3 Zeilen, von 07:15 bis 15:00. Am längsten: OR 2, 08:00–13:30."
+   "alt": "Room im Tagesverlauf. Swimlane-Diagramm. 4 Intervalle in 3 Zeilen, von 07:15 bis 15:00. Am längsten: OR 2, 08:00–13:30."
   },
   {
    "locale": "de",
@@ -22654,7 +22654,7 @@
     "row": "room",
     "label": "operation"
    },
-   "alt": "Room over the day. Swimlane-Diagramm. 4 Intervalle in 3 Zeilen, von 07:15 bis 15:00. Am längsten: Spine · OR 2, 08:00–13:30."
+   "alt": "Room im Tagesverlauf. Swimlane-Diagramm. 4 Intervalle in 3 Zeilen, von 07:15 bis 15:00. Am längsten: Spine · OR 2, 08:00–13:30."
   },
   {
    "locale": "de",
@@ -22695,7 +22695,7 @@
     "assign": "first_free",
     "group": "team"
    },
-   "alt": "Tasks over the day. Swimlane-Diagramm. 4 Intervalle in 3 Zeilen, von 07:15 bis 15:00. Am längsten: Neuro 1, 08:00–13:30."
+   "alt": "Aufgaben im Tagesverlauf. Swimlane-Diagramm. 4 Intervalle in 3 Zeilen, von 07:15 bis 15:00. Am längsten: Neuro 1, 08:00–13:30."
   },
   {
    "locale": "de",
@@ -22716,7 +22716,7 @@
    "options": {
     "row": "room"
    },
-   "alt": "Room over the day. Swimlane-Diagramm. 2 Intervalle in 2 Zeilen, von 22:00 bis 06:15. Am längsten: Bed 2, 23:30–06:15."
+   "alt": "Room im Tagesverlauf. Swimlane-Diagramm. 2 Intervalle in 2 Zeilen, von 22:00 bis 06:15. Am längsten: Bed 2, 23:30–06:15."
   },
   {
    "locale": "de",
@@ -22734,7 +22734,7 @@
    "options": {
     "row": "room"
    },
-   "alt": "Room over the day. Swimlane-Diagramm. 1 Intervall in 1 Zeile, von 07:15 bis 11:30."
+   "alt": "Room im Tagesverlauf. Swimlane-Diagramm. 1 Intervall in 1 Zeile, von 07:15 bis 11:30."
   }
  ],
  "partition": [
@@ -22856,7 +22856,7 @@
     ],
     "value": "patients"
    },
-   "alt": "Patients by route and support. Partitionsbalken. Am größten: Home (77 %); am kleinsten: Died (4 %)."
+   "alt": "Patients nach route und support. Partitionsbalken. Am größten: Home (77 %); am kleinsten: Died (4 %)."
   },
   {
    "locale": "de",
@@ -22884,7 +22884,7 @@
     "levels": "route",
     "value": "patients"
    },
-   "alt": "Patients by route. Partitionsbalken. Am größten: Home (77 %); am kleinsten: Died (4 %)."
+   "alt": "Patients nach route. Partitionsbalken. Am größten: Home (77 %); am kleinsten: Died (4 %)."
   },
   {
    "locale": "de",
@@ -22914,7 +22914,7 @@
      "support"
     ]
    },
-   "alt": "Count by route and support. Partitionsbalken. Am größten: Home (50 %); am kleinsten: Ward, Died (25 %)."
+   "alt": "Anzahl nach route und support. Partitionsbalken. Am größten: Home (50 %); am kleinsten: Ward, Died (25 %)."
   }
  ],
  "table": [
@@ -23042,7 +23042,7 @@
    "options": {
     "digits": 2
    },
-   "alt": "Table. 3 Zeilen und 4 Spalten: Group, n, Median und 1 weitere."
+   "alt": "Tabelle. 3 Zeilen und 4 Spalten: Group, n, Median und 1 weitere."
   },
   {
    "locale": "de",
@@ -23052,7 +23052,7 @@
     ]
    },
    "options": {},
-   "alt": "Table. 1 Zeile und 1 Spalte: Unit."
+   "alt": "Tabelle. 1 Zeile und 1 Spalte: Unit."
   }
  ],
  "lanes": [
@@ -23215,7 +23215,7 @@
     ]
    },
    "options": {},
-   "alt": "Bed over the day. Alle Tage, 2 Tage. Belegungsdiagramm. 3 Zeilen; am höchsten bei Bed 1, 08:00–08:15 (100 %)."
+   "alt": "Bed im Tagesverlauf. Alle Tage, 2 Tage. Belegungsdiagramm. 3 Zeilen; am höchsten bei Bed 1, 08:00–08:15 (100 %)."
   },
   {
    "locale": "de",
@@ -23248,7 +23248,7 @@
    "options": {
     "value": "count"
    },
-   "alt": "Bed over the day. Alle Tage, 2 Tage. Belegungsdiagramm. 3 Zeilen; am höchsten bei Bed 1, 08:00–08:15 (1,0)."
+   "alt": "Bed im Tagesverlauf. Alle Tage, 2 Tage. Belegungsdiagramm. 3 Zeilen; am höchsten bei Bed 1, 08:00–08:15 (1,0)."
   },
   {
    "locale": "de",
@@ -23281,7 +23281,7 @@
    "options": {
     "group": "unit"
    },
-   "alt": "Bed over the day. Alle Tage, 2 Tage. Belegungsdiagramm. 3 Zeilen; am höchsten bei Bed 1, 08:00–08:15 (100 %)."
+   "alt": "Bed im Tagesverlauf. Alle Tage, 2 Tage. Belegungsdiagramm. 3 Zeilen; am höchsten bei Bed 1, 08:00–08:15 (100 %)."
   },
   {
    "locale": "de",
@@ -23314,7 +23314,7 @@
    "options": {
     "bin": 30
    },
-   "alt": "Bed over the day. Alle Tage, 2 Tage. Belegungsdiagramm. 3 Zeilen; am höchsten bei Bed 1, 08:00–08:30 (100 %)."
+   "alt": "Bed im Tagesverlauf. Alle Tage, 2 Tage. Belegungsdiagramm. 3 Zeilen; am höchsten bei Bed 1, 08:00–08:30 (100 %)."
   }
  ],
  "waffle": [
@@ -23431,7 +23431,7 @@
     "label": "route",
     "value": "patients"
    },
-   "alt": "Patients by route. Waffeldiagramm. Am größten: Home (77 %); am kleinsten: Died (4 %)."
+   "alt": "Patients nach route. Waffeldiagramm. Am größten: Home (77 %); am kleinsten: Died (4 %)."
   },
   {
    "locale": "de",
@@ -23458,7 +23458,7 @@
    "options": {
     "label": "route"
    },
-   "alt": "Count by route. Waffeldiagramm. Am größten: Home (50 %); am kleinsten: Ward, Died (25 %)."
+   "alt": "Anzahl nach route. Waffeldiagramm. Am größten: Home (50 %); am kleinsten: Ward, Died (25 %)."
   },
   {
    "locale": "de",
@@ -23490,7 +23490,7 @@
      "Ward"
     ]
    },
-   "alt": "Patients by support. Waffeldiagramm. Am größten: Alone (56 %); am kleinsten: Died (4 %)."
+   "alt": "Patients nach support. Waffeldiagramm. Am größten: Alone (56 %); am kleinsten: Died (4 %)."
   }
  ]
 }

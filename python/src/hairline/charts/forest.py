@@ -10,7 +10,7 @@ from collections.abc import Mapping, Sequence
 import numpy as np
 import pandas as pd
 
-from hairline.charts.common import check_columns, humanise
+from hairline.charts.common import check_columns, humanise, lowered, titled
 from hairline.charts.forest_alt import forest_description
 from hairline.charts.forest_geometry import forest_drawing, log_breaks
 from hairline.charts.options import check_numbers
@@ -91,7 +91,7 @@ def checked_pooled(pooled: Mapping, ratio: bool) -> Mapping:
     missing = [key for key in ("estimate", "low", "high") if key not in pooled]
     if missing:
         raise ValueError(f"hairline: forest: pooled needs estimate, low and high; missing {', '.join(missing)}")
-    check_interval(str(pooled.get("label", "Pooled")), pooled["estimate"], pooled["low"], pooled["high"], ratio)
+    check_interval(str(pooled.get("label") or word("pooled")), pooled["estimate"], pooled["low"], pooled["high"], ratio)
     return pooled
 
 
@@ -113,8 +113,8 @@ def forest_rows(data: pd.DataFrame, names: tuple[str, str, str, str], weight: st
 
 def forest_spec(data: pd.DataFrame, study: str, estimate: str, low: str, high: str, *, weight: str | None = None,
                 columns: Mapping[str, str] | None = None, pooled: Mapping | None = None, ratio: bool = True,
-                favours: Sequence[str] | None = None, color: str, study_heading: str = "Study",
-                effect_heading: str | None = None, weight_heading: str = "Weight", digits: int | None = None,
+                favours: Sequence[str] | None = None, color: str, study_heading: str | None = None,
+                effect_heading: str | None = None, weight_heading: str | None = None, digits: int | None = None,
                 marker: str = "square", interval: bool = True, null: float | None | str = "auto",
                 references: Sequence[tuple[float, str | None]] = (), axis_title: str | None = None,
                 numbers: str = "auto") -> dict:
@@ -128,9 +128,11 @@ def forest_spec(data: pd.DataFrame, study: str, estimate: str, low: str, high: s
     digits = default_digits(data, [estimate, low, high]) if digits is None else digits
     locale = current_settings().locale
     effect_heading = effect_heading or word("interval", locale, name=word("effect", locale))
+    study_heading = study_heading or word("forest_study", locale)
+    weight_heading = weight_heading or word("forest_weight", locale)
     rows = forest_rows(data, (study, estimate, low, high), weight, columns, digits, locale, interval)
     pooled_spec = None if pooled is None else {
-        "label": pooled.get("label", "Pooled"), "estimate": pooled["estimate"], "low": pooled["low"],
+        "label": pooled.get("label") or word("pooled", locale), "estimate": pooled["estimate"], "low": pooled["low"],
         "high": pooled["high"], "effect_text": format_interval(pooled["estimate"], pooled["low"], pooled["high"],
                                                                 digits, locale)}
     extra = [pooled_spec] if pooled_spec else []
@@ -199,7 +201,7 @@ def forest(data, study: str = "study", estimate: str = "estimate", low: str = "l
     elif not {study, estimate, low, high} <= set(getattr(data, "columns", [])):
         raise ValueError(f"hairline: forest needs the study, estimate, low and high columns ({study}, {estimate}, "
                          f"{low}, {high}); columns: {', '.join(map(str, getattr(data, 'columns', [])))}")
-    title = title or f"Effects by {humanise(study).lower()}"
+    title = title or titled("effects", study=lowered(humanise(study)))
     spec = forest_spec(data, study, estimate, low, high, weight=weight, columns=columns, pooled=pooled, ratio=ratio,
                        favours=favours, color=lone_color(), **options)
     note = ". ".join(part.rstrip(".") for part in (heterogeneity, caption) if part)

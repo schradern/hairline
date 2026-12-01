@@ -27,8 +27,13 @@ datetime_texts <- function(values, zone) {
   moments <- as.POSIXct(round(values), origin = "1970-01-01", tz = zone %||% "UTC")
   seconds <- any(format(moments, "%S") != "00")
   timed <- seconds || any(format(moments, "%H:%M") != "00:00")
-  format(moments, if (seconds) "%Y-%m-%d %H:%M:%S" else if (timed) "%Y-%m-%d %H:%M" else "%Y-%m-%d")
+  day <- locale_symbols(NULL)$date_format
+  format(moments, if (seconds) paste(day, "%H:%M:%S") else if (timed) paste(day, "%H:%M") else day)
 }
+
+# What joins two values in a tooltip: a comma, or a semicolon where the comma is the decimal mark (de). As Python's
+# pair_separator().
+pair_separator <- function() locale_symbols(NULL)$pair_separator
 
 # Hours since midnight as a time of day: 7.25 is "07:15", 25.5 is "01:30".
 clock_text <- function(hours) {
@@ -46,7 +51,9 @@ axis_texts <- function(params, scale, values) {
       if (position >= 1 && position <= length(labels)) as.character(labels[[position]]) else ""
     }, character(1)))
   }
-  if (inherits(scale, "ScaleContinuousDate")) return(format(as.Date(values, origin = "1970-01-01"), "%Y-%m-%d"))
+  if (inherits(scale, "ScaleContinuousDate")) {
+    return(format(as.Date(values, origin = "1970-01-01"), locale_symbols(NULL)$date_format))
+  }
   if (inherits(scale, "ScaleContinuousDatetime")) return(datetime_texts(values, scale$timezone))
   scale_numbers(scale, values)
 }
@@ -127,7 +134,7 @@ line_targets <- function(data, geom, parts, plan, scaled, series = NULL) {
     list(name = name, color = colour_hex(rows$colour[1]),
          marks = lapply(paths, function(path) list(line = context$to_pt(path[, 1], path[, 2]), width = width)),
          tips = lapply(seq_len(nrow(rows)), function(index) {
-           list(at = at[index, ], text = tip_text(name, paste0(xs[index], ", ", ys[index])))
+           list(at = at[index, ], text = tip_text(name, paste0(xs[index], pair_separator(), ys[index])))
          }))
   })
 }
@@ -145,7 +152,7 @@ point_targets <- function(data, parts, plan) {
     list(name = name, color = colour_hex(rows$colour[1]),
          marks = lapply(seq_len(nrow(rows)), function(index) list(dot = at[index, ], r = radius)),
          tips = lapply(seq_len(nrow(rows)), function(index) {
-           list(at = at[index, ], text = tip_text(name, paste0(xs[index], ", ", ys[index])))
+           list(at = at[index, ], text = tip_text(name, paste0(xs[index], pair_separator(), ys[index])))
          }))
   })
 }
@@ -173,7 +180,7 @@ bar_targets <- function(data, parts, plan) {
          }),
          tips = lapply(seq_len(nrow(rows)), function(index) {
            list(at = c(lefts[index] + widths[index] / 2, tops[index]),
-                text = tip_text(name, paste0(categories[index], ", ", texts[index])))
+                text = tip_text(name, paste0(categories[index], pair_separator(), texts[index])))
          }))
   })
 }
@@ -443,9 +450,9 @@ figure_html <- function(svg, targets, family, alt = "", assets = TRUE) {
          "</script><script>", interactive_asset("hairline.js"), "</script></figure>")
 }
 
-html_page <- function(title, fragment, surface = "#ffffff") {
+html_page <- function(title, fragment, surface = "#ffffff", locale = "en") {
   safe <- gsub("<", "&lt;", gsub("&", "&amp;", title %||% "", fixed = TRUE), fixed = TRUE)
-  paste0('<!doctype html>\n<html lang="en"><head><meta charset="utf-8">',
+  paste0('<!doctype html>\n<html lang="', locale, '"><head><meta charset="utf-8">',
          '<meta name="viewport" content="width=device-width, initial-scale=1"><title>', safe,
          "</title><style>body{margin:0;padding:16px;background:", surface, "}</style></head><body>", fragment,
          "</body></html>\n")
@@ -470,9 +477,11 @@ interactive_figure <- function(plot, size, size_mm, background, assets = TRUE) {
 write_html <- function(plot, path, size, size_mm, background) {
   if (!is.null(plot@meta$hairline_tabular)) {
     settings <- plot@meta$hairline_settings %||% hl_settings()
-    writeLines(html_page(plot@labels$title, table_html(plot), settings$neutral$surface), path, useBytes = TRUE)
+    writeLines(html_page(plot@labels$title, table_html(plot), settings$neutral$surface, settings$locale), path,
+               useBytes = TRUE)
     return(invisible(path))
   }
   figure <- interactive_figure(plot, size, size_mm, background)
-  writeLines(html_page(plot@labels$title %||% "", figure$html, figure$surface), path, useBytes = TRUE)
+  writeLines(html_page(plot@labels$title %||% "", figure$html, figure$surface, hl_settings()$locale), path,
+             useBytes = TRUE)
 }

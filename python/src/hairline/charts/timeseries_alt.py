@@ -12,7 +12,7 @@ import pandas as pd
 from hairline.alt_text import TIE_DIGITS, described
 from hairline.charts.timeseries_summary import summary_series
 from hairline.interactive import number_texts
-from hairline.numbers import word
+from hairline.numbers import locale_symbols, word
 from hairline.tokens import load_tokens
 
 
@@ -29,14 +29,15 @@ def series_line(rows: pd.DataFrame, x: str, y: str, window: int, marks: tuple[st
 
 
 def moment_texts(values: pd.Series, locale: str) -> list[str]:
-    """X values as the tooltips write them: ISO dates, with the clock time when any point has one (and its seconds
-    when any has those); numbers by the shared digits rule."""
+    """X values as the tooltips write them: dates in the locale (2025-01-31, 31.01.2025), with the clock time when
+    any point has one (and its seconds when any has those); numbers by the shared digits rule."""
     if not pd.api.types.is_datetime64_any_dtype(values):
         return number_texts(values.to_numpy(dtype=float), False, locale=locale)
     moments = values.dt.round("s")
     seconds = bool((moments.dt.second != 0).any())
     timed = seconds or bool(((moments.dt.hour != 0) | (moments.dt.minute != 0)).any())
-    shape = "%Y-%m-%d %H:%M:%S" if seconds else "%Y-%m-%d %H:%M" if timed else "%Y-%m-%d"
+    day = locale_symbols(locale)["date_format"]
+    shape = f"{day} %H:%M:%S" if seconds else f"{day} %H:%M" if timed else day
     return list(moments.dt.strftime(shape))
 
 

@@ -101,7 +101,7 @@ hl_partition <- function(data, levels, value = NULL, title = NULL, subtitle = NU
   counted <- with_counts(data, value)
   data <- counted$data
   value <- counted$value
-  title <- title %||% paste(humanise(value), "by", joined(levels))
+  title <- title %||% titled("by", value = humanise(value), group = joined(levels))
   names <- level_names %||% humanise(levels)
   if (length(names) != length(levels)) {
     stop(sprintf("hairline: partition: %d levels but %d level name(s); give one name per level", length(levels),

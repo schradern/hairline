@@ -101,8 +101,9 @@ hl_dotplot <- function(data, label, estimate, low = NULL, high = NULL, title = N
   }
   if (length(arranged$blocks)) spec$rows <- dotplot_headings(spec$rows, arranged$blocks)
   plot <- ggplot2::ggplot() + ggplot2::geom_blank() +
-    ggplot2::labs(title = title %||% paste(humanise(estimate), "by", gsub("_", " ", label)), subtitle = subtitle,
-                  caption = with_caption(caption, c(kept$note, compared$note)), x = NULL, y = NULL) +
+    ggplot2::labs(title = title %||% titled("by", value = humanise(estimate), group = joined(label)),
+                  subtitle = subtitle, caption = with_caption(caption, c(kept$note, compared$note)), x = NULL,
+                  y = NULL) +
     theme_hairline(axes = FALSE)
   plot@meta$hairline_drawing <- function(box, measure, style) forest_drawing(spec, box, measure, style)
   plot@meta$hairline_fit_height <- TRUE

@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 import pandas as pd
 
 from hairline.charts.common import humanise
+from hairline.numbers import locale_symbols, word
 from hairline.study.checks import Finding, missing_values, numbers_as_text, numeric_findings, spellings
 from hairline.study.columns import infer_type, is_missing, level_text, levels
 from hairline.study.result import Result
@@ -31,11 +32,18 @@ class Study:
     checks: list[Finding] = field(default_factory=list)
     units: dict[str, str] = field(default_factory=dict)
     unit_one: str = ""
+    unit_default: bool = False
 
     @property
     def nouns(self) -> tuple[str, str]:
         """What a row is, singular and plural: 'patient', 'patients'."""
-        return self.unit_one or unit_nouns(self.unit)[0], self.unit
+        return self.nouns_in(None)
+
+    def nouns_in(self, locale: str | None) -> tuple[str, str]:
+        """The nouns in the locale: the study's own unit as given, else the locale's ('Person', 'Personen')."""
+        if not self.unit_default:
+            return self.unit_one or unit_nouns(self.unit)[0], self.unit
+        return word("study_unit_one", locale), word("study_unit_many", locale)
 
     @property
     def group(self) -> str | None:
@@ -51,8 +59,11 @@ class Study:
 
     @property
     def overall(self) -> str:
-        """The label of all rows together: 'Overall', unless a group already has that name."""
-        name = "Overall"
+        return self.overall_in(None)
+
+    def overall_in(self, locale: str | None) -> str:
+        """The label of all rows together: 'Overall' ('Gesamt' in de), unless a group already has that name."""
+        name = word("study_overall", locale)
         while name in self.groups:
             name = f"{name} (all)"
         return name
@@ -60,11 +71,13 @@ class Study:
     def label(self, column: str) -> str:
         return self.labels.get(column, humanise(column))
 
-    def in_sentence(self, column: str) -> str:
-        """The label inside a sentence: "Arm type" reads "arm type"; "PFS" and "HbA1c" keep their capitals."""
+    def in_sentence(self, column: str, locale: str | None = None) -> str:
+        """The label inside a sentence: "Arm type" reads "arm type"; "PFS" and "HbA1c" keep their capitals, and so
+        does every label in a locale that capitalises nouns (de: "Geschlecht")."""
         label = self.label(column)
         first = label.split(" ")[0]
-        return label[0].lower() + label[1:] if label and first[1:] == first[1:].lower() else label
+        lower = locale_symbols(locale)["lowercase_labels"]
+        return label[0].lower() + label[1:] if lower and label and first[1:] == first[1:].lower() else label
 
     def measure(self, column: str) -> str | None:
         """The column's unit, e.g. "years" or "mmol/l"; none when the label already says it ("Months")."""
@@ -105,7 +118,7 @@ class Study:
 
     def __str__(self) -> str:
         roles = ", ".join(f"{role} = {column}" for role, column in self.roles.items())
-        lines = [f"Study of {counted_text(len(self.data), self.nouns)}: {roles or 'no roles'}; "
+        lines = [f"Study of {counted_text(len(self.data), self.nouns_in('en'))}: {roles or 'no roles'}; "
                  f"{counted_text(len(self.variables), ('variable', 'variables'))}"]
         return "\n".join(lines + [f"- {finding}" for finding in self.checks] or ["- no problems found"])
 
@@ -222,7 +235,8 @@ def study(data: pd.DataFrame, group: str | None = None, time: str | None = None,
     groups = list(order) if order else (levels(data[group], ordered=False) if group in data.columns else [])
     checks = run_checks(data, roles, names, groups, kinds) + unit_findings(roles, names, kinds, units or {})
     one, many = unit_nouns(load_tokens()["study"]["unit"] if unit is None else unit)
-    result = Study(data, roles, names, dict(labels or {}), kinds, groups, many, checks, dict(units or {}), one)
+    result = Study(data, roles, names, dict(labels or {}), kinds, groups, many, checks, dict(units or {}), one,
+                   unit is None)
     if checks:
         errors = sum(finding.level == "error" for finding in checks)
         warnings.warn(f"hairline: study: {errors} errors, {len(checks) - errors} warnings; print the study to read "

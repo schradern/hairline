@@ -16,8 +16,10 @@ from hairline.charts.common import (
     clip_limits,
     drop_small,
     humanise,
+    joined,
     labels_with_n,
     series_colors,
+    titled,
     with_caption,
     within,
 )
@@ -164,7 +166,7 @@ def ridgeline(data: pd.DataFrame, group: str, value: str, *, title: str | None =
     # Labels named in the legend row take no room above the ridges.
     drawn_references = legend_references(reference, reference_legend, "ridgeline")[0]
     notes = [small, clip_caption(every, limits, clip_stats, locale) if clip is not None else None, compared]
-    result = figure(title or f"{humanise(value)} by {str(group).replace('_', ' ')}", subtitle=subtitle,
+    result = figure(title or titled("by", value=humanise(value), group=joined([group])), subtitle=subtitle,
                     caption=with_caption(caption, *notes), size=size, panels=len(panels),
                     layout="grid" if facet else "rows", columns=columns or (min(len(panels), 2) if facet else 1))
     palette, coarse = series_colors(names, data, group, color_by, colors, dimension, "ridgeline", highlight,

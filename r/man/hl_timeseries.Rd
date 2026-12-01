@@ -28,7 +28,7 @@ hl_timeseries(
   bands = list(),
   events = list(),
   order = NULL,
-  raw_label = "Raw values",
+  raw_label = NULL,
   mean_label = NULL,
   colors = NULL,
   partial = NULL,

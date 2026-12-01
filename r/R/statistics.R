@@ -97,7 +97,7 @@ logrank_text <- function(time, event, group) {
 
 # NA or NaN (a test that all-equal values leave undefined) reads "p not defined".
 format_p <- function(value, locale = NULL) {
-  if (is.na(value)) return("p not defined")
+  if (is.na(value)) return(word("p_undefined", locale))
   if (value < 0.001) return(paste("p <", hl_format_number(0.001, 3, locale)))
   paste("p =", hl_format_number(value, if (value < 0.1) 3 else 2, locale))
 }

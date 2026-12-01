@@ -216,7 +216,7 @@ hl_process <- function(steps, flows = NULL, lane = "lane", step = "step", stage 
                   source = source, target = target, label = label)
   spec <- process_spec(steps, flows, columns, lanes)
   plot <- ggplot2::ggplot() + ggplot2::geom_blank() +
-    ggplot2::labs(title = title %||% "Process", subtitle = subtitle, caption = caption, x = NULL, y = NULL) +
+    ggplot2::labs(title = title %||% titled("process"), subtitle = subtitle, caption = caption, x = NULL, y = NULL) +
     theme_hairline(axes = FALSE)
   plot@meta$hairline_drawing <- function(box, measure, style) process_drawing(spec, box, measure, style)
   plot@meta$hairline_fit_height <- TRUE

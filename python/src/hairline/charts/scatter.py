@@ -17,6 +17,7 @@ from hairline.charts.common import (
     clip_caption,
     clip_limits,
     humanise,
+    joined,
     series_colors,
     with_caption,
     without_small_categories,
@@ -45,7 +46,7 @@ def fit_stats(x: pd.Series, y: pd.Series, locale: str) -> list[tuple[str, str]]:
     r, _ = pearson(x, y)
     slope = linear_fit(x, y)["slope"]
     return [("n", format_number(len(x), 0, locale)), ("r", format_number(r, 2, locale)),
-            ("Slope", format_number(slope, significant_places(slope), locale))]
+            (word("slope", locale), format_number(slope, significant_places(slope), locale))]
 
 
 def check_fit(x: pd.Series) -> None:
@@ -112,7 +113,7 @@ def scatter(data: pd.DataFrame, x: str, y: str, by: str | None = None, *, title:
     rows = pd.concat([group for _, group in groups])
     panels = groups_of(rows, facet, None, "scatter") if facet else [(None, rows)]
     across = columns or (min(len(panels), 2) if facet else 1)
-    result = figure(title or f"{humanise(y)} and {str(x).replace('_', ' ')}", subtitle=subtitle,
+    result = figure(title or word("pair_name", first=humanise(y), second=joined([x])), subtitle=subtitle,
                     caption=with_caption(caption, note, small), size=size, panels=len(panels),
                     layout="grid" if facet else "rows", columns=across, sharex=bool(facet), sharey=bool(facet))
     names = [name for name, _ in groups]
@@ -130,7 +131,7 @@ def scatter(data: pd.DataFrame, x: str, y: str, by: str | None = None, *, title:
             check_fit(drawn[x])
             draw_fit(result.axes[index], drawn[x], drawn[y])
             fits.append((panel, fit_stats(drawn[x], drawn[y], locale)))
-            result.panel_header(index, "Linear fit" if panel is None else panel, stats=fits[-1][1])
+            result.panel_header(index, word("linear_fit") if panel is None else panel, stats=fits[-1][1])
         elif panel is not None:
             result.panel_header(index, panel)
         if percent:

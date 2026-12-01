@@ -2,23 +2,21 @@
 # each stacked by group when the profile has groups; one ggplot per tile, set in a grid by plot_grid(). As the
 # Python package's study/profile_tiles.py.
 
-profile_periods <- c(M = "month", Q = "quarter", Y = "year")
-
-# The header's qualifier: what the tile counts in (`before`), then '9 missing' when values are; it sits beside the
-# name, where it is never dropped for room.
+# The header's qualifier: what the tile counts in (`before`), then '9 missing' in the locale when values are; it
+# sits beside the name, where it is never dropped for room.
 profile_missing_note <- function(values, before = NULL) {
   missing <- sum(study_is_missing(values))
-  parts <- c(before, if (missing) paste(hl_format_number(missing, 0), "missing"))
+  parts <- c(before, if (missing) word("profile_missing", NULL, n = hl_format_number(missing, 0)))
   if (length(parts)) paste(parts, collapse = ", ")
 }
 
 profile_in_group <- function(stratum) if (is.null(stratum$name)) "" else paste0(", ", stratum$name)
 
-# A bin as a reader names it: '4' for a bin one whole number wide, else '60 to under 65'.
+# A bin as a reader names it: '4' for a bin one whole number wide, else '60 to under 65' in the locale.
 profile_bin_text <- function(left, width, whole, digits) {
   if (whole && width == 1) return(hl_format_number(left + 0.5, 0))
   places <- if (whole) 0 else digits
-  paste(hl_format_number(left, places), "to under", hl_format_number(left + width, places))
+  word("profile_bin", NULL, low = hl_format_number(left, places), high = hl_format_number(left + width, places))
 }
 
 # The colour laid over the surface at the profile's opacity, as one opaque colour: the bars and their legend swatches

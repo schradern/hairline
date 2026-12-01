@@ -70,7 +70,8 @@ level_cells <- function(name, peaks, bins, colour, steps, bin) {
     low <- (shown - 1) * bin / 60
     high <- low + bin / 60
     prefix <- if (nzchar(name)) paste0(name, ": ") else ""
-    cells[[level]] <- data.frame(name = paste(if (nzchar(name)) name else "Count", level), colour = colour, x0 = low,
+    series <- if (nzchar(name)) name else word("count_column")
+    cells[[level]] <- data.frame(name = paste(series, level), colour = colour, x0 = low,
                                  x1 = high, y0 = level - half, y1 = level + half,
                                  fill = ramp[vapply(shares, step_index, 1, steps = steps)],
                                  text = paste0(prefix, hl_format_number(level, 0), ", ", clock(low), "\u2013",
@@ -195,7 +196,8 @@ hl_levels <- function(data, time, count = NULL, end = NULL, by = NULL, bin = NUL
   plot <- plot + ggplot2::facet_wrap(ggplot2::vars(.data$.panel), ncol = 1, scales = "free_y") +
     integer_scale() +
     time_scale(time_window(list(time_meta(hours, (bins[1] - 1) * bin / 60, bins[length(bins)] * bin / 60, spans)))) +
-    ggplot2::labs(title = title %||% paste(humanise(count %||% "people"), "over the day"),
+    ggplot2::labs(title = title %||% titled("over_day", value = if (is.null(count)) titled("people") else
+                                              humanise(count)),
                   subtitle = joined_subtitle(subtitle, found$label),
                   caption = with_caption(caption, word("levels_note")), x = NULL, y = NULL) + theme_hairline() +
     hl_legend(c(span_items(spans), items))

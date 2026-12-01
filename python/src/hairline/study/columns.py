@@ -7,6 +7,8 @@ import re
 import numpy as np
 import pandas as pd
 
+from hairline.numbers import word
+
 NUMBER = re.compile(r"^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$")
 
 
@@ -20,7 +22,7 @@ def level_text(value: object) -> str:
     """A category as text: booleans as Yes/No; floats with 15 significant digits, never in scientific notation,
     whole ones without '.0' and -0 as 0 (as in R)."""
     if isinstance(value, (bool, np.bool_)):
-        return "Yes" if value else "No"
+        return word("yes") if value else word("no")
     if isinstance(value, (float, np.floating)) and np.isfinite(value):
         return np.format_float_positional(float(value) + 0.0, precision=15, unique=False, fractional=False,
                                           trim="-")

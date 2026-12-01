@@ -7,6 +7,7 @@ from hairline.charts.donut_geometry import Measure, baseline_for, line_height, t
 from hairline.charts.tips import tagged
 from hairline.charts.wrapping import fit_lines, widest_line
 from hairline.layout.geometry import Box
+from hairline.numbers import word
 from hairline.tokens import load_tokens
 
 JUDGEMENTS = ("low", "some", "high")
@@ -22,7 +23,7 @@ def segments(counts: list[int], left: float, right: float, top: float, height: f
         end = start + (right - left) * count / total
         inner_left, inner_right = start + (gap / 2 if start > left else 0), end - (gap / 2 if end < right - 1e-9 else 0)
         fill = colors[judgement]
-        label = load_tokens()["risk_of_bias"]["labels"][judgement]
+        label = word(f"rob_{judgement}")
         shapes.append(tagged({"kind": "polygon", "role": judgement, "fill": fill,
                               "points": [[inner_left, top], [inner_right, top], [inner_right, top + height],
                                          [inner_left, top + height]]},

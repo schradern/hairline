@@ -9,33 +9,41 @@ check_columns <- function(data, columns) {
   }
 }
 
-# More than `keep` entries: the `keep - 1` largest stay in given order, the rest sum into `other`. An entry already
-# named `other` always joins the rest, so the chart never shows two of them.
-fold_other <- function(labels, values, keep = 7, other = "Other") {
+# More than `keep` entries: the `keep - 1` largest stay in given order, the rest sum into `other` ("Other" in the
+# locale). An entry already named `other` always joins the rest, so the chart never shows two of them.
+fold_other <- function(labels, values, keep = 7, other = NULL) {
+  other <- other %||% word("other")
   if (length(labels) <= keep) return(list(labels = labels, values = values))
   candidates <- which(labels != other)
   kept <- sort(candidates[order(-values[candidates], candidates)][seq_len(keep - 1)])
   list(labels = c(labels[kept], other), values = c(values[kept], sum(values[-kept])))
 }
 
-count_column <- "Count"
-
 humanise <- function(name) {
   words <- trimws(gsub("[_.]", " ", name))
   paste0(toupper(substr(words, 1, 1)), substring(words, 2))
 }
 
+# Column names as words in a title: "ward", "ward and arm", "a, b and c" ("und" in de). As Python's joined().
 joined <- function(names) {
   names <- gsub("_", " ", names)
   if (length(names) == 1) return(names)
-  paste(paste(names[-length(names)], collapse = ", "), "and", names[length(names)])
+  paste(paste(names[-length(names)], collapse = ", "), word("and"), names[length(names)])
 }
 
+# A default title in the session's locale: titled("by", value = "Stay", group = "ward") reads "Stay by ward". As
+# Python's titled().
+titled <- function(kind, ...) word(paste0("title_", kind), NULL, ...)
+
+# A label inside a title, lower-cased where the locale writes nouns in lower case; a German noun keeps its capital.
+lowered <- function(text) if (isTRUE(locale_symbols(NULL)$lowercase_labels)) tolower(text) else text
+
 # Raw rows count one each when no value column is given; the count takes a name no data column has (Count, else
-# Rows, else Row count, else numbered), so it never overwrites one.
+# Rows, else Row count, else numbered; in the locale), so it never overwrites one.
 with_counts <- function(data, value) {
   if (!is.null(value)) return(list(data = data, value = value))
-  candidates <- c(count_column, "Rows", "Row count", paste(count_column, seq_len(ncol(data)) + 1L))
+  count <- word("count_column")
+  candidates <- c(count, word("count_rows"), word("count_row_count"), paste(count, seq_len(ncol(data)) + 1L))
   name <- candidates[!candidates %in% names(data)][1]
   data[[name]] <- rep(1, nrow(data))
   list(data = data, value = name)

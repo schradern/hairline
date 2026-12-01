@@ -15,10 +15,10 @@ timeseries_alt_line <- function(rows, marks) {
   line[!is.na(line$x) & is.finite(line$value), , drop = FALSE]
 }
 
-# X values as the tooltips write them: ISO dates, with the clock time when any point has one; numbers by the shared
-# digits rule. As Python's moment_texts().
+# X values as the tooltips write them: dates in the locale (2025-01-31, 31.01.2025), with the clock time when any
+# point has one; numbers by the shared digits rule. As Python's moment_texts().
 timeseries_alt_moments <- function(values) {
-  if (inherits(values, "Date")) return(format(values, "%Y-%m-%d"))
+  if (inherits(values, "Date")) return(format(values, locale_symbols(NULL)$date_format))
   if (inherits(values, "POSIXct")) return(datetime_texts(as.numeric(values), attr(values, "tzone")))
   interactive_numbers(as.numeric(values), FALSE)
 }

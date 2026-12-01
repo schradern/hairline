@@ -136,8 +136,8 @@ hl_swimlanes <- function(data, row, start, end, label = NULL, color_by = NULL, i
   labels <- if (is.null(groups)) rows else unlist(lapply(layout$blocks, `[[`, "labels"))
   plot <- plot + ggplot2::scale_fill_identity() + (if (!is.null(groups)) separator_layer(layout$blocks)) +
     row_scale(labels) + time_scale(time_window(list(time))) +
-    ggplot2::labs(title = title %||% paste(humanise(row %||% "tasks"), "over the day"), subtitle = subtitle,
-                  caption = caption, x = NULL, y = NULL) + theme_hairline() +
+    ggplot2::labs(title = title %||% titled("over_day", value = if (is.null(row)) titled("tasks") else humanise(row)),
+                  subtitle = subtitle, caption = caption, x = NULL, y = NULL) + theme_hairline() +
     hl_legend(if (!is.null(color_by)) lapply(names, function(name) {
       list(kind = "square", colour = unname(palette[[name]]), label = name)
     }) else list())

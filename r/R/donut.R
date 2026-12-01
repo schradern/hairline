@@ -120,7 +120,7 @@ hl_donut <- function(data, label = NULL, value = NULL, levels = NULL, title = NU
   counted <- with_counts(data, value)
   data <- counted$data
   value <- counted$value
-  title <- title %||% paste(humanise(value), "by", joined(levels %||% label))
+  title <- title %||% titled("by", value = humanise(value), group = joined(levels %||% label))
   rings <- donut_rings(data, label, value, levels, colors = colors, order = order)
   mode <- labels %||% if (length(rings) == 1) "outside" else "key"
   if (!mode %in% c("outside", "key", "ring") || (mode == "outside" && length(rings) > 1)) {

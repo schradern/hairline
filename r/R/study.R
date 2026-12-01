@@ -85,7 +85,7 @@ hl_study <- function(data, group = NULL, time = NULL, event = NULL, id = NULL, v
   nouns <- unit_nouns(unit %||% hl_tokens()$study$unit)
   study <- structure(list(data = data, roles = roles, variables = variables, labels = as.list(labels), types = kinds,
                           groups = groups, unit = nouns[2], unit_one = nouns[1], checks = checks,
-                          units = as.list(units)),
+                          units = as.list(units), unit_default = is.null(unit)),
                      class = "hairline_study")
   if (length(checks)) {
     errors <- sum(vapply(checks, function(finding) finding$level == "error", logical(1)))
@@ -98,7 +98,7 @@ hl_study <- function(data, group = NULL, time = NULL, event = NULL, id = NULL, v
 #' @export
 print.hairline_study <- function(x, ...) {
   roles <- if (length(x$roles)) paste(names(x$roles), "=", unlist(x$roles), collapse = ", ") else "no roles"
-  cat(sprintf("Study of %s: %s; %s\n", counted_text(nrow(x$data), study_nouns(x)), roles,
+  cat(sprintf("Study of %s: %s; %s\n", counted_text(nrow(x$data), study_nouns_in(x, "en")), roles,
               counted_text(length(x$variables), c("variable", "variables"))))
   lines <- if (length(x$checks)) vapply(x$checks, format_finding, character(1)) else "no problems found"
   cat(paste0("- ", lines, "\n"), sep = "")
@@ -123,22 +123,27 @@ study_group_key <- function(study) {
   name
 }
 
-# The label of all rows together: "Overall", unless a group already has that name.
-study_overall <- function(study) {
-  name <- "Overall"
+# The label of all rows together: "Overall" ("Gesamt" in de), unless a group already has that name.
+study_overall <- function(study, locale = NULL) {
+  name <- word("study_overall", locale)
   while (name %in% study$groups) name <- paste(name, "(all)")
   name
 }
 
 study_label <- function(study, column) study$labels[[column]] %||% humanise(column)
 
-# The label inside a sentence: "Arm type" reads "arm type"; "PFS" and "HbA1c" keep their capitals.
-study_in_sentence <- function(study, column) {
+# The label inside a sentence: "Arm type" reads "arm type"; "PFS" and "HbA1c" keep their capitals, and so does every
+# label in a locale that capitalises nouns (de: "Geschlecht").
+study_in_sentence <- function(study, column, locale = NULL) {
   label <- study_label(study, column)
   first <- strsplit(label, " ", fixed = TRUE)[[1]][1]
   rest <- substring(first, 2)
-  if (nzchar(label) && identical(rest, tolower(rest))) paste0(tolower(substr(label, 1, 1)), substring(label, 2)) else
+  lower <- isTRUE(locale_symbols(locale)$lowercase_labels)
+  if (lower && nzchar(label) && identical(rest, tolower(rest))) {
+    paste0(tolower(substr(label, 1, 1)), substring(label, 2))
+  } else {
     label
+  }
 }
 
 # The column's unit; none when the label already says it ("Months").
@@ -186,7 +191,13 @@ study_require_one_row <- function(study, endpoint) {
 }
 
 # What a row is, singular and plural: "patient", "patients".
-study_nouns <- function(study) c(study$unit_one %||% unit_nouns(study$unit)[1], study$unit)
+study_nouns <- function(study) study_nouns_in(study, NULL)
+
+# The nouns in the locale: the study's own unit as given, else the locale's ("Person", "Personen").
+study_nouns_in <- function(study, locale) {
+  if (!isTRUE(study$unit_default)) return(c(study$unit_one %||% unit_nouns(study$unit)[1], study$unit))
+  c(word("study_unit_one", locale), word("study_unit_many", locale))
+}
 
 # The formatted table, values and text, and the unrounded numbers they are formatted from.
 study_result <- function(figure, table, values, text, numbers) {

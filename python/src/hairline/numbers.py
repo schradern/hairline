@@ -125,7 +125,7 @@ def format_p(value: float, locale: str | None = None) -> str:
     """A p-value for reading: 'p < 0.001', three decimals below 0.1, two above; NaN (a test that all-equal values
     leave undefined) reads 'p not defined'."""
     if math.isnan(value):
-        return "p not defined"
+        return word("p_undefined", locale)
     if value < 0.001:
         return f"p < {format_number(0.001, 3, locale)}"
     return f"p = {format_number(value, 3 if value < 0.1 else 2, locale)}"

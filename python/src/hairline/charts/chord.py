@@ -8,12 +8,12 @@ import pandas as pd
 
 from hairline import entities
 from hairline.charts.chord_geometry import chord_drawing
-from hairline.charts.common import flow_rows, humanise, with_counts
+from hairline.charts.common import flow_rows, humanise, joined, titled, with_counts
 from hairline.charts.diagrams_alt import chord_description
 from hairline.drawing import fit_height
 from hairline.figure import HairlineFigure, figure
 from hairline.marks import lone_color
-from hairline.numbers import auto_digits, format_number
+from hairline.numbers import auto_digits, format_number, word
 from hairline.palettes import palette as hl_palette
 from hairline.settings import current_settings
 
@@ -46,8 +46,8 @@ def chord(data: pd.DataFrame, source: str, target: str, value: str | None = None
           colors: Mapping[str, str] | None = None, size: str = "onehalf") -> HairlineFigure:
     """Exchanges between groups on a ring; without `value` each row counts once."""
     spec = chord_spec(data, source, target, value, order=order, colors=colors)
-    label = humanise(value) if value else "Count"
-    result = figure(title or f"{label} between {str(source).replace('_', ' ')} and {str(target).replace('_', ' ')}",
+    label = humanise(value) if value else word("count_column")
+    result = figure(title or titled("between", value=label, first=joined([source]), second=joined([target])),
                     subtitle=subtitle, caption=caption, size=size)
     result.description = chord_description(spec, current_settings().locale)
     result.draw(0, lambda box, measure, style: chord_drawing(spec, box, measure, style))

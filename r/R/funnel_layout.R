@@ -62,8 +62,9 @@ funnel_drawing <- function(spec, box, measure, style) {
     point <- as.numeric(unlist(point))
     study <- list(kind = "polygon", role = "study", fill = spec$color, alpha = rules$point_opacity,
                   points = cbind(scale$x(point[1]) + radius * cos(angles), scale$y(point[2]) + radius * sin(angles)))
-    shapes[[length(shapes) + 1]] <- tagged_shape(study, "Studies", paste0("Estimate ", amount_text(point[1]), ", SE ",
-                                                                          amount_text(point[2])))
+    shapes[[length(shapes) + 1]] <- tagged_shape(study, word("funnel_studies"),
+                                                 word("funnel_tip", estimate = amount_text(point[1]),
+                                                      error = amount_text(point[2])))
   }
   shapes
 }
@@ -91,9 +92,10 @@ hl_funnel <- function(data, estimate, se, title = NULL, subtitle = NULL, caption
   spec <- funnel_spec(data, estimate, se, ratio, pooled, x_title)
   value <- if (ratio) exp(spec$pooled) else spec$pooled
   plot <- ggplot2::ggplot() + ggplot2::geom_blank() +
-    ggplot2::labs(title = title %||% paste("Funnel plot of", tolower(spec$x_title)), subtitle = subtitle,
+    ggplot2::labs(title = title %||% titled("funnel", estimate = lowered(spec$x_title)), subtitle = subtitle,
                   caption = caption, x = NULL, y = NULL) + theme_hairline(axes = FALSE) +
-    hl_panel_header(name = "Pooled", stats = c(Estimate = hl_format_number(value, 2), Egger = format_p(spec$egger)))
+    hl_panel_header(name = word("pooled"), stats = c(stats::setNames(hl_format_number(value, 2), word("estimate")),
+                                                     Egger = format_p(spec$egger)))
   plot@meta$hairline_drawing <- function(box, measure, style) funnel_drawing(spec, box, measure, style)
   plot@meta$hairline_description <- funnel_description(length(spec$points), hl_format_number(value, 2),
                                                        format_p(spec$egger))

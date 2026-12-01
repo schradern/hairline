@@ -75,8 +75,9 @@ profile_date_tile <- function(study, name, dates, groups, legend) {
   rects <- stacked$rects
   rects$xmin <- as.Date(rects$xmin, origin = "1970-01-01")
   rects$xmax <- as.Date(rects$xmax, origin = "1970-01-01")
-  stats <- c(From = paste(profile_month_text(min(dates)), "to", profile_month_text(max(dates))))
-  qualifier <- profile_missing_note(column, paste("per", profile_periods[[period]]))
+  stats <- stats::setNames(word("profile_span", NULL, first = profile_month_text(min(dates)),
+                                last = profile_month_text(max(dates))), word("profile_from"))
+  qualifier <- profile_missing_note(column, word(paste0("profile_per_", period)))
   header <- hl_panel_header(name = label, qualifier = qualifier, stats = stats)
   profile_tile(list(profile_rect_layer(rects, hl_settings()), profile_count_reach(stacked$totals), integer_scale(),
                     hairline_date_scale()), header, legend,

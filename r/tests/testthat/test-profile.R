@@ -68,6 +68,46 @@ test_that("hl_profile(by =) keeps rows without a group as Missing, in grey", {
   expect_match(result$text, "3 without a sex are in Overall only.", fixed = TRUE)
 })
 
+test_that("hl_profile(by =) counts one row without a group in the singular", {
+  hl_use(brand = FALSE)
+  data <- profile_operations()
+  data$sex[1] <- NA
+  expect_match(hl_profile(profile_study(data), by = "sex")$text, "1 without a sex is in Overall only.", fixed = TRUE)
+})
+
+test_that("hl_profile() writes every text in a German figure", {
+  on.exit(hl_use(brand = FALSE))
+  hl_use(brand = FALSE, locale = "de")
+  data <- profile_operations()
+  data$sex[1:3] <- NA
+  study <- suppressWarnings(hl_study(data, id = "id", variables = c("age", "weight", "asa"),
+                                     labels = c(sex = "Geschlecht", age = "Alter", weight = "Gewicht",
+                                                surgery_date = "Operationsdatum"),
+                                     units = c(age = "Jahre", weight = "kg")))
+  result <- hl_profile(study, dates = "surgery_date", by = "sex")
+  females <- sum(data$sex == "Female", na.rm = TRUE)
+  expect_equal(result$text, sprintf(paste("120 Personen; nach Geschlecht: %d Female und %d Male. 3 ohne Angabe zu",
+                                          "Geschlecht zählen nur zu Gesamt. Fehlend: Gewicht 1."), females,
+                                    117 - females))
+  expect_equal(names(result$table), c("Merkmal", "Female", "Male", "Gesamt"))
+  expect_equal(result$table$Merkmal[2], "Alter (Jahre), Median (IQR)")
+  expect_equal(result$table$Merkmal[nrow(result$table)], "Operationsdatum, Zeitraum")
+  expect_match(result$table$Gesamt[nrow(result$table)], " bis ", fixed = TRUE)
+  expect_equal(result$figure$labels$title, "Merkmale der Kohorte")
+  expect_equal(result$figure$labels$subtitle, "120 Personen")
+  tiles <- result$figure@meta$hairline_rows$plots
+  legend <- tiles[[1]]@meta$hairline_legend
+  expect_equal(legend[[length(legend)]]$label, "Fehlend")
+  headers <- lapply(tiles, function(tile) tile@meta$hairline_headers[[1]])
+  expect_equal(names(headers[[1]]$stats), "Median (IQR)")
+  expect_equal(headers[[2]]$qualifier, "1 fehlend")
+  expect_equal(headers[[4]]$qualifier, "pro Monat")
+  expect_equal(names(headers[[4]]$stats), "Zeitraum")
+  expect_match(headers[[4]]$stats[[1]], " bis ", fixed = TRUE)
+  tips <- unlist(lapply(tiles[[1]]@meta$hairline_targets, function(target) lapply(target$tips, `[[`, "text")))
+  expect_true(any(grepl(" bis unter ", tips, fixed = TRUE)))
+})
+
 test_that("hl_profile() refuses what it cannot draw, saying what to pass", {
   hl_use(brand = FALSE)
   expect_error(hl_profile(profile_study(), by = "age"), "by 'age' holds numbers")

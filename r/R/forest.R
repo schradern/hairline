@@ -80,7 +80,7 @@ forest_checked_pooled <- function(pooled, ratio) {
     stop(sprintf("hairline: forest: pooled needs estimate, low and high; missing %s",
                  paste(missing, collapse = ", ")), call. = FALSE)
   }
-  forest_check_interval(pooled$label %||% "Pooled", pooled$estimate, pooled$low, pooled$high, ratio)
+  forest_check_interval(pooled$label %||% word("pooled"), pooled$estimate, pooled$low, pooled$high, ratio)
   pooled
 }
 
@@ -98,8 +98,8 @@ forest_rows <- function(data, study, estimate, low, high, weight, columns, digit
 }
 
 forest_spec <- function(data, study, estimate, low, high, weight = NULL, columns = character(), pooled = NULL,
-                        ratio = TRUE, favours = NULL, colour, study_heading = "Study",
-                        effect_heading = NULL, weight_heading = "Weight", digits = NULL,
+                        ratio = TRUE, favours = NULL, colour, study_heading = NULL,
+                        effect_heading = NULL, weight_heading = NULL, digits = NULL,
                         marker = "square", interval = TRUE, null = "auto", references = list(), axis_title = NULL,
                         numbers = "auto") {
   check_columns(data, c(study, estimate, low, high, weight, unname(columns)))
@@ -113,7 +113,7 @@ forest_spec <- function(data, study, estimate, low, high, weight = NULL, columns
   rows <- forest_rows(data, study, estimate, low, high, weight, columns, digits, interval)
   if (identical(null, "auto")) null <- if (ratio) 1 else 0
   if (!is.null(pooled)) {
-    pooled <- list(label = pooled$label %||% "Pooled", estimate = pooled$estimate, low = pooled$low,
+    pooled <- list(label = pooled$label %||% word("pooled"), estimate = pooled$estimate, low = pooled$low,
                    high = pooled$high,
                    effect_text = hl_format_interval(pooled$estimate, pooled$low, pooled$high, digits))
   }
@@ -123,8 +123,8 @@ forest_spec <- function(data, study, estimate, low, high, weight = NULL, columns
                       c(vapply(intervals, `[[`, numeric(1), "high"), lines), ratio, null)
   spec <- list(rows = rows, columns = as.list(names(columns)), pooled = pooled, ratio = ratio, null = null,
                marker = marker, favours = if (is.null(favours)) NULL else as.list(favours), axis = axis, color = colour,
-               study_heading = study_heading, effect_heading = effect_heading,
-               weight_heading = if (is.null(weight)) NULL else weight_heading)
+               study_heading = study_heading %||% word("forest_study"), effect_heading = effect_heading,
+               weight_heading = if (is.null(weight)) NULL else weight_heading %||% word("forest_weight"))
   if (length(references)) spec$references <- references
   if (!is.null(axis_title)) spec$axis_title <- axis_title
   spec$numbers <- check_numbers(numbers, "forest")
@@ -163,7 +163,7 @@ forest_from_rma <- function(fit) {
   table <- data.frame(study = as.character(fit$slab), estimate = back(effects), low = back(effects - spread),
                       high = back(effects + spread), weight = unname(stats::weights(fit)))
   list(table = table, ratio = ratio,
-       pooled = list(estimate = back(fit$b[1]), low = back(fit$ci.lb), high = back(fit$ci.ub), label = "Pooled"),
+       pooled = list(estimate = back(fit$b[1]), low = back(fit$ci.lb), high = back(fit$ci.ub), label = word("pooled")),
        heterogeneity = sprintf("I\u00b2 = %s %%, tau\u00b2 = %s", hl_format_number(fit$I2, 0),
                                hl_format_number(fit$tau2, 2)))
 }
@@ -209,7 +209,7 @@ hl_forest <- function(data, study = "study", estimate = "estimate", low = "low",
     high <- "high"
     ratio <- converted$ratio
   }
-  title <- title %||% paste("Effects by", tolower(humanise(study)))
+  title <- title %||% titled("effects", study = lowered(humanise(study)))
   if (inherits(data, "rma")) {
     converted <- forest_from_rma(data)
     data <- converted$table

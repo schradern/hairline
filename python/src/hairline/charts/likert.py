@@ -15,7 +15,9 @@ from hairline.charts.common import (
     check_numeric,
     coarse_groups,
     humanise,
+    joined,
     ordered_names,
+    titled,
     with_caption,
     without_small_categories,
 )
@@ -224,7 +226,7 @@ def likert(data: pd.DataFrame, item: str, rating: str, *, levels: Sequence[float
     `x_title` is the same as `axis_title`; `facet` draws a block of items per value of that column, under its name (as
     `group` does for sections), so the same items can be compared across blocks."""
     check_columns(data, [item, rating])
-    title = title or f"{humanise(rating)} by {str(item).replace('_', ' ')}"
+    title = title or titled("by", value=humanise(rating), group=joined([item]))
     if facet is not None:
         data, item, group, order, reverse = faceted_items(data, item, facet, group, order, reverse)
     data, small = without_small_categories(data[data[rating].notna()], item, min_n, "likert") if min_n else (data,

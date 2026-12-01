@@ -112,7 +112,7 @@ hl_table <- function(data, title = NULL, subtitle = NULL, caption = NULL, footno
   spec <- table_spec(data, digits, align, bold_rows)
   notes <- paste(c(footnotes, caption), collapse = "\n")
   plot <- ggplot2::ggplot() + ggplot2::geom_blank() +
-    ggplot2::labs(title = title %||% "Table", subtitle = subtitle, caption = if (nzchar(notes)) notes,
+    ggplot2::labs(title = title %||% word("table"), subtitle = subtitle, caption = if (nzchar(notes)) notes,
                   x = NULL, y = NULL) + theme_hairline(axes = FALSE)
   plot@meta$hairline_drawing <- function(box, measure, style) table_drawing(spec, box, measure, style)
   plot@meta$hairline_fit_height <- TRUE

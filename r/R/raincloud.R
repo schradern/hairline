@@ -293,7 +293,7 @@ hl_raincloud <- function(data, group, value = NULL, title = NULL, subtitle = NUL
   limits <- clip_limits(unlist(groups, use.names = FALSE), clip, "raincloud")
   drawn <- lapply(groups, within_limits, limits = limits)
   counted <- if (clip_stats) drawn else groups
-  title <- title %||% paste(humanise(value), "by", gsub("_", " ", group))
+  title <- title %||% titled("by", value = humanise(value), group = joined(group))
   coloured <- series_colours(names, data, group, color_by, colors, dimension, "raincloud", highlight,
                              named = TRUE)
   panels <- if (is.null(facet)) "" else chart_groups(data, facet, NULL, "raincloud")

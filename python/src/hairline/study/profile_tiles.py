@@ -14,25 +14,30 @@ from hairline import entities
 from hairline.charts.bars import value_label
 from hairline.figure import HairlineFigure, figure
 from hairline.marks import FIXED_ID, context_color, lone_color
-from hairline.numbers import format_number, is_whole
+from hairline.numbers import format_number, is_whole, word
+from hairline.settings import current_locale
 from hairline.stats.density import quantiles
 from hairline.stats.histogram import bin_edges, counts_in
 from hairline.study.columns import is_missing, level_text, levels, numbers
-from hairline.study.profile_strata import MISSING, Stratum, fill, stack
-from hairline.study.summaries import count_share, counted_text, digits_for, summary_numbers, summary_text
+from hairline.study.profile_strata import Stratum, fill, stack
+from hairline.study.summaries import (
+    count_share,
+    counted_text,
+    digits_for,
+    stat_label,
+    summary_numbers,
+    summary_text,
+)
 from hairline.tokens import load_tokens
 
 if TYPE_CHECKING:
     from hairline.study.model import Study
 
-PERIODS = {"M": "month", "Q": "quarter", "Y": "year"}
-
-
-def missing_note(column: pd.Series, *before: str) -> str | None:
-    """The header's qualifier: what the tile counts in (`before`), then '9 missing' when values are; it sits beside
-    the name, where it is never dropped for room."""
+def missing_note(column: pd.Series, locale: str, *before: str) -> str | None:
+    """The header's qualifier: what the tile counts in (`before`), then '9 missing' in the locale when values are;
+    it sits beside the name, where it is never dropped for room."""
     missing = int(is_missing(column).sum())
-    parts = [*before, f"{format_number(missing, 0)} missing" if missing else ""]
+    parts = [*before, word("profile_missing", locale, n=format_number(missing, 0, locale)) if missing else ""]
     return ", ".join(part for part in parts if part) or None
 
 
@@ -40,12 +45,13 @@ def in_group(stratum: Stratum) -> str:
     return f", {stratum.name}" if stratum.name else ""
 
 
-def bin_text(left: float, width: float, whole: bool, digits: int) -> str:
-    """A bin as a reader names it: '4' for a bin one whole number wide, else '60 to under 65'."""
+def bin_text(left: float, width: float, whole: bool, digits: int, locale: str) -> str:
+    """A bin as a reader names it: '4' for a bin one whole number wide, else '60 to under 65' in the locale."""
     if whole and width == 1:
-        return format_number(left + 0.5, 0)
+        return format_number(left + 0.5, 0, locale)
     places = 0 if whole else digits
-    return f"{format_number(left, places)} to under {format_number(left + width, places)}"
+    return word("profile_bin", locale, low=format_number(left, places, locale),
+                high=format_number(left + width, places, locale))
 
 
 def count_limits(result: HairlineFigure, index: int, totals) -> None:
@@ -56,11 +62,12 @@ def count_limits(result: HairlineFigure, index: int, totals) -> None:
 def numeric_tile(result: HairlineFigure, index: int, study: Study, name: str, groups: tuple) -> None:
     """A histogram on round bins shared by every group, the median of all as an ink line; the header gives median
     (IQR) and what is missing."""
-    column, label = study.data[name], study.label(name)
+    column, label, locale = study.data[name], study.label(name), result.settings.locale
     values, (strata, colors) = numbers(column), groups
     found = summary_numbers(values, ("median_iqr",), int(is_missing(column).sum()))
-    stats = [("Median (IQR)", summary_text(found, "median_iqr", digits_for(values), is_whole(values)))]
-    result.panel_header(index, label, missing_note(column), stats=stats, x_title=study.measure(name))
+    title = stat_label("median_iqr", locale)
+    stats = [(title[:1].upper() + title[1:], summary_text(found, "median_iqr", digits_for(values), is_whole(values)))]
+    result.panel_header(index, label, missing_note(column, locale), stats=stats, x_title=study.measure(name))
     result.integer_axis(index, "y")
     if not len(values):
         return
@@ -70,7 +77,8 @@ def numeric_tile(result: HairlineFigure, index: int, study: Study, name: str, gr
     sizes = {stratum.name: len(numbers(column[stratum.mask])) for stratum in strata}
 
     def tip(spot: int, stratum: Stratum, count: float) -> str:
-        span = " ".join(filter(None, [bin_text(edges[spot], width, whole, digits_for(values)), study.measure(name)]))
+        span = " ".join(filter(None, [bin_text(edges[spot], width, whole, digits_for(values), locale),
+                                      study.measure(name)]))
         return f"{label} {span}{in_group(stratum)}: {count_share(int(count), sizes[stratum.name])}"
     lefts = [float(edge) for edge in edges[:-1]]
     totals = stack(result, index, colors, parts, {"spots": lefts, "sizes": width, "horizontal": False,
@@ -90,7 +98,7 @@ def categorical_tile(result: HairlineFigure, index: int, study: Study, name: str
     column, label, (strata, colors) = study.data[name], study.label(name), groups
     present = column.map(level_text).where(~is_missing(column))
     names = levels(column)
-    result.panel_header(index, label, missing_note(column))
+    result.panel_header(index, label, missing_note(column, result.settings.locale))
     result.percent_axis(index, "x")
     if not names:
         return
@@ -132,8 +140,9 @@ def date_tile(result: HairlineFigure, index: int, study: Study, name: str, dates
     """Bars of rows per month (quarter, year) over the whole period, split by group; the header names the first
     and last month."""
     label, column, (strata, colors) = study.label(name), study.data[name], groups
+    locale = result.settings.locale
     if not len(dates):
-        result.panel_header(index, label, missing_note(column))
+        result.panel_header(index, label, missing_note(column, locale))
         return
     dates = without_zone(dates)
     period = period_of(dates.min(), dates.max())
@@ -142,8 +151,10 @@ def date_tile(result: HairlineFigure, index: int, study: Study, name: str, dates
     in_rows = pd.Series(np.arange(len(study.data)), index=study.data.index).loc[dates.index].to_numpy()
     parts = [(stratum, periods[stratum.mask[in_rows]].value_counts().reindex(every, fill_value=0).to_numpy())
              for stratum in strata]
-    stats = [("From", f"{month_text(dates.min(), result)} to {month_text(dates.max(), result)}")]
-    result.panel_header(index, label, missing_note(column, f"per {PERIODS[period]}"), stats=stats)
+    stats = [(word("profile_from", locale), word("profile_span", locale, first=month_text(dates.min(), result),
+                                                 last=month_text(dates.max(), result)))]
+    result.panel_header(index, label, missing_note(column, locale, word(f"profile_per_{period}", locale)),
+                        stats=stats)
     result.integer_axis(index, "y")
     starts = [item.start_time.to_pydatetime() for item in every]
     widths = [(item + 1).start_time.to_pydatetime() - start for item, start in zip(every, starts, strict=True)]
@@ -169,9 +180,9 @@ def group_colors(result: HairlineFigure, strata: list[Stratum], by_label: str | 
     surface = result.settings.neutral["surface"]
     if strata[0].name is None:
         return {None: fill(lone_color(result.settings), surface)}
-    named = [stratum.name for stratum in strata if stratum.name != MISSING]
-    colors = {name: fill(color, surface) for name, color in {**entities.colors_for(named),
-                                                              MISSING: context_color(result.settings)}.items()}
+    named = [stratum.name for stratum in strata if not stratum.is_missing]
+    absent = {stratum.name: context_color(result.settings) for stratum in strata if stratum.is_missing}
+    colors = {name: fill(color, surface) for name, color in {**entities.colors_for(named), **absent}.items()}
     result.legend([("square", colors[stratum.name], stratum.name) for stratum in strata])
     result.key_title(by_label)
     return colors
@@ -186,7 +197,8 @@ def profile_figure(study: Study, dates: dict[str, pd.Series], strata: list[Strat
     rules = load_tokens()["profile"]
     columns = profile_columns(size, len(names))
     rows = math.ceil(len(names) / columns)
-    result = figure("Characteristics of the cohort", subtitle=counted_text(len(study.data), study.nouns),
+    locale = current_locale()
+    result = figure(word("profile_title", locale), subtitle=counted_text(len(study.data), study.nouns_in(locale)),
                     size=size, height_mm=rules["frame_mm"] + rows * rules["tile_mm"], panels=len(names),
                     layout="compose", columns=columns)
     groups = (strata, group_colors(result, strata, study.label(by) if by else None))

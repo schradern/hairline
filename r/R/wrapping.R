@@ -9,7 +9,9 @@ wrap_tolerance <- 1e-6
 wrap_words <- function(content, width, measure, role = "label", weight = NULL) {
   lines <- character()
   current <- ""
-  for (word in strsplit(trimws(content), "\\s+")[[1]]) {
+  # Lines break at ordinary spaces only: a no-break space, such as the thousands separator in de ("1 200"), keeps a
+  # number whole. As Python's wrap_words().
+  for (word in strsplit(trimws(content, whitespace = "[ \t\r\n]"), "[ \t\r\n]+")[[1]]) {
     candidate <- if (nzchar(current)) paste(current, word) else word
     if (nzchar(current) && measure(candidate, role, weight) > width) {
       lines <- c(lines, current)

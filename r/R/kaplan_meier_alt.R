@@ -2,6 +2,11 @@
 # where the curve stays above half, the share still without the event at its last time; and the log-rank p where the
 # chart shows one, labelled as the panel header labels it. Mirrors the Python package's charts/kaplan_meier_alt.py.
 
+# Header stats naming the log-rank test, in English or in the session's locale. As Python's is_log_rank().
+km_is_log_rank <- function(labels) {
+  startsWith(tolower(labels), "log-rank") | startsWith(tolower(labels), tolower(word("km_log_rank")))
+}
+
 # A curve's median, or "not reached (62% at 24)" with the survival at its last time. As Python's median_part().
 km_alt_median <- function(table, digits, time_digits) {
   median <- km_median(table)
@@ -23,7 +28,7 @@ kaplan_meier_description <- function(estimates, grouped, stats) {
     found <- km_alt_median(estimate$table, digits, time_digits)
     if (grouped) paste(estimate$name, found) else found
   }, character(1))
-  tests <- stats[startsWith(tolower(names(stats) %||% rep("", length(stats))), "log-rank")]
+  tests <- stats[km_is_log_rank(names(stats) %||% rep("", length(stats)))]
   findings <- c(word("km_medians", medians = paste(medians, collapse = "; ")),
                 if (length(tests)) word("km_test", label = names(tests)[1], value = tests[[1]]))
   alt_described("kind_kaplan_meier", paste(findings, collapse = " "))

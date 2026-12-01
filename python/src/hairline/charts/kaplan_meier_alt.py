@@ -14,6 +14,12 @@ from hairline.numbers import auto_digits, format_number, format_percent, word
 from hairline.stats.survival import km_median, median_digits
 
 
+def is_log_rank(label: object) -> bool:
+    """A header stat naming the log-rank test, in English or in the session's locale."""
+    text = str(label).lower()
+    return text.startswith("log-rank") or text.startswith(word("km_log_rank").lower())
+
+
 def median_part(table: pd.DataFrame, digits: int, time_digits: int, locale: str) -> str:
     """A curve's median, or 'not reached (62% at 24)' with the survival at its last time."""
     median = km_median(table)
@@ -34,7 +40,7 @@ def kaplan_meier_description(estimates: Sequence[tuple[str, pd.DataFrame]], grou
     time_digits = auto_digits(times[times > 0])
     medians = "; ".join(f"{name} {median_part(table, digits, time_digits, locale)}" if grouped
                         else median_part(table, digits, time_digits, locale) for name, table in estimates)
-    tests = [(str(label), str(value)) for label, value in stats if str(label).lower().startswith("log-rank")]
+    tests = [(str(label), str(value)) for label, value in stats if is_log_rank(label)]
     findings = [word("km_medians", locale, medians=medians),
                 *[word("km_test", locale, label=label, value=value) for label, value in tests[:1]]]
     return described("kind_kaplan_meier", " ".join(findings), locale)

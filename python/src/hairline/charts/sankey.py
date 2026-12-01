@@ -7,7 +7,15 @@ from collections.abc import Mapping, Sequence
 import pandas as pd
 
 from hairline import entities
-from hairline.charts.common import check_columns, check_labels, check_numeric, humanise, joined, with_counts
+from hairline.charts.common import (
+    check_columns,
+    check_labels,
+    check_numeric,
+    humanise,
+    joined,
+    titled,
+    with_counts,
+)
 from hairline.charts.diagrams_alt import sankey_description
 from hairline.charts.sankey_geometry import sankey_drawing
 from hairline.drawing import fit_height
@@ -90,7 +98,7 @@ def sankey(data: pd.DataFrame, columns: Sequence[str], value: str | None = None,
            colors: Mapping[str, str] | None = None, size: str = "onehalf") -> HairlineFigure:
     """Flows from left to right through `columns`; links take the colour of their group in `color_by`."""
     data, value = with_counts(data, value)
-    title = title or f"{humanise(value)} from {joined(columns[:1])} to {joined(columns[-1:])}"
+    title = title or titled("from_to", value=humanise(value), source=joined(columns[:1]), target=joined(columns[-1:]))
     spec = sankey_spec(data, columns, value, color_by=color_by,
                        headings=headings or [humanise(column) for column in columns], colors=colors)
     result = figure(title, subtitle=subtitle, caption=caption, size=size)

@@ -9,7 +9,7 @@ from collections.abc import Mapping, Sequence
 import pandas as pd
 
 from hairline.alt_text import TIE_DIGITS
-from hairline.charts.common import humanise, joined, with_counts
+from hairline.charts.common import humanise, joined, titled, with_counts
 from hairline.charts.donut import donut_rings
 from hairline.charts.donut_alt import donut_description
 from hairline.charts.donut_geometry import Measure, hierarchical_key, key_right, key_rows, square
@@ -70,8 +70,8 @@ def waffle(data: pd.DataFrame, label: str, value: str | None = None, *, title: s
     once."""
     data, value = with_counts(data, value)
     ring = donut_rings(data, label, value, None, chart="waffle", colors=colors, order=order)[0]
-    result = figure(title or f"{humanise(value)} by {joined([label])}", subtitle=subtitle, caption=caption,
-                    size=size)
+    result = figure(title or titled("by", value=humanise(value), group=joined([label])), subtitle=subtitle,
+                    caption=caption, size=size)
     result.description = donut_description(ring, None, None, current_settings().locale, "kind_waffle")
     result.draw(0, lambda box, measure, style: waffle_drawing({"ring": ring}, box, measure, style))
     return fit_height(result)

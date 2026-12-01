@@ -305,7 +305,7 @@ hl_spread <- function(data, group, value, title = NULL, subtitle = NULL, caption
     faceted_spread_spec(data, group, value, facet, order, options)
   spec$numbers <- check_numbers(numbers, "spread")
   plot <- ggplot2::ggplot() + ggplot2::geom_blank() +
-    ggplot2::labs(title = title %||% paste(humanise(value), "by", gsub("_", " ", group)), subtitle = subtitle,
+    ggplot2::labs(title = title %||% titled("by", value = humanise(value), group = joined(group)), subtitle = subtitle,
                   caption = with_caption(caption, spec$notes), x = NULL, y = NULL) + theme_hairline(axes = FALSE)
   if (length(spec$legend)) plot <- plot + hl_legend(spec$legend)
   plot@meta$hairline_drawing <- function(box, measure, style) spread_drawing(spec, box, measure, style)

@@ -6,11 +6,12 @@ from collections.abc import Sequence
 
 import pandas as pd
 
-from hairline.charts.common import check_columns, check_labels
+from hairline.charts.common import check_columns, check_labels, titled
 from hairline.charts.review_alt import risk_of_bias_description
 from hairline.charts.risk_of_bias_geometry import JUDGEMENTS, risk_of_bias_drawing
 from hairline.drawing import fit_height
 from hairline.figure import HairlineFigure, figure
+from hairline.numbers import word
 from hairline.settings import current_settings
 from hairline.tokens import load_tokens
 
@@ -51,8 +52,10 @@ def check_unique(table: pd.DataFrame, study: str) -> None:
 
 
 def risk_of_bias_spec(data: pd.DataFrame, study: str, domain: str | None = None, judgement: str | None = None, *,
-                      domains: Sequence[str] | None = None, overall: str | None = "Overall") -> dict:
-    """Counts of low, some concerns and high per domain; the overall row takes each study's worst judgement."""
+                      domains: Sequence[str] | None = None, overall: str | bool | None = True) -> dict:
+    """Counts of low, some concerns and high per domain; the overall row takes each study's worst judgement. `overall`
+    names that row (True: 'Overall' in the locale); None or False leaves it out."""
+    overall = word("study_overall") if overall is True else overall
     table = long_table(data, study, domain, judgement, domains)
     check_unique(table, study)
     table["_level"] = [judgement_of(value, row_study, row_domain) for value, row_study, row_domain in
@@ -69,13 +72,12 @@ def risk_of_bias_spec(data: pd.DataFrame, study: str, domain: str | None = None,
 
 
 def risk_of_bias(data: pd.DataFrame, study: str, domain: str | None = None, judgement: str | None = None, *,
-                 domains: Sequence[str] | None = None, overall: str | None = "Overall", title: str | None = None,
+                 domains: Sequence[str] | None = None, overall: str | bool | None = True, title: str | None = None,
                  subtitle: str | None = None, caption: str | None = None, size: str = "onehalf") -> HairlineFigure:
     """From a long table (study, domain, judgement) or a wide one (`domains` as columns)."""
     spec = risk_of_bias_spec(data, study, domain, judgement, domains=domains, overall=overall)
-    result = figure(title or "Risk of bias", subtitle=subtitle, caption=caption, size=size)
+    result = figure(title or titled("risk_of_bias"), subtitle=subtitle, caption=caption, size=size)
     result.description = risk_of_bias_description(spec, current_settings().locale)
     result.draw(0, lambda box, measure, style: risk_of_bias_drawing(spec, box, measure, style))
-    labels = load_tokens()["risk_of_bias"]["labels"]
-    result.legend([("square", spec["colors"][level], labels[level]) for level in JUDGEMENTS])
+    result.legend([("square", spec["colors"][level], word(f"rob_{level}")) for level in JUDGEMENTS])
     return fit_height(result)

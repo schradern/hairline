@@ -76,6 +76,19 @@ flow_box_target <- function(shape, paragraphs) {
   c(shape, list(series = name, tip = tip, tip_at = c(mean(points[1:2, 1]), points[1, 2]), hover_only = TRUE))
 }
 
+# Row heights grown, evenly within a phase, until the phase's bracket is as long as its rotated name and a pad at
+# each end: a long name ("Eingeschlossen" beside one box) never runs into the next phase's. As Python's
+# phase_heights().
+prisma_phase_heights <- function(spec, heights, measure, gap, pad) {
+  for (phase in spec$phases) {
+    rows <- seq(phase[[2]] + 1, phase[[3]] + 1)
+    span <- sum(heights[rows]) + (length(rows) - 1) * gap
+    need <- measure(phase[[1]], "label") + 2 * pad
+    if (need > span) heights[rows] <- heights[rows] + (need - span) / length(rows)
+  }
+  heights
+}
+
 prisma_drawing <- function(spec, box, measure, style) {
   rules <- hl_tokens()$prisma
   base <- style$base
@@ -90,10 +103,18 @@ prisma_drawing <- function(spec, box, measure, style) {
   shapes <- list()
   places <- list()
   top <- box[2]
-  for (row in spec$rows) {
-    main <- wrap_lines(row$main, main_width - 2 * pad, measure)
-    side <- if (length(row$exclusion)) wrap_lines(row$exclusion, side_width - 2 * pad, measure) else character()
-    height <- max(length(main), length(side)) * line + 2 * pad
+  texts <- lapply(spec$rows, function(row) {
+    list(main = wrap_lines(row$main, main_width - 2 * pad, measure),
+         side = if (length(row$exclusion)) wrap_lines(row$exclusion, side_width - 2 * pad, measure) else character())
+  })
+  heights <- prisma_phase_heights(spec, vapply(texts, function(found) {
+    max(length(found$main), length(found$side)) * line + 2 * pad
+  }, numeric(1)), measure, rules$row_gap * base, pad)
+  for (index in seq_along(spec$rows)) {
+    row <- spec$rows[[index]]
+    main <- texts[[index]]$main
+    side <- texts[[index]]$side
+    height <- heights[index]
     shapes <- c(shapes, list(flow_box_target(list(kind = "polygon",
                                                   points = flow_rectangle(main_left, top, main_width, height),
                                                   fill = style$neutral$surface, edge = style$neutral$axis,
@@ -135,7 +156,7 @@ prisma_drawing <- function(spec, box, measure, style) {
 hl_prisma <- function(counts, title = NULL, subtitle = NULL, caption = NULL) {
   spec <- prisma_spec(counts)
   plot <- ggplot2::ggplot() + ggplot2::geom_blank() +
-    ggplot2::labs(title = title %||% "Study selection", subtitle = subtitle, caption = caption, x = NULL, y = NULL) +
+    ggplot2::labs(title = title %||% titled("prisma"), subtitle = subtitle, caption = caption, x = NULL, y = NULL) +
     theme_hairline(axes = FALSE)
   plot@meta$hairline_drawing <- function(box, measure, style) prisma_drawing(spec, box, measure, style)
   plot@meta$hairline_fit_height <- TRUE

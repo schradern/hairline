@@ -18,7 +18,9 @@ from hairline.charts.common import (
     clip_limits,
     drop_small,
     humanise,
+    joined,
     series_colors,
+    titled,
     with_caption,
 )
 from hairline.charts.distribution_alt import distribution_description, facet_named
@@ -270,7 +272,7 @@ def raincloud(data: pd.DataFrame, group: str, value: str, *, title: str | None =
     drawn = [(name, rows[rows[value].between(*limits)]) for name, rows in groups]
     counted = drawn if clip_stats else groups
     names = [name for name, _ in groups]
-    title = title or f"{humanise(value)} by {str(group).replace('_', ' ')}"
+    title = title or titled("by", value=humanise(value), group=joined([group]))
     compared, note, differences = compare_rows([(name, rows[value].to_numpy(dtype=float)) for name, rows in counted],
                                                compare, facet, marks, percent, locale)
     every_counted = np.concatenate([rows[value].to_numpy(dtype=float) for _, rows in counted])

@@ -183,7 +183,7 @@ hl_lanes <- function(data, row, start, end = NULL, group = NULL, bin = NULL, val
                                                                ymax = .data$y1, fill = .data$fill), colour = NA) +
     ggplot2::scale_fill_identity() + (if (!is.null(placed$groups)) separator_layer(layout$blocks)) +
     row_scale(labels) + time_scale(time_window(list(time))) +
-    ggplot2::labs(title = title %||% paste(humanise(row), "over the day"),
+    ggplot2::labs(title = title %||% titled("over_day", value = humanise(row)),
                   subtitle = joined_subtitle(subtitle, found$label),
                   caption = caption, x = NULL, y = NULL) + theme_hairline() +
     hl_legend(c(span_items(spans), if (!is.null(flows)) {

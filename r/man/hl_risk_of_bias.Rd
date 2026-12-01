@@ -10,7 +10,7 @@ hl_risk_of_bias(
   domain = NULL,
   judgement = NULL,
   domains = NULL,
-  overall = "Overall",
+  overall = TRUE,
   title = NULL,
   subtitle = NULL,
   caption = NULL
@@ -25,7 +25,8 @@ hl_risk_of_bias(
 
 \item{domains}{Domain columns of a wide table, in place of \code{domain} and \code{judgement}.}
 
-\item{overall}{Name of the overall row; \code{NULL} leaves it out.}
+\item{overall}{Name of the overall row; \code{TRUE} names it "Overall" in the session's locale, \code{NULL} or \code{FALSE}
+leaves it out.}
 
 \item{title, subtitle, caption}{Frame texts.}
 }

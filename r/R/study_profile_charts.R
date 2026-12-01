@@ -12,9 +12,11 @@ profile_numeric_tile <- function(study, name, groups, legend, columns) {
   values <- study_numbers(column)
   found <- summary_numbers(values, "median_iqr", sum(study_is_missing(column)))
   whole <- is_whole(values)
+  title <- study_stat_label("median_iqr", NULL)
+  stats <- stats::setNames(summary_text(found, "median_iqr", study_digits(values), whole),
+                           paste0(toupper(substr(title, 1, 1)), substring(title, 2)))
   header <- hl_panel_header(name = label, qualifier = profile_missing_note(column),
-                            x_title = study_measure(study, name),
-                            stats = c(`Median (IQR)` = summary_text(found, "median_iqr", study_digits(values), whole)))
+                            x_title = study_measure(study, name), stats = stats)
   scales <- list(integer_scale(), scale_x_hairline(target = profile_tick_target(columns)))
   if (!length(values)) return(profile_tile(scales, header, legend, list()))
   edges <- bin_edges(values, whole)

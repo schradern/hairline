@@ -94,7 +94,7 @@ def test_brand_ramps_join_the_catalogue_while_active(example):
     assert list(rows["kind"]) == ["sequential", "diverging"]
     assert list(rows["slots"]) == [7, 13]
     figure = hl.swatches(["brand-sequential", "brand-diverging"])
-    assert figure.title == "Colour sets"
+    assert figure.title == "Farbsätze"  # the example brand is German
 
 
 def test_a_diverging_brand_entry_needs_two_colours(tmp_path):

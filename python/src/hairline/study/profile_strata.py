@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 from matplotlib.colors import to_hex, to_rgb
 
+from hairline.numbers import word
 from hairline.study.columns import infer_type, is_missing, level_text, levels
 from hairline.tokens import load_tokens
 
@@ -16,15 +17,14 @@ if TYPE_CHECKING:
     from hairline.figure import HairlineFigure
     from hairline.study.model import Study
 
-MISSING = "Missing"
-
-
 @dataclass(frozen=True)
 class Stratum:
-    """A group's rows (a mask over the study's rows), or the whole cohort when `name` is None."""
+    """A group's rows (a mask over the study's rows), or the whole cohort when `name` is None; `is_missing` marks
+    the rows without a group, named in the locale ('Missing', 'Fehlend')."""
 
     name: str | None
     mask: np.ndarray
+    is_missing: bool = False
 
 
 def check_by(study: Study, by: str) -> None:
@@ -39,9 +39,9 @@ def check_by(study: Study, by: str) -> None:
     study.require([by], "profile")
 
 
-def strata(study: Study, by: str | None) -> list[Stratum]:
+def strata(study: Study, by: str | None, locale: str) -> list[Stratum]:
     """One stratum per group of `by` (the study's order for its own group), then the rows without one as
-    'Missing'; without `by`, the whole cohort."""
+    'Missing' in the locale; without `by`, the whole cohort."""
     rows = len(study.data)
     if by is None:
         return [Stratum(None, np.ones(rows, dtype=bool))]
@@ -52,7 +52,7 @@ def strata(study: Study, by: str | None) -> list[Stratum]:
     names = study.groups if by == study.group else levels(column)
     found = [Stratum(name, (text == name).to_numpy()) for name in names]
     rest = ~np.any([stratum.mask for stratum in found], axis=0) if found else np.ones(rows, dtype=bool)
-    return found + ([Stratum(MISSING, rest)] if rest.any() else [])
+    return found + ([Stratum(word("profile_missing_group", locale), rest, True)] if rest.any() else [])
 
 
 def fill(color: str, surface: str) -> str:

@@ -75,7 +75,7 @@ hl_waffle <- function(data, label, value = NULL, title = NULL, subtitle = NULL, 
   value <- counted$value
   ring <- donut_rings(data, label, value, NULL, chart = "waffle", colors = colors, order = order)[[1]]
   plot <- ggplot2::ggplot() + ggplot2::geom_blank() +
-    ggplot2::labs(title = title %||% paste(humanise(value), "by", joined(label)), subtitle = subtitle,
+    ggplot2::labs(title = title %||% titled("by", value = humanise(value), group = joined(label)), subtitle = subtitle,
                   caption = caption, x = NULL, y = NULL) +
     theme_hairline(axes = FALSE)
   plot@meta$hairline_drawing <- function(box, measure, style) waffle_drawing(list(ring = ring), box, measure, style)

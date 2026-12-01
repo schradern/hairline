@@ -26,7 +26,7 @@ survival_rows <- function(estimates, overall) {
   rows <- lapply(names(found), function(name) {
     group <- found[[name]]
     c(name, hl_format_number(group$n, 0), hl_format_number(group$events, 0),
-      if (is.na(group$median)) "not reached" else hl_format_number(group$median, digits))
+      if (is.na(group$median)) word("km_unreached") else hl_format_number(group$median, digits))
   })
   list(rows = rows, numbers = found)
 }
@@ -55,11 +55,11 @@ survival_estimates <- function(study, data, fit) {
 
 survival_text <- function(study, rows, grouped, test) {
   time <- study$roles$time
-  measured <- if (is.null(time)) "survival time" else study_in_sentence(study, time)
+  measured <- if (is.null(time)) word("survival_time") else study_in_sentence(study, time)
   unit <- if (is.null(time)) NULL else study_measure(study, time)
   medians <- if (grouped) listed_text(vapply(rows, function(row) paste(row[1], row[4]), character(1))) else rows[[1]][4]
-  paste0("Median ", measured, if (!is.null(unit)) sprintf(" (%s)", unit), ": ", medians,
-         if (!is.null(test)) sprintf(" (log-rank %s).", test) else ".")
+  paste0(word("survival_median", measured = measured, unit = if (is.null(unit)) "" else sprintf(" (%s)", unit),
+              medians = medians), if (!is.null(test)) word("survival_test", p = test) else ".")
 }
 
 #' Survival by group
@@ -106,11 +106,15 @@ hl_survival <- function(study, fit = NULL) {
   }
   p <- if (is.null(test) || is.na(test$p)) NULL else format_p(test$p)
   values <- c(list(groups = stats::setNames(lapply(rows, `[[`, 4), names)),
-              if (!is.null(p)) list(test = "Log-rank", p = p))
+              if (!is.null(p)) list(test = word("km_log_rank"), p = p))
   grouped_by <- grouped && !is.null(study$roles$group)
-  title <- if (grouped_by) paste("Survival by", study_in_sentence(study, study$roles$group)) else "Survival"
-  x_title <- if (is.null(time)) "Time" else study_label_unit(study, time)
-  key <- if (is.null(p)) character() else c(`Log-rank` = p)
+  title <- if (grouped_by) {
+    titled("by", value = titled("survival"), group = study_in_sentence(study, study$roles$group))
+  } else {
+    titled("survival")
+  }
+  x_title <- if (is.null(time)) word("km_time") else study_label_unit(study, time)
+  key <- if (is.null(p)) character() else stats::setNames(p, word("km_log_rank"))
   figure <- study_figure("survival", names, "groups", function() {
     if (is.null(fit)) {
       hl_kaplan_meier(data, time, event, by = if (!is.null(study$roles$group)) group_key, order = names,
@@ -120,7 +124,7 @@ hl_survival <- function(study, fit = NULL) {
     }
   })
   table <- as.data.frame(do.call(rbind, rows), stringsAsFactors = FALSE)
-  names(table) <- c("Group", "n", "Events", "Median")
+  names(table) <- c(word("study_group"), "n", word("study_events"), word("median"))
   # Time and event cannot be missing: the study's checks block hl_survival() then.
   found <- c(if (has_data) list(rows = study_counted_rows(study, study_group_role(study))),
              list(groups = estimated$numbers),
@@ -188,7 +192,8 @@ hl_effects <- function(study, model_or_table, measure = NULL, study_column = "st
   shown <- data.frame(study = terms, estimate = rows$estimate, low = rows$low, high = rows$high)
   ratio <- fit$ratio || (!is.null(measure) && measure %in% hl_tokens()$study$ratio_measures)
   figure <- hl_forest(shown, ratio = ratio, digits = digits, ...)
-  table <- data.frame(Term = terms, texts, check.names = FALSE, stringsAsFactors = FALSE)
+  table <- data.frame(terms, texts, check.names = FALSE, stringsAsFactors = FALSE)
+  names(table)[1] <- word("study_term")
   names(table)[2] <- word("interval", name = word("estimate"))
   modelled <- inherits(model_or_table, c("lm", "coxph"))
   found <- list(scale = if (ratio) "ratio" else "difference",

@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 import pandas as pd
 
+from hairline.charts.common import titled
 from hairline.charts.forest import forest, model_table, ratio_model
 from hairline.charts.kaplan_meier import estimates_from, kaplan_meier
 from hairline.numbers import format_interval, format_number, format_p, word
@@ -20,9 +21,6 @@ from hairline.tokens import load_tokens
 
 if TYPE_CHECKING:
     from hairline.study.model import Study
-
-NOT_REACHED = "not reached"
-
 
 def follow_up_rows(study: Study) -> pd.DataFrame:
     time, event = study.roles["time"], study.roles["event"]
@@ -42,7 +40,7 @@ def survival_rows(estimates: list, overall: str) -> tuple[list[list[str]], dict]
         found[name or overall] = {"n": int(total), "events": int(table["events"].sum()),
                                   "median": math.nan if median is None else float(median)}
     rows = [[name, format_number(group["n"], 0), format_number(group["events"], 0),
-             NOT_REACHED if math.isnan(group["median"]) else format_number(group["median"], digits)]
+             word("km_unreached") if math.isnan(group["median"]) else format_number(group["median"], digits)]
             for name, group in found.items()]
     return rows, found
 
@@ -75,19 +73,21 @@ def survival(study: Study, fit=None, size: str = "double") -> Result:
     shown = data[data[study.group_key].isin(names)] if fit is None and has_data else data
     test = logrank_test(shown, roles, study.group_key) if grouped and has_data and study.group else None
     p = None if test is None or math.isnan(test["p"]) else format_p(test["p"])
-    values = {"groups": {row[0]: row[3] for row in rows}, **({"test": "Log-rank", "p": p} if p else {})}
-    time_label = study.label_unit(roles["time"]) if "time" in roles else "Time"
+    values = {"groups": {row[0]: row[3] for row in rows}, **({"test": word("km_log_rank"), "p": p} if p else {})}
+    time_label = study.label_unit(roles["time"]) if "time" in roles else word("km_time")
     by = study.group_key if fit is None and study.group else None
     figure = figure_for("survival", names, "groups", lambda: kaplan_meier(
         fit if fit is not None else data, roles.get("time"), roles.get("event"), by=by,
         order=names if fit is None else None,
-        title=f"Survival by {study.in_sentence(study.group)}" if grouped and study.group else "Survival",
-        x_title=time_label, size=size, test=False, stats=[("Log-rank", p)] if p else ()))
+        title=titled("by", value=titled("survival"), group=study.in_sentence(study.group)) if grouped and study.group
+        else titled("survival"), x_title=time_label, size=size, test=False,
+        stats=[(word("km_log_rank"), p)] if p else ()))
     # Time and event cannot be missing: the study's checks block survival() then.
     found = {**({"rows": counted_rows(study, group_role(study))} if has_data else {}), "groups": groups,
              **({"test": test} if test else {})}
     text = survival_text(study, rows, grouped, p) + (left_out_text(found["rows"], study.nouns) if has_data else "")
-    return Result(figure, pd.DataFrame(rows, columns=["Group", "n", "Events", "Median"]), values, text, found)
+    columns = [word("study_group"), "n", word("study_events"), word("median")]
+    return Result(figure, pd.DataFrame(rows, columns=columns), values, text, found)
 
 
 def logrank_test(data: pd.DataFrame, roles: dict, key: str) -> dict:
@@ -98,10 +98,11 @@ def logrank_test(data: pd.DataFrame, roles: dict, key: str) -> dict:
 
 def survival_text(study: Study, rows: list, grouped: bool, test: str | None) -> str:
     time = study.roles.get("time")
-    measured = study.in_sentence(time) if time else "survival time"
+    measured = study.in_sentence(time) if time else word("survival_time")
     unit = f" ({study.measure(time)})" if time and study.measure(time) else ""
     medians = listed([f"{row[0]} {row[3]}" for row in rows]) if grouped else rows[0][3]
-    return f"Median {measured}{unit}: {medians}" + (f" (log-rank {test})." if test else ".")
+    return word("survival_median", measured=measured, unit=unit, medians=medians) + \
+        (word("survival_test", p=test) if test else ".")
 
 
 def effect_rows(model_or_table, columns: tuple[str, str, str, str], exponentiate: bool | None) -> pd.DataFrame:
@@ -145,7 +146,7 @@ def effects(study: Study, model_or_table, measure: str | None = None, size: str 
     estimates = [{"estimate": float(row.estimate), "low": float(row.low), "high": float(row.high)}
                  for row in rows.itertuples()]
     texts = [prefix + format_interval(item["estimate"], item["low"], item["high"], digits) for item in estimates]
-    table = pd.DataFrame({"Term": terms, word("interval", name=word("estimate")): texts})
+    table = pd.DataFrame({word("study_term"): terms, word("interval", name=word("estimate")): texts})
     modelled = hasattr(model_or_table, "params")
     exponentiated = (ratio_model(model_or_table) if exponentiate is None else exponentiate) if modelled \
         else bool(exponentiate)

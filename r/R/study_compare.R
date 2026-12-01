@@ -32,10 +32,21 @@ numeric_test <- function(samples) {
   NULL
 }
 
-test_text <- function(test) paste0(test$method, ", ", format_p(test$p))
+study_test_methods <- c("Wilcoxon rank-sum", "Kruskal\u2013Wallis", "Fisher's exact test", "Chi-squared")
+study_test_words <- c("test_rank_sum", "test_kruskal", "test_fisher", "test_chi_squared")
+
+# The test's name in the session's locale; `method` itself stays the English name the numbers carry. As Python's
+# test_name().
+test_name <- function(test) {
+  found <- match(test$method, study_test_methods)
+  if (is.na(found)) test$method else word(study_test_words[found])
+}
+
+test_text <- function(test) paste0(test_name(test), ", ", format_p(test$p))
 
 study_by_title <- function(study, label) {
-  if (is.null(study$roles$group)) label else paste(label, "by", study_in_sentence(study, study$roles$group))
+  if (is.null(study$roles$group)) label else
+    titled("by", value = label, group = study_in_sentence(study, study$roles$group))
 }
 
 #' Distribution of one numeric variable by group
@@ -72,7 +83,7 @@ hl_distribution <- function(study, variable, stats = "median_iqr") {
       vapply(stats, summary_text, character(1), found = found[[name]], digits = digits, whole = whole))
   })
   table <- as.data.frame(do.call(rbind, rows), stringsAsFactors = FALSE)
-  names(table) <- c("Group", "n", unname(study_stat_labels[stats]))
+  names(table) <- c(word("study_group"), "n", vapply(stats, study_stat_label, "", USE.NAMES = FALSE))
   data <- study_present_rows(study, variable)
   data[[variable]] <- study_as_number(data[[variable]])
   names <- if (is.null(study$roles$group)) study_overall(study) else
@@ -83,9 +94,10 @@ hl_distribution <- function(study, variable, stats = "median_iqr") {
   })
   shown <- if (is.null(study$roles$group)) rows else rows[-length(rows)]
   counted <- study_counted_rows(study, c(list(variable = variable), study_group_role(study)), in_overall = TRUE)
-  text <- paste0(sprintf("%s, %s: %s.", label, study_stat_labels[[stats[1]]],
+  text <- paste0(sprintf("%s, %s: %s.", label, study_stat_label(stats[1]),
                          listed_text(vapply(shown, function(row) paste(row[1], row[3]), character(1)))),
-                 left_out_text(counted, study_nouns(study), in_overall = TRUE), overall_only_text(counted))
+                 left_out_text(counted, study_nouns(study), in_overall = TRUE),
+                 overall_only_text(counted, study_overall(study)))
   values <- list(groups = stats::setNames(lapply(rows, `[[`, 3), vapply(rows, `[[`, character(1), 1)))
   study_result(figure, table, values, text, list(rows = counted, groups = found))
 }
@@ -140,9 +152,9 @@ compare_numeric <- function(study, variable) {
   rows <- lapply(seq_along(names), function(index) {
     c(names[index], hl_format_number(found[[names[index]]]$n, 0), summaries[index])
   })
-  if (!is.null(test)) rows[[length(rows) + 1]] <- c("Test", "", test_text(test))
+  if (!is.null(test)) rows[[length(rows) + 1]] <- c(word("study_test"), "", test_text(test))
   table <- as.data.frame(do.call(rbind, rows), stringsAsFactors = FALSE)
-  names(table) <- c("Group", "n", "median (IQR)")
+  names(table) <- c(word("study_group"), "n", study_stat_label("median_iqr"))
   values <- c(list(groups = stats::setNames(as.list(summaries), names)),
               if (!is.null(test)) list(test = test$method, p = format_p(test$p)))
   data[[variable]] <- study_as_number(data[[variable]])
@@ -184,7 +196,7 @@ compare_categorical <- function(study, variable) {
     stats::setNames(lapply(rows, function(row) row[column + 1]), kinds)
   }), names))
   if (!is.null(test)) {
-    rows[[length(rows) + 1]] <- c("Test", test_text(test), rep("", length(names) - 1))
+    rows[[length(rows) + 1]] <- c(word("study_test"), test_text(test), rep("", length(names) - 1))
     values <- c(values, list(test = test$method, p = format_p(test$p)))
   }
   table <- as.data.frame(do.call(rbind, rows), stringsAsFactors = FALSE)

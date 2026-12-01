@@ -94,7 +94,7 @@ hl_venn <- function(data, columns = NULL, title = NULL, subtitle = NULL, caption
   spec <- venn_spec(data, columns, colors, proportional)
   label <- joined(if (is.data.frame(data)) columns else vapply(spec$sets, `[[`, character(1), "name"))
   plot <- ggplot2::ggplot() + ggplot2::geom_blank() +
-    ggplot2::labs(title = title %||% paste("Overlap of", label), subtitle = subtitle, caption = caption, x = NULL,
+    ggplot2::labs(title = title %||% titled("overlap", sets = label), subtitle = subtitle, caption = caption, x = NULL,
                   y = NULL) + theme_hairline(axes = FALSE)
   plot@meta$hairline_drawing <- function(box, measure, style) venn_drawing(spec, box, measure, style)
   plot@meta$hairline_fit_height <- "grow"

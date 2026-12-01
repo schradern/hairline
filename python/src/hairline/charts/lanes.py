@@ -11,7 +11,7 @@ import pandas as pd
 from matplotlib.collections import LineCollection, PolyCollection
 
 from hairline import entities
-from hairline.charts.common import check_columns, check_labels, humanise, ordered_names
+from hairline.charts.common import check_columns, check_labels, humanise, ordered_names, titled
 from hairline.charts.swimlanes_alt import lanes_description
 from hairline.charts.time_of_day import (
     MINUTES,
@@ -186,8 +186,8 @@ def lanes(data: pd.DataFrame, row: str, start: str, end: str | None = None, *, g
     subtitle_text = " · ".join(part for part in (subtitle, day_label) if part) or None
 
     def make() -> HairlineFigure:
-        made = figure(title or f"{humanise(row)} over the day", subtitle=subtitle_text, caption=caption, size=size,
-                      height_mm=40)
+        made = figure(title or titled("over_day", value=humanise(row)), subtitle=subtitle_text, caption=caption,
+                      size=size, height_mm=40)
         made.min_plot = len(rows) * load_tokens()["lanes"]["row_pitch"]
         return made
     result, (index,) = target_panels(into, panel, 1, make)

@@ -11,13 +11,13 @@ import numpy as np
 import pandas as pd
 
 from hairline import entities
-from hairline.charts.common import check_columns, check_numeric
-from hairline.charts.kaplan_meier_alt import kaplan_meier_description
+from hairline.charts.common import check_columns, check_numeric, joined, titled
+from hairline.charts.kaplan_meier_alt import is_log_rank, kaplan_meier_description
 from hairline.charts.options import Reference, apply_options, highlighted
 from hairline.charts.timeseries import groups_of, reference_style
 from hairline.figure import HairlineFigure, figure
 from hairline.marks import lone_color
-from hairline.numbers import auto_digits, format_number, format_p
+from hairline.numbers import auto_digits, format_number, format_p, word
 from hairline.settings import current_settings
 from hairline.stats.survival import km_estimate, km_median, median_digits
 from hairline.stats.tests import logrank
@@ -58,14 +58,14 @@ def draw_curve(ax, table: pd.DataFrame, color: str, label: str) -> None:
 
 def median_text(table: pd.DataFrame, digits: int = 1) -> str:
     median = km_median(table)
-    return "not reached" if median is None else format_number(median, digits, current_settings().locale)
+    return word("km_unreached") if median is None else format_number(median, digits, current_settings().locale)
 
 
 def header_stats(estimates: list[tuple[str, pd.DataFrame]], stats: Sequence[tuple[str, str]]) -> list[tuple[str, str]]:
     """One key number for the medians, in legend order ("9.1 vs 19.9"), then the user's statistics."""
     digits = median_digits([table for _, table in estimates])
-    medians = " vs ".join(median_text(table, digits) for _, table in estimates)
-    return [("Median", medians)] + [(str(label), str(value)) for label, value in stats]
+    medians = word("km_vs").join(median_text(table, digits) for _, table in estimates)
+    return [(word("median"), medians)] + [(str(label), str(value)) for label, value in stats]
 
 
 def fitter_table(fitter) -> tuple[pd.DataFrame, int]:
@@ -133,12 +133,12 @@ def logrank_stats(data: pd.DataFrame, time: str, event: str, by: str, order: Seq
     """The log-rank p over the groups the chart draws (those in `order`, when given); none without events."""
     shown = pd.concat([rows for _, rows in groups_of(data, by, order, "kaplan_meier")]) if order else data
     result = logrank(shown[time], shown[event], [str(name) for name in shown[by]])
-    return [] if math.isnan(result["p"]) else [("Log-rank", format_p(result["p"]))]
+    return [] if math.isnan(result["p"]) else [(word("km_log_rank"), format_p(result["p"]))]
 
 
 def kaplan_meier(data, time: str | None = None, event: str | None = None, by: str | None = None, *,
                  title: str | None = None, subtitle: str | None = None, caption: str | None = None,
-                 x_title: str = "Time", endpoint: str = "Survival", median_line: bool = True,
+                 x_title: str | None = None, endpoint: str | None = None, median_line: bool = True,
                  stats: Sequence[tuple[str, str]] = (), at_risk: bool = True, times: Sequence[float] | None = None,
                  order: Sequence[str] | None = None, test: bool = True, colors: Mapping[str, str] | None = None,
                  size: str = "onehalf", reference: Reference = None, reference_legend: bool = False,
@@ -150,13 +150,14 @@ def kaplan_meier(data, time: str | None = None, event: str | None = None, by: st
     (lines at survival values; `reference_legend` names the label in the legend row), `highlight` (groups kept in
     colour) and `key_title`."""
     check_options(stats, times)
+    endpoint, x_title = endpoint or titled("survival"), x_title or word("km_time")
     estimates = estimates_from(data, time, event, by, order)
     if not estimates:
         raise ValueError("hairline: kaplan_meier: no rows to draw")
     grouped = by is not None or len(estimates) > 1
-    title = title or (f"{endpoint} by {str(by).replace('_', ' ')}" if by else endpoint)
+    title = title or (titled("by", value=endpoint, group=joined([by])) if by else endpoint)
     if by and test and isinstance(data, pd.DataFrame) and \
-            not any(str(label).lower().startswith("log-rank") for label, _ in stats):
+            not any(is_log_rank(label) for label, _ in stats):
         stats = [*stats, *logrank_stats(data, time, event, by, order)]
     result = figure(title, subtitle=subtitle, caption=caption, size=size)
     latest = max(float(table["time"].max()) for _, table, _ in estimates)
@@ -176,7 +177,7 @@ def kaplan_meier(data, time: str | None = None, event: str | None = None, by: st
     result.description = kaplan_meier_description([(name or endpoint, table) for name, table, _ in estimates],
                                                   grouped, stats, current_settings().locale)
     if at_risk:
-        result.table(rows, heading="Number at risk")
+        result.table(rows, heading=word("km_at_risk"))
     return apply_options(result, "kaplan_meier", names=names, reference=reference, reference_legend=reference_legend,
                          key_title=key_title)
 

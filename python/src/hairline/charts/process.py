@@ -10,7 +10,7 @@ from collections.abc import Sequence
 
 import pandas as pd
 
-from hairline.charts.common import check_columns, group_names, ordered_names
+from hairline.charts.common import check_columns, group_names, ordered_names, titled
 from hairline.charts.diagrams_alt import process_description
 from hairline.charts.process_geometry import process_drawing
 from hairline.charts.process_routes import route_kind
@@ -175,7 +175,7 @@ def process(steps: pd.DataFrame, flows: pd.DataFrame | None = None, *, lane: str
     columns = {"lane": lane, "step": step, "stage": stage, "section": section, "status": status, "note": note,
                "source": source, "target": target, "label": label}
     spec = process_spec(steps, flows, columns, lanes)
-    result = figure(title or "Process", subtitle=subtitle, caption=caption, size=size)
+    result = figure(title or titled("process"), subtitle=subtitle, caption=caption, size=size)
     result.description = process_description(spec, current_settings().locale)
     result.draw(0, lambda box, measure, style: process_drawing(spec, box, measure, style))
     return fit_height(result)

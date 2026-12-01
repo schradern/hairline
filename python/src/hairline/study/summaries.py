@@ -8,7 +8,7 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from hairline.numbers import auto_digits, format_number, format_percent, quantile_places, snap_noise
+from hairline.numbers import auto_digits, format_number, format_percent, quantile_places, snap_noise, word
 from hairline.stats.density import quantiles
 from hairline.study.checks import counted_text
 from hairline.tokens import load_tokens
@@ -17,6 +17,11 @@ STAT_LABELS = {"median_iqr": "median (IQR)", "mean_sd": "mean (SD)", "range": "r
 EMPTY = "–"
 STAT_KEYS = {"median_iqr": ("median", "q1", "q3"), "mean_sd": ("mean", "sd"), "range": ("min", "max"),
              "n_missing": ()}
+
+
+def stat_label(stat: str, locale: str | None = None) -> str:
+    """A statistic's name in a table row: 'median (IQR)', 'Median (IQR)' in de."""
+    return word(f"study_{stat}", locale)
 
 
 def check_stats(stats: tuple[str, ...]) -> None:
@@ -85,14 +90,9 @@ def share_of(count: int, total: int) -> float:
     return count / total if total else math.nan
 
 
-MISSING_NOUNS = {"variable": "a value", "group": "a group", "date": "a date"}
-
-
-def listed(items: list[str]) -> str:
-    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
-
-
-OTHER_GROUPS = "in groups not named in order"
+def listed(items: list[str], locale: str | None = None) -> str:
+    """'a, b and c', 'a, b und c' in de."""
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} {word('and', locale)} {items[-1]}"
 
 
 def unit_nouns(unit: str | Sequence[str]) -> tuple[str, str]:
@@ -108,25 +108,29 @@ def unit_nouns(unit: str | Sequence[str]) -> tuple[str, str]:
 
 
 def left_out_text(rows: dict, nouns: tuple[str, str], in_overall: bool = False) -> str:
-    """' 39 of 40 participants; 1 without a value was left out.' from a result's rows; empty when none were. With
-    `in_overall`, rows without a group or in other groups are not left out (they count in Overall)."""
-    counts = [(count, f"without {MISSING_NOUNS[role]}") for role, count in rows["missing"].items()
+    """' 39 of 40 participants; 1 without a value was left out.' from a result's rows, in the session's locale;
+    empty when none were. With `in_overall`, rows without a group or in other groups are not left out (they count in
+    Overall)."""
+    counts = [(count, word(f"study_without_{role}")) for role, count in rows["missing"].items()
               if not (in_overall and role == "group")]
-    counts.append((0 if in_overall else rows.get("other_groups", 0), OTHER_GROUPS))
-    return parts_text(counts, f" {format_number(rows['analysed'], 0)} of {counted_text(rows['total'], nouns)};",
-                      ("was", "were"), "left out")
+    counts.append((0 if in_overall else rows.get("other_groups", 0), word("study_other_groups")))
+    lead = word("study_of_total", analysed=format_number(rows["analysed"], 0), total=counted_text(rows["total"], nouns))
+    return parts_text(counts, lead, "study_left_out")
 
 
-def overall_only_text(rows: dict) -> str:
+def overall_only_text(rows: dict, overall: str) -> str:
     """' 1 without a group is counted in Overall only.'; empty when every row is in a group of the study."""
-    counts = [(rows["missing"].get("group", 0), "without a group"), (rows.get("other_groups", 0), OTHER_GROUPS)]
-    return parts_text(counts, "", ("is", "are"), "counted in Overall only")
+    counts = [(rows["missing"].get("group", 0), word("study_without_group")),
+              (rows.get("other_groups", 0), word("study_other_groups"))]
+    return parts_text(counts, "", "study_overall_only", overall=overall)
 
 
-def parts_text(counts: list[tuple[int, str]], lead: str, verbs: tuple[str, str], tail: str) -> str:
-    """'<lead> 2 without a value and 1 without a group were <tail>.' over the nonzero counts; empty without any."""
+def parts_text(counts: list[tuple[int, str]], lead: str, key: str, **fields: str) -> str:
+    """'<lead> 2 without a value and 1 without a group were left out.' over the nonzero counts, from the words
+    `<key>_one` and `<key>_many`; empty without any."""
     shown = [(count, what) for count, what in counts if count]
     if not shown:
         return ""
-    verb = verbs[0] if sum(count for count, _ in shown) == 1 else verbs[1]
-    return f"{lead} {listed([f'{format_number(count, 0)} {what}' for count, what in shown])} {verb} {tail}."
+    items = listed([f"{format_number(count, 0)} {what}" for count, what in shown])
+    number = "one" if sum(count for count, _ in shown) == 1 else "many"
+    return f"{lead} {word(f'{key}_{number}', items=items, **fields)}."
