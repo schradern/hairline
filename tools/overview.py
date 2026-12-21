@@ -28,6 +28,8 @@ CHARTS = [("bars_admissions", "Bar chart"), ("bars_stacked", "Stacked bars"), ("
           ("waffle_discharge", "Waffle chart"),
           ("sankey_budget", "Sankey"), ("arcs_pathways", "Arc diagram"),
           ("chord_transfers", "Chord diagram"), ("venn_comorbidities", "Venn diagram"),
+          ("map_helicopter", "Map: reach rings and flight times"), ("map_sites", "Map: charts on locations"),
+          ("map_coverage", "Map: coverage of several bases"), ("map_catchments", "Map: catchment areas"),
           ("study_describe", "Study: cohort overview"), ("study_profile", "Study: the cohort at a glance"),
           ("study_profile_sex", "Study: the cohort by sex"),
           ("bars_facets", "Facets with their own scale"), ("spread_doses", "Spread rows, discrete doses"),

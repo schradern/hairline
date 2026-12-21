@@ -21,6 +21,8 @@ TREES = [
     (TOKENS / "fonts", REPO / "r/inst/fonts"),
     (TOKENS / "interactive", REPO / "python/src/hairline/data/interactive"),
     (TOKENS / "interactive", REPO / "r/inst/interactive"),
+    (TOKENS / "geodata", REPO / "python/src/hairline/data/geodata"),
+    (TOKENS / "geodata", REPO / "r/inst/geodata"),
     (TOKENS / "fixtures", REPO / "python/tests/fixtures"),
     (TOKENS / "fixtures", REPO / "r/tests/testthat/fixtures"),
 ]
