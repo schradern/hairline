@@ -71,6 +71,15 @@ map_crosses <- function(rect, lines) {
   FALSE
 }
 
+# How many segments of the drawn lines pass through the rectangle.
+map_crossings <- function(rect, lines) {
+  count <- 0
+  for (line in lines) {
+    for (index in seq_len(nrow(line) - 1)) count <- count + segment_crosses(rect, line[index, ], line[index + 1, ])
+  }
+  count
+}
+
 map_candidates <- function(request, rules, base) {
   gap <- rules$label_gap * base
   step <- rules$leader_step * base
@@ -103,15 +112,19 @@ map_is_free <- function(option, rect, context, strict) {
   !strict || context$halo || !map_crosses(rect, context$lines)
 }
 
+# The first place clear of everything; else, of the places clear of labels and marks, the one crossing the fewest
+# drawn line segments (the first of equals); else the first. As in Python.
 map_chosen_place <- function(options, size, context) {
-  for (strict in c(TRUE, FALSE)) {
-    for (option in options) {
-      if (map_is_free(option, map_attached(option$point, option$direction, size)$rect, context, strict)) {
-        return(option)
-      }
-    }
+  rects <- lapply(options, function(option) map_attached(option$point, option$direction, size)$rect)
+  for (index in seq_along(options)) {
+    if (map_is_free(options[[index]], rects[[index]], context, TRUE)) return(options[[index]])
   }
-  options[[1]]
+  loose <- which(vapply(seq_along(options), function(index) {
+    map_is_free(options[[index]], rects[[index]], context, FALSE)
+  }, logical(1)))
+  if (length(loose) == 0) return(options[[1]])
+  counts <- vapply(loose, function(index) map_crossings(rects[[index]], context$lines), numeric(1))
+  options[[loose[which.min(counts)]]]
 }
 
 map_halo_shape <- function(rect, pad, style) {
@@ -135,7 +148,10 @@ place_labels <- function(requests, obstacles, area, measure, style, rules, lines
       shapes[[length(shapes) + 1]] <- list(kind = "line", role = "leader", points = chosen$leader,
                                            color = style$neutral$axis, width = style$leader_width)
     }
-    if (context$halo) shapes[[length(shapes) + 1]] <- map_halo_shape(placed$rect, rules$halo_pad * style$base, style)
+    # A label left on a line (no place clear of the rings and routes) gets a halo, so the line breaks behind it.
+    if (context$halo || map_crosses(placed$rect, lines)) {
+      shapes[[length(shapes) + 1]] <- map_halo_shape(placed$rect, rules$halo_pad * style$base, style)
+    }
     shapes <- c(shapes, block_texts(request$lines, placed$left, placed$top, size[1], placed$align, style))
   }
   shapes

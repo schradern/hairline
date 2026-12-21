@@ -27,7 +27,8 @@ the old ones keep working until 0.7, with a warning. Existing calls keep their o
 * Charts on locations (`points =`): proportional circles (`value =`), small bars or small donuts per group
   (`group =`, `kind = "bars"` or `"donut"`), each labelled with its name, count and change (`previous =`, "+12%").
   Labels never overlap: each tries eight places around its mark, then leader lines further out, and keeps clear of
-  rings and routes where it can.
+  rings and routes where it can; a label no place keeps off them takes the place crossing the fewest, on a
+  halo, so the line breaks behind it.
 * Azimuthal equidistant projection around the base (or the map's middle): distances from the base are true. A
   scale bar appears when no ring gives the distances.
 * Tooltips for rings, routes, isochrones and every mark in the HTML export; alt text names the largest location

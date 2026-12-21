@@ -1,6 +1,7 @@
 """Labels on a map that never overlap each other or the marks: each label tries eight places around its mark
 (right, left, above, below, then the corners), then the same directions further out on a leader line, step by
-step; the first free place wins. Labels are placed in the order given (the largest mark first), so the most
+step; the first free place wins. A label no place keeps off the rings and routes takes the place crossing the
+fewest of them, on a surface halo. Labels are placed in the order given (the largest mark first), so the most
 important ones get the closest places. Pure; mirrored in R's map_labels.R."""
 
 from __future__ import annotations
@@ -78,6 +79,11 @@ def crosses(rect: list[float], lines: list[list[list[float]]]) -> bool:
     return any(segment_crosses(rect, line[index], line[index + 1]) for line in lines for index in range(len(line) - 1))
 
 
+def crossings(rect: list[float], lines: list[list[list[float]]]) -> int:
+    """How many segments of the drawn lines pass through the rectangle."""
+    return sum(segment_crosses(rect, line[index], line[index + 1]) for line in lines for index in range(len(line) - 1))
+
+
 def candidates(request: dict, size: tuple[float, float], rules: dict, base: float) -> list[dict]:
     """Places next to the mark, then out on leaders of growing length."""
     gap, step = rules["label_gap"] * base, rules["leader_step"] * base
@@ -107,14 +113,21 @@ def is_free(option: dict, rect: list[float], context: dict, strict: bool) -> boo
     return not strict or context["halo"] or not crosses(rect, context["lines"])
 
 
+def option_rect(option: dict, size: tuple[float, float]) -> list[float]:
+    left, top, _ = attached(option["point"], option["direction"], size)
+    return [left, top, left + size[0], top + size[1]]
+
+
 def chosen_place(options: list[dict], size: tuple[float, float], context: dict) -> dict:
-    """The first place clear of everything; else the first clear of labels and marks; else the first."""
-    for strict in (True, False):
-        for option in options:
-            left, top, _ = attached(option["point"], option["direction"], size)
-            if is_free(option, [left, top, left + size[0], top + size[1]], context, strict):
-                return option
-    return options[0]
+    """The first place clear of everything; else, of the places clear of labels and marks, the one crossing the
+    fewest drawn line segments (the first of equals); else the first."""
+    for option in options:
+        if is_free(option, option_rect(option, size), context, True):
+            return option
+    loose = [option for option in options if is_free(option, option_rect(option, size), context, False)]
+    if not loose:
+        return options[0]
+    return min(loose, key=lambda option: crossings(option_rect(option, size), context["lines"]))
 
 
 def place_labels(requests: list[dict], obstacles: list[list[float]], area: list[float], measure: Measure,
@@ -133,9 +146,9 @@ def place_labels(requests: list[dict], obstacles: list[list[float]], area: list[
         if chosen["leader"]:
             shapes.append({"kind": "line", "role": "leader", "points": chosen["leader"],
                            "color": style["neutral"]["axis"], "width": style["leader_width"]})
-        if context["halo"]:
-            shapes.append(halo_shape([left, top, left + size[0], top + size[1]], rules["halo_pad"] * style["base"],
-                                     style))
+        # A label left on a line (no place clear of the rings and routes) gets a halo, so the line breaks behind it.
+        if context["halo"] or crosses(taken[-1], context["lines"]):
+            shapes.append(halo_shape(taken[-1], rules["halo_pad"] * style["base"], style))
         shapes += block_texts(request["lines"], left, top, size[0], align, style)
     return shapes
 

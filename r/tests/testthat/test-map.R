@@ -92,3 +92,18 @@ test_that("coverage is one colour, catchments one per group, region groups colou
   expect_error(map_spec(fixture$regions, columns = columns, bases = map_frame_of(fixture$bases), reach = 0),
                "reach must be above 0 km")
 })
+
+test_that("a label no place keeps off the lines takes the fewest crossings, on a halo", {
+  style <- map_fixture()$style
+  rules <- hl_tokens()$map
+  request <- list(center = c(100, 100), half = c(2, 2), round = TRUE, leader = FALSE, halo = FALSE,
+                  lines = list(list(text = "Eisenach", color = style$neutral$ink)))
+  # Lines every 3 pt across the whole area, plus extra ones over the right of the mark only.
+  lines <- c(lapply(seq(0, 200, 3), function(y) rbind(c(0, y), c(200, y))),
+             lapply(seq(104, 199, 2), function(x) rbind(c(x, 0), c(x, 200))))
+  shapes <- place_labels(list(request), list(), c(0, 0, 200, 200), map_width(style), style, rules, lines)
+  polygons <- Filter(function(shape) shape$kind == "polygon", shapes)
+  expect_equal(vapply(polygons, `[[`, character(1), "role"), "halo")
+  label <- Filter(function(shape) shape$kind == "text", shapes)[[1]]
+  expect_lt(label$x, 100)
+})

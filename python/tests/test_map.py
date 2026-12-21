@@ -168,3 +168,17 @@ def test_region_groups_colour_the_named_regions_only():
         map_spec(FIXTURE["regions"], columns=COLUMNS, region_group="clinic")
     with pytest.raises(ValueError, match="reach must be above 0 km"):
         map_spec(FIXTURE["regions"], columns=COLUMNS, bases=pd.DataFrame(FIXTURE["bases"]), reach=0)
+
+
+def test_a_label_no_place_keeps_off_the_lines_takes_the_fewest_crossings_on_a_halo():
+    from hairline.charts.map_labels import place_labels
+    style = FIXTURE["style"]
+    rules = hl.load_tokens()["map"]
+    request = {"center": [100.0, 100.0], "half": [2.0, 2.0], "round": True, "leader": False, "halo": False,
+               "lines": [{"text": "Eisenach", "color": style["neutral"]["ink"]}]}
+    # Lines every 3 pt across the whole area, plus extra ones over the right of the mark only.
+    lines = [[[0.0, y], [200.0, y]] for y in range(0, 201, 3)] + [[[x, 0.0], [x, 200.0]] for x in range(104, 200, 2)]
+    shapes = place_labels([request], [], [0.0, 0.0, 200.0, 200.0], fake_measure, style, rules, lines)
+    assert [shape["role"] for shape in shapes if shape["kind"] == "polygon"] == ["halo"]
+    label = next(shape for shape in shapes if shape["kind"] == "text")
+    assert label["x"] < 100  # left of the mark, away from the extra lines
