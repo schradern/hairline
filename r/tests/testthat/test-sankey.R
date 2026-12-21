@@ -49,3 +49,33 @@ test_that("sankey inputs are checked", {
                "Salary .+ Joint .+ Food has a negative value")
   expect_error(sankey_spec(budget(), "source", "amount"), "needs at least two columns")
 })
+
+sankey_middle <- function(links) {
+  style <- read_fixture("sankey.json")$style
+  measure <- function(text, role, weight = NULL) 0.5 * style$sizes[[role]] * nchar(text)
+  node <- list(name = "Joint", value_text = "1,200")
+  sankey_middle_labels(list(node), list(Joint = c(100, 140)), c(200, 5, 220), list(Joint = "Joint"), links, measure,
+                       style, hl_tokens()$sankey)
+}
+
+sankey_band <- function(top, bottom) {
+  list(kind = "polygon", role = "link", points = rbind(c(0, top), c(460, top), c(460, bottom), c(0, bottom)))
+}
+
+test_that("a middle label with no links behind it has no halo", {
+  shapes <- sankey_middle(list())
+  expect_equal(vapply(shapes, `[[`, character(1), "kind"), c("text", "text"))
+  expect_true(all(vapply(shapes, `[[`, numeric(1), "y") < 100))
+})
+
+test_that("a middle label moves below its node off a link", {
+  shapes <- sankey_middle(list(sankey_band(60, 100)))
+  expect_true(all(vapply(shapes, `[[`, character(1), "kind") == "text"))
+  expect_true(all(vapply(shapes, `[[`, numeric(1), "y") > 140))
+})
+
+test_that("a middle label over links everywhere keeps its halo", {
+  shapes <- sankey_middle(list(sankey_band(0, 240)))
+  expect_equal(shapes[[1]]$role, "halo")
+  expect_true(all(vapply(shapes[-1], `[[`, numeric(1), "y") < 100))
+})

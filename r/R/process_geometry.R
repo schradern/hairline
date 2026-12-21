@@ -1,7 +1,7 @@
 # Process diagram geometry in pt: lane names at the left, lanes between hairline rules, one column per stage with
 # gaps wide enough for the flow labels that start in them, steps as outlined boxes centred in their lane, note
-# numbers on the boxes' corners and the notes below each section. Mirrors the Python package's
-# charts/process_geometry.py.
+# numbers on the boxes' corners and the notes below each section.
+# It mirrors charts/process_geometry.py in the Python package.
 
 # Height of `count` label lines from the first line's cap height to the last baseline. As Python's block().
 process_block <- function(count, style) style$cap_height * style$sizes$label + (count - 1) * line_height(style, "label")
@@ -56,10 +56,11 @@ process_section_places <- function(section, layout, top, measure, style, rules) 
   lanes <- vapply(section$steps, `[[`, 0, "lane")
   places <- vector("list", length(section$steps))
   spans <- list()
+  pads <- process_lane_pads(section, length(layout$names), style, rules)
   for (lane in seq_along(layout$names) - 1) {
     tall <- max(c(process_block(length(layout$names[[lane + 1]]), style) + 2 * pad,
                   process_block(1, style) + 2 * pad, heights[lanes == lane]))
-    height <- tall + 2 * rules$lane_pad * style$base
+    height <- tall + 2 * pads[lane + 1]
     centre <- top + height / 2
     for (index in which(lanes == lane)) {
       step <- section$steps[[index]]
@@ -81,11 +82,33 @@ process_centred_lines <- function(lines, x, centre, style, colour, align) {
   })
 }
 
+# Each lane's room above and below its steps: the lane pad, or more in the upper lane of a labelled flow within a
+# stage, so its label stands between the step and the lane rule, not on the rule. As Python's lane_pads().
+process_lane_pads <- function(section, count, style, rules) {
+  size <- style$sizes$label
+  pads <- rep(rules$lane_pad * style$base, count)
+  room <- (style$cap_height + 2 * style$descender) * size + (2 * rules$halo_pad + rules$label_pad) * style$base
+  for (flow in section$flows) {
+    source <- section$steps[[flow$source + 1]]
+    target <- section$steps[[flow$target + 1]]
+    if (nzchar(flow$label) && source$stage == target$stage && source$lane != target$lane) {
+      upper <- min(source$lane, target$lane) + 1
+      pads[upper] <- max(pads[upper], room)
+    }
+  }
+  pads
+}
+
+# The heights of the hairlines between and around the lanes.
+process_lane_edges <- function(spans) {
+  last <- spans[[length(spans)]]
+  c(vapply(spans, `[`, 0, 1), last[1] + last[2])
+}
+
 # A hairline above each lane and below the last, the lane's name at the left, centred on the lane. As Python's
 # lane_shapes().
 process_lane_shapes <- function(spans, names, box, style) {
-  last <- spans[[length(spans)]]
-  edges <- c(vapply(spans, `[`, 0, 1), last[1] + last[2])
+  edges <- process_lane_edges(spans)
   shapes <- lapply(edges, function(y) {
     list(kind = "line", points = rbind(c(box[1], y), c(box[1] + box[3], y)), color = style$neutral$axis,
          width = style$grid, role = "lane_rule")
@@ -193,7 +216,8 @@ process_drawing <- function(spec, box, measure, style) {
     for (flow in section$flows) {
       source <- places[[flow$source + 1]]
       shapes <- c(shapes, process_flow_label(flow, source, places[[flow$target + 1]], measure, style, rules,
-                                             process_label_offset(source, rules, base)))
+                                             process_label_offset(source, rules, base),
+                                             process_lane_edges(placed$spans)))
     }
     last <- placed$spans[[length(placed$spans)]]
     top <- last[1] + last[2]

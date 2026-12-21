@@ -10,7 +10,7 @@ import numpy as np
 from matplotlib.colors import to_hex, to_rgb
 
 from hairline.numbers import word
-from hairline.study.columns import infer_type, is_missing, level_text, levels
+from hairline.study.columns import infer_type, is_missing, level_texts, levels
 from hairline.tokens import load_tokens
 
 if TYPE_CHECKING:
@@ -48,7 +48,7 @@ def strata(study: Study, by: str | None, locale: str) -> list[Stratum]:
     check_by(study, by)
     column = study.data[by]
     present = ~is_missing(column)
-    text = column.map(level_text).where(present)
+    text = level_texts(column).where(present)
     names = study.groups if by == study.group else levels(column)
     found = [Stratum(name, (text == name).to_numpy()) for name in names]
     rest = ~np.any([stratum.mask for stratum in found], axis=0) if found else np.ones(rows, dtype=bool)

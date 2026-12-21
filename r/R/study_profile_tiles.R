@@ -68,8 +68,13 @@ profile_tile <- function(layers, header, legend, targets) {
   plot
 }
 
-# Counts from zero to a little above the tallest bar, so its top never touches the panel's edge.
+# Counts from zero to the round tick above the tallest bar, a step higher when the bar would touch it: a bar never
+# rises past the last number on its axis, nor reaches the panel's edge. As Python's count_limits().
 profile_count_reach <- function(totals) {
-  top <- max(c(totals, 1)) * (1 + hl_tokens()$profile$count_headroom)
+  tallest <- max(c(totals, 1))
+  breaks <- nice_breaks(0, tallest * (1 + hl_tokens()$profile$count_headroom), whole = TRUE)
+  step <- if (length(breaks) > 1) breaks[2] - breaks[1] else tallest
+  top <- ceiling(tallest / step) * step
+  if (top <= tallest) top <- top + step
   ggplot2::geom_blank(ggplot2::aes(y = .data$y), data = data.frame(y = c(0, top)), inherit.aes = FALSE)
 }

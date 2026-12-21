@@ -44,16 +44,16 @@ spread_summary_row <- function(values, shown, names, discrete) {
 
 # Breaks, labels and limits of a drawn value axis; `rebuild` gives it again with fewer ticks, for a plot too narrow
 # for its labels (see fitted_axis()). As Python's spread_axis().
-spread_axis <- function(lows, highs, percent, zero, target = ticks_target) {
+spread_axis <- function(lows, highs, percent, zero, target = ticks_target, whole = FALSE) {
   low <- min(c(lows, if (zero) 0))
   high <- max(c(highs, if (zero) 0))
-  breaks <- nice_breaks(low, high, target)
+  breaks <- nice_breaks(low, high, target, whole = whole)
   limits <- axis_limits(low, high, breaks)
   shown <- snap_noise(breaks * if (percent) 100 else 1)
   labels <- vapply(shown, hl_format_number, character(1), digits = forest_decimals(shown))
   if (percent) labels[length(labels)] <- paste0(labels[length(labels)], locale_symbols(NULL)$percent_space, "%")
   list(breaks = breaks, labels = labels, low = limits[1], high = limits[2], target = target,
-       rebuild = function(fewer) spread_axis(lows, highs, percent, zero, fewer))
+       rebuild = function(fewer) spread_axis(lows, highs, percent, zero, fewer, whole))
 }
 
 # The statistics to show, each once, and decimals as a whole number.
@@ -192,7 +192,8 @@ spread_spec <- function(data, group, value, order = NULL, marks = NULL, mark_lab
                                           percent, digits, discrete)
   list(rows = rows, description = description,
        axis = spread_axis(c(vapply(rows, `[[`, numeric(1), "low"), marked),
-                                       c(vapply(rows, `[[`, numeric(1), "high"), marked), percent, zero),
+                          c(vapply(rows, `[[`, numeric(1), "high"), marked), percent, zero,
+                          whole = isTRUE(discrete) && !isTRUE(percent)),
        axis_title = axis_title, notes = notes, letters = isTRUE(panel_letters),
        headings = lapply(seq_along(written), function(index) {
          list(index = length(stats) + index, label = unname(written[[index]]))
@@ -246,10 +247,11 @@ faceted_spread_spec <- function(data, group, value, facet, order, options) {
 #' @param percent Values are shares (0-1), shown as percentages.
 #' @param digits Decimals; default by magnitude (none for whole numbers).
 #' @param zero Include zero on the axis.
-#' @param axis_title Title under the axis numbers, e.g. the unit.
+#' @param axis_title Old name of `x_title`; it works until hairline 0.7, with a warning.
 #' @param colors Named colours for this chart only.
 #'   A ramp name such as `"blues"` colours ordered groups light to dark, in the chart's order.
-#' @param show_n Add each group's n to the numbers column.
+#' @param show_n Add each group's n to the numbers column. Not given, it is left out with a warning that from
+#'   hairline 0.7 it is written by default (unless `stats` already holds `"n"`).
 #' @param min_n Leave out groups with fewer values; the caption names them.
 #' @param clip Hide implausible values: a quantile of every value (`0.99`: above the 99th percentile) or
 #'   `c(low, high)` (`NA` for no limit on that side); the caption says how many and where.
@@ -288,11 +290,15 @@ faceted_spread_spec <- function(data, group, value, facet, order, options) {
 #' @export
 hl_spread <- function(data, group, value, title = NULL, subtitle = NULL, caption = NULL, order = NULL, marks = NULL,
                       mark_label = NULL, stats = c("median", "iqr", "mean"), percent = FALSE, digits = NULL,
-                      zero = FALSE, axis_title = NULL, colors = NULL, show_n = FALSE, min_n = NULL, clip = NULL,
+                      zero = FALSE, axis_title = NULL, colors = NULL, show_n = NULL, min_n = NULL, clip = NULL,
                       clip_stats = FALSE, color_by = NULL, dimension = NULL, discrete = FALSE, section = NULL,
                       panel_letters = FALSE, mean = FALSE, sort = NULL, x_title = NULL, reference = NULL,
                       highlight = NULL, key_title = NULL, facet = NULL, summary = NULL, compare = NULL,
                       numbers = "auto", reference_legend = FALSE, columns = NULL) {
+  x_title <- renamed_argument("spread", "axis_title", "x_title", axis_title, x_title)
+  axis_title <- NULL
+  # With n among the stats the figure is the same either way, so there is nothing to announce.
+  show_n <- if ("n" %in% stats) !isFALSE(show_n) else default_show_n("spread", show_n)
   options <- list(summary = summary, compare = compare, marks = marks, mark_label = mark_label, stats = stats,
                   columns = columns,
                   percent = percent, digits = digits,

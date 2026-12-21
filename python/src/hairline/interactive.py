@@ -6,6 +6,7 @@ from __future__ import annotations
 import base64
 import json
 import math
+import re
 from importlib import resources
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -32,9 +33,14 @@ def number_texts(values, percent: bool, digits: int | None = None, locale: str |
     array = np.asarray(values, dtype=float)
     if percent:
         digits = auto_digits(array * 100) if digits is None else digits
-        return [format_percent(snap_noise(value), digits, locale) for value in array]
-    digits = auto_digits(array) if digits is None else digits
-    return [format_number(snap_noise(value), digits, locale) for value in array]
+        write = lambda value: format_percent(snap_noise(value), digits, locale)  # noqa: E731
+    else:
+        digits = auto_digits(array) if digits is None else digits
+        write = lambda value: format_number(snap_noise(value), digits, locale)  # noqa: E731
+    # Each distinct value is written once: steps, counts and repeated measures repeat their values.
+    written: dict[float, str] = {}
+    return [written[value] if value in written else written.setdefault(value, write(value))
+            for value in array.tolist()]
 
 
 def axis_number_texts(figure: HairlineFigure, index: int, which: str, values) -> list[str]:
@@ -154,17 +160,21 @@ def series_name(label: str, figure: HairlineFigure, index: int) -> str:
     if label and not label.startswith("_"):
         return label
     header = figure.headers.get(index)
-    return header.name if header else figure.title
+    # A header that names the fit's numbers ("Linear fit") does not name the points drawn under it.
+    named = header is not None and header.name != word("linear_fit", figure.settings.locale)
+    return header.name if named else figure.title
 
 
 def steps(xy: np.ndarray) -> np.ndarray:
     """A steps-post path: horizontal to the next x, then vertical."""
     if len(xy) < 2:
         return xy
-    points = [xy[0]]
-    for previous, current in zip(xy[:-1], xy[1:], strict=True):
-        points += [[current[0], previous[1]], current]
-    return np.asarray(points)
+    # Each later point after a corner at its own x and the previous y, built at once.
+    points = np.empty((2 * len(xy) - 1, 2))
+    points[0] = xy[0]
+    points[1::2, 0], points[1::2, 1] = xy[1:, 0], xy[:-1, 1]
+    points[2::2] = xy[1:]
+    return points
 
 
 def finite_runs(xy: np.ndarray) -> list[np.ndarray]:
@@ -191,10 +201,10 @@ def line_targets(figure: HairlineFigure, index: int, ax, to_pt) -> list[dict]:
         name = series_name(line.get_label(), figure, index)
         xs, ys = x_texts(figure, index, ax, xy[:, 0]), axis_number_texts(figure, index, "y", xy[:, 1])
         found.append({"name": name, "color": to_hex(line.get_color()),
-                      "marks": [{"line": [to_pt(ax, point) for point in path], "width": line.get_linewidth()}
-                                for path in paths],
-                      "tips": [{"at": to_pt(ax, point), "text": tip_text(name, f"{x}{pair_separator(figure)}{y}")}
-                               for point, x, y in zip(xy, xs, ys, strict=True)]})
+                      "marks": [{"line": to_pt(ax, path), "width": line.get_linewidth()} for path in paths],
+                      "columns": value_columns(figure, "points"),
+                      "tips": [{"at": at, "text": tip_text(name, f"{x}{pair_separator(figure)}{y}"),
+                                "values": [x, y]} for at, x, y in zip(to_pt(ax, xy), xs, ys, strict=True)]})
     return found
 
 
@@ -211,9 +221,10 @@ def point_targets(figure: HairlineFigure, index: int, ax, to_pt) -> list[dict]:
         xs = x_texts(figure, index, ax, offsets[:, 0])
         ys = axis_number_texts(figure, index, "y", offsets[:, 1])
         found.append({"name": name, "color": to_hex(collection.get_facecolor()[0]),
-                      "marks": [{"dot": to_pt(ax, point), "r": radius} for point in offsets],
-                      "tips": [{"at": to_pt(ax, point), "text": tip_text(name, f"{x}{pair_separator(figure)}{y}")}
-                               for point, x, y in zip(offsets, xs, ys, strict=True)]})
+                      "marks": [{"dot": at, "r": radius} for at in to_pt(ax, offsets)],
+                      "columns": value_columns(figure, "points"),
+                      "tips": [{"at": at, "text": tip_text(name, f"{x}{pair_separator(figure)}{y}"),
+                                "values": [x, y]} for at, x, y in zip(to_pt(ax, offsets), xs, ys, strict=True)]})
     return found
 
 
@@ -242,10 +253,45 @@ def bar_targets(figure: HairlineFigure, index: int, ax, to_pt) -> list[dict]:
         labels = category_texts(figure, index, "y" if horizontal else "x", centres)
         for mark, label, value in zip(marks, labels, texts, strict=True):
             x, y, width, height = mark["rect"]
-            tips.append({"at": [x + width / 2, y], "text": tip_text(name, f"{label}{pair_separator(figure)}{value}")})
+            tips.append({"at": [x + width / 2, y], "text": tip_text(name, f"{label}{pair_separator(figure)}{value}"),
+                         "values": [label, value]})
         found.append({"name": name, "color": to_hex(patches[0].get_facecolor()) if marks else "#000000",
+                      "columns": value_columns(figure, "bars_horizontal" if horizontal else "bars"),
                       "marks": marks, "tips": tips})
     return found
+
+
+def value_columns(figure: HairlineFigure, kind: str) -> list[str]:
+    """The names of a tip's two values in the data download: the axis titles, x before y for points and lines,
+    the category before the value for bars (on the vertical axis when they lie down); without a title, "x" for
+    points' first value and the locale's words for a category and a value."""
+    locale = figure.settings.locale
+    across, up = figure.x_title_text, figure.y_title_text
+    if kind == "points":
+        return [across or "x", up or word("csv_value", locale)]
+    category, value = (up, across) if kind == "bars_horizontal" else (across, up)
+    return [category or word("csv_category", locale), value or word("csv_value", locale)]
+
+
+def csv_options(figure: HairlineFigure) -> dict:
+    """What the page needs to write the data download: its column words and button text in the figure's locale,
+    the separator (a semicolon where the comma is the decimal mark, as spreadsheets there expect) and the file's
+    name, from the title."""
+    locale = figure.settings.locale
+    return {"series": word("csv_series", locale), "value": word("csv_value", locale),
+            "download": word("csv_download", locale), "file": csv_file(figure.title),
+            "separator": ";" if locale_symbols(locale)["decimal"] == "," else ","}
+
+
+UNSAFE_FILE = re.compile(r'[\\/:*?"<>|\x00-\x1f]+')
+FILE_LENGTH = 80
+
+
+def csv_file(title: str | None) -> str:
+    """'Admissions by sex.csv': the title without the characters a file name cannot hold, at most 80 of them;
+    'data.csv' without a title."""
+    name = UNSAFE_FILE.sub("-", title or "").strip(" .-")[:FILE_LENGTH].strip(" .-")
+    return f"{name or 'data'}.csv"
 
 
 def category_texts(figure: HairlineFigure, index: int, axis: str, positions) -> list[str]:
@@ -344,7 +390,12 @@ def figure_targets(figure: HairlineFigure) -> dict:
     width, height = (float(value) * 72 for value in fig.get_size_inches())
     scale = 72 / fig.dpi
 
-    def to_pt(ax, point) -> list[float]:
+    def to_pt(ax, point):
+        """A point in data units to pt from the top-left corner; an (n, 2) array of them to a list of points, in
+        one transform."""
+        if np.ndim(point) == 2:
+            found = ax.transData.transform(np.asarray(point, dtype=float))
+            return [[x * scale, height - y * scale] for x, y in found.tolist()]
         x, y = ax.transData.transform(point)
         return [float(x) * scale, height - float(y) * scale]
     series: list[dict] = []
@@ -357,7 +408,7 @@ def figure_targets(figure: HairlineFigure) -> dict:
     style = {"ink": neutral["ink"], "surface": neutral["surface"], "axis": neutral["axis"],
              "font": figure.settings.font, "size": role_size(figure.settings, "label"), "veil": rules["veil"],
              "hit": rules["hit_pt"]}
-    targets = rounded({"version": 1, "width": width, "height": height, "style": style,
+    targets = rounded({"version": 1, "width": width, "height": height, "style": style, "csv": csv_options(figure),
                        "panels": [[box.x, box.y, box.width, box.height] for box in figure.plot_boxes],
                        "series": merged(series), "legend": legend_targets(figure)})
     return {**targets, "scenes": scene_targets(figure)} if figure.scenes else targets
@@ -421,7 +472,8 @@ def figure_html(svg: str, targets: dict, family: str, alt: str = "", assets: boo
     style = targets["style"]
     variables = f"--hl-ink:{style['ink']};--hl-surface:{style['surface']};--hl-axis:{style['axis']};" \
                 f"--hl-font:'{style['font']}'"
-    data = json.dumps(targets, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    # "<" as \u003c: a label holding "</script" or "<!--<script" would otherwise end or swallow the script block.
+    data = json.dumps(targets, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     label = alt.replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")
     own = shared_assets([family], bool(targets.get("scenes"))) if assets else ""
     return (f'<figure class="hairline-figure" style="{variables}" aria-label="{label}">{own}{body}'

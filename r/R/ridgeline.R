@@ -89,9 +89,11 @@ ridgeline_why <- "A ridge shows its own spread; hl_raincloud() and hl_spread() d
 #'   for the number of groups and are not remembered for other charts.
 #'   A ramp name such as `"blues"` colours ordered groups light to dark, in the chart's order.
 #' @param show_n Write each group's n after its name, in the locale; with `facet`, each panel's n in its header.
+#'   Not given, it is left out with a warning that from hairline 0.7 it is written by default.
 #' @param min_n,clip,clip_stats,color_by,dimension As in [hl_spread()]: groups too small and values clipped off are
 #'   named in the caption.
-#' @param columns Panels per row with `facet` (two by default).
+#' @param panel_columns Panels per row with `facet` (two by default).
+#' @param columns Old name of `panel_columns`; it works until hairline 0.7, with a warning.
 #' @param summary The marks on each ridge: `"median"` (a line up to the ridge) and `"mean"` (an open diamond on its
 #'   outline); by default the median, or nothing with `medians = FALSE`. A summary you give is named in the
 #'   legend. A ridge shows its own spread, so intervals belong to [hl_raincloud()] or [hl_spread()].
@@ -110,10 +112,13 @@ ridgeline_why <- "A ridge shows its own spread; hl_raincloud() and hl_spread() d
 #' hl_ridgeline(ages, "diagnosis", "age")
 #' @export
 hl_ridgeline <- function(data, group, value = NULL, title = NULL, subtitle = NULL, caption = NULL, order = NULL,
-                         medians = TRUE, colors = NULL, show_n = FALSE, min_n = NULL, clip = NULL, clip_stats = FALSE,
+                         medians = TRUE, colors = NULL, show_n = NULL, min_n = NULL, clip = NULL, clip_stats = FALSE,
                          color_by = NULL, dimension = NULL, sort = NULL, percent = FALSE, x_title = NULL,
                          reference = NULL, highlight = NULL, key_title = NULL, facet = NULL, columns = NULL,
-                         summary = NULL, stats = character(), compare = NULL, reference_legend = FALSE) {
+                         summary = NULL, stats = character(), compare = NULL, reference_legend = FALSE,
+                         panel_columns = NULL) {
+  columns <- renamed_argument("ridgeline", "columns", "panel_columns", columns, panel_columns)
+  show_n <- default_show_n("ridgeline", show_n)
   if (inherits(group, "formula")) {
     sides <- formula_sides(group)
     value <- deparse(sides$left)
@@ -146,8 +151,10 @@ hl_ridgeline <- function(data, group, value = NULL, title = NULL, subtitle = NUL
   heights <- unlist(lapply(curves, function(here) lapply(here, function(curve) max(c(0, curve$height)))))
   peak <- max(c(0, heights))
   scale <- (1 + rules$overlap) / if (peak > 0) peak else 1
-  palette <- series_colours(names, data, group, color_by, colors, dimension, "ridgeline", highlight,
-                            named = TRUE)
+  # Colours follow the groups' own order, not the sort: a diagnosis keeps its colour however the ridges run.
+  palette <- series_colours(intersect(chart_groups(data, group, order, "ridgeline"), names), data, group, color_by,
+                            colors, dimension, "ridgeline", highlight, named = TRUE)
+  palette <- lapply(palette, function(item) item[names])
   plot <- ggplot2::ggplot()
   numbers <- ridge_numbers(if (clip_stats) drawn else counted, stats, every, percent, compare, marks)
   tips <- ridge_tips(if (clip_stats) drawn else counted, stats, every, percent, compare, marks)

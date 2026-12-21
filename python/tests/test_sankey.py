@@ -73,3 +73,34 @@ def test_sankey_figure_draws_headings():
     figure.figure.canvas.draw()
     texts = [shape["text"] for shape in figure.shapes if shape["kind"] == "text"]
     assert {"Income", "Account", "Spending"} <= set(texts)
+
+
+def middle(links):
+    from hairline.charts.sankey_geometry import middle_labels
+    tokens = hl.load_tokens()["sankey"]
+    node = {"name": "Joint", "value_text": "1,200"}
+    return middle_labels([node], {"Joint": (100.0, 140.0)}, (200.0, 5.0, 220.0), {"Joint": ["Joint"]}, links,
+                         fake_measure, STYLE, tokens)
+
+
+def band(top, bottom):
+    return {"kind": "polygon", "role": "link", "points": [[0, top], [460, top], [460, bottom], [0, bottom]]}
+
+
+def test_middle_label_without_links_behind_has_no_halo():
+    shapes = middle([])
+    assert [shape["kind"] for shape in shapes] == ["text", "text"]
+    assert all(shape["y"] < 100 for shape in shapes)
+
+
+def test_middle_label_moves_below_its_node_off_a_link():
+    shapes = middle([band(60, 100)])
+    texts = [shape for shape in shapes if shape["kind"] == "text"]
+    assert all(shape["y"] > 140 for shape in texts)
+    assert all(shape["kind"] != "polygon" for shape in shapes)
+
+
+def test_middle_label_keeps_its_halo_over_links_everywhere():
+    shapes = middle([band(0, 240)])
+    assert shapes[0]["role"] == "halo"
+    assert all(shape["y"] < 100 for shape in shapes[1:])

@@ -58,7 +58,14 @@ study_kind <- function(study, column, endpoint) {
 #' @export
 hl_study <- function(data, group = NULL, time = NULL, event = NULL, id = NULL, variables = NULL, labels = NULL,
                      types = NULL, order = NULL, unit = NULL, units = NULL) {
+  if (!is.data.frame(data)) {
+    stop(sprintf("hairline: study: data must be a data frame; got %s", class(data)[1]), call. = FALSE)
+  }
   if (!nrow(data)) stop("hairline: study: the data has no rows", call. = FALSE)
+  twice <- names(data)[duplicated(names(data))]
+  if (length(twice)) {
+    stop(sprintf("hairline: study: the data has two columns named '%s'; rename one", twice[1]), call. = FALSE)
+  }
   roles <- Filter(Negate(is.null), list(group = group, time = time, event = event, id = id))
   others <- setdiff(names(data), unlist(roles))
   variables <- variables %||% others[vapply(others, function(name) infer_study_type(data[[name]]) != "date",

@@ -65,11 +65,11 @@ def test_failed_format_leaves_no_partial_file(tmp_path, monkeypatch):
     import hairline.export as export
     original = export.write_one
 
-    def failing(fig, path, name, dpi, options):
+    def failing(fig, path, name, dpi, options, download=True):
         if name == "svg":
             path.write_text("partial")
             raise OSError("disk full")
-        original(fig, path, name, dpi, options)
+        original(fig, path, name, dpi, options, download)
     monkeypatch.setattr(export, "write_one", failing)
     with pytest.raises(RuntimeError, match="disk full"):
         hl.save(framed(), tmp_path / "fig", formats=["png", "svg"], dpi=72)

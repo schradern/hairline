@@ -10,10 +10,10 @@ static_layer <- function(layer) {
 interactive_numbers <- function(values, percent, digits = NULL) {
   if (percent) {
     digits <- digits %||% auto_digits(values * 100)
-    return(vapply(values, function(value) hl_format_percent(snap_noise(value), digits), character(1)))
+    return(format_percents(snap_noise(values), digits))
   }
   digits <- digits %||% auto_digits(values)
-  vapply(values, function(value) hl_format_number(snap_noise(value), digits), character(1))
+  format_numbers(snap_noise(values), digits)
 }
 
 is_percent_scale <- function(scale) isTRUE(scale$hairline$percent)
@@ -63,11 +63,41 @@ colour_hex <- function(colour) tolower(substr(grDevices::rgb(t(grDevices::col2rg
 # "Series: x, y", or the values alone for a plot without a series name or title.
 tip_text <- function(name, values) if (nzchar(name)) paste0(name, ": ", values) else values
 
+# The names of a tip's two values in the data download: the axis titles, x before y for points and lines, the
+# category before the value for bars (on the vertical axis when they lie down); without a title, "x" for points'
+# first value and the locale's words for a category and a value. As Python's value_columns().
+value_columns <- function(parts, kind) {
+  across <- if (is_text(parts$x_title)) parts$x_title else NULL
+  up <- if (is_text(parts$y_title)) parts$y_title else NULL
+  if (kind == "points") return(list(across %||% "x", up %||% word("csv_value")))
+  if (kind == "bars_horizontal") return(list(up %||% word("csv_category"), across %||% word("csv_value")))
+  list(across %||% word("csv_category"), up %||% word("csv_value"))
+}
+
+# What the page needs to write the data download: its column words and button text in the plot's locale, the
+# separator (a semicolon where the comma is the decimal mark, as spreadsheets there expect) and the file's name, from
+# the title. As Python's csv_options().
+csv_options <- function(parts) {
+  list(series = word("csv_series"), value = word("csv_value"), download = word("csv_download"),
+       file = csv_file(parts$title), separator = if (locale_symbols(NULL)$decimal == ",") ";" else ",")
+}
+
+# "Admissions by sex.csv": the title without the characters a file name cannot hold, at most 80 of them; "data.csv"
+# without a title. As Python's csv_file().
+csv_file <- function(title) {
+  name <- if (is_text(title)) gsub('[\\\\/:*?"<>|[:cntrl:]]+', "-", title) else ""
+  trim <- function(text) gsub("^[ .-]+|[ .-]+$", "", text)
+  name <- trim(substr(trim(name), 1, 80))
+  paste0(if (nzchar(name)) name else "data", ".csv")
+}
+
 series_named <- function(colour, parts, index) {
   items <- Filter(function(item) !is.null(item$colour) && colour_hex(item$colour) == colour_hex(colour), parts$legend)
   if (length(items)) return(items[[1]]$label)
   header <- panel_header_for(parts, index)
-  header$name %||% parts$title %||% ""
+  # A header that names the fit's numbers ("Linear fit") does not name the points drawn under it.
+  named <- !is.null(header$name) && !identical(header$name, word("linear_fit", parts$settings$locale))
+  (if (named) header$name else parts$title) %||% ""
 }
 
 # The panels in reading order (row by row), as the frame lays them out.
@@ -92,9 +122,9 @@ data_to_pt <- function(box, params) {
 
 step_points <- function(x, y) {
   if (length(x) < 2) return(cbind(x, y))
-  rows <- list(c(x[1], y[1]))
-  for (index in 2:length(x)) rows <- c(rows, list(c(x[index], y[index - 1]), c(x[index], y[index])))
-  do.call(rbind, rows)
+  count <- length(x)
+  # Each later point after a corner at its own x and the previous y; built at once, not grown point by point.
+  unname(cbind(c(x[1], rep(x[-1], each = 2)), c(y[1], as.vector(rbind(y[-count], y[-1])))))
 }
 
 panel_context <- function(parts, plan, panel) {
@@ -131,10 +161,11 @@ line_targets <- function(data, geom, parts, plan, scaled, series = NULL) {
     ys <- scale_numbers(context$y_scale, rows$y)
     at <- context$to_pt(rows$x, rows$y)
     width <- rows$linewidth[1] * ggplot2::.pt * 0.75 * if (scaled) line_scale(context$box[3]) else 1
-    list(name = name, color = colour_hex(rows$colour[1]),
+    list(name = name, color = colour_hex(rows$colour[1]), columns = value_columns(parts, "points"),
          marks = lapply(paths, function(path) list(line = context$to_pt(path[, 1], path[, 2]), width = width)),
          tips = lapply(seq_len(nrow(rows)), function(index) {
-           list(at = at[index, ], text = tip_text(name, paste0(xs[index], pair_separator(), ys[index])))
+           list(at = at[index, ], text = tip_text(name, paste0(xs[index], pair_separator(), ys[index])),
+                values = list(xs[index], ys[index]))
          }))
   })
 }
@@ -149,10 +180,11 @@ point_targets <- function(data, parts, plan) {
     xs <- axis_texts(context$params$x, context$x_scale, rows$x)
     ys <- scale_numbers(context$y_scale, rows$y)
     radius <- rows$size[1] * ggplot2::.pt * 0.75 / 2
-    list(name = name, color = colour_hex(rows$colour[1]),
+    list(name = name, color = colour_hex(rows$colour[1]), columns = value_columns(parts, "points"),
          marks = lapply(seq_len(nrow(rows)), function(index) list(dot = at[index, ], r = radius)),
          tips = lapply(seq_len(nrow(rows)), function(index) {
-           list(at = at[index, ], text = tip_text(name, paste0(xs[index], pair_separator(), ys[index])))
+           list(at = at[index, ], text = tip_text(name, paste0(xs[index], pair_separator(), ys[index])),
+                values = list(xs[index], ys[index]))
          }))
   })
 }
@@ -175,12 +207,14 @@ bar_targets <- function(data, parts, plan) {
     widths <- abs(bottom_right[, 1] - top_left[, 1])
     heights <- abs(bottom_right[, 2] - top_left[, 2])
     list(name = name, color = colour_hex(rows$fill[1]),
+         columns = value_columns(parts, if (horizontal) "bars_horizontal" else "bars"),
          marks = lapply(seq_len(nrow(rows)), function(index) {
            list(rect = c(lefts[index], tops[index], widths[index], heights[index]))
          }),
          tips = lapply(seq_len(nrow(rows)), function(index) {
            list(at = c(lefts[index] + widths[index] / 2, tops[index]),
-                text = tip_text(name, paste0(categories[index], pair_separator(), texts[index])))
+                text = tip_text(name, paste0(categories[index], pair_separator(), texts[index])),
+                values = list(categories[index], texts[index]))
          }))
   })
 }
@@ -290,11 +324,13 @@ registered_targets <- function(parts, plan) {
 merge_targets <- function(series) {
   merged <- list()
   for (entry in series) {
-    if (is.null(merged[[entry$name]])) {
-      merged[[entry$name]] <- entry
+    # Keyed with a prefix: a list has no element named "", so two unnamed series would stay apart.
+    key <- paste0("name:", entry$name)
+    if (is.null(merged[[key]])) {
+      merged[[key]] <- entry
     } else {
-      merged[[entry$name]]$marks <- c(merged[[entry$name]]$marks, entry$marks)
-      merged[[entry$name]]$tips <- c(merged[[entry$name]]$tips, entry$tips)
+      merged[[key]]$marks <- c(merged[[key]]$marks, entry$marks)
+      merged[[key]]$tips <- c(merged[[key]]$tips, entry$tips)
     }
   }
   unname(merged)
@@ -328,12 +364,13 @@ plot_targets <- function(parts, plan) {
   rules <- hl_tokens()$interactive
   style <- list(ink = settings$neutral$ink, surface = settings$neutral$surface, axis = settings$neutral$axis,
                 font = settings$font, size = role_size(settings, "label"), veil = rules$veil, hit = rules$hit_pt)
-  targets <- list(version = 1, width = plan$size[1], height = plan$size[2], style = style,
+  targets <- list(version = 1, width = plan$size[1], height = plan$size[2], style = style, csv = csv_options(parts),
                   panels = lapply(seq_along(parts$panels), function(index) {
                     fitted_box(plan$layout$panels[[index]], parts$aspect)
                   }),
                   series = merge_targets(c(series, drawn_targets(plan$shapes))), legend = legend_targets(parts, plan))
-  targets <- rapply(targets, function(value) round(value, 2), classes = "numeric", how = "replace")
+  # Every number to 0.01 pt, the coordinates of lines and outlines (matrices) too, as Python's rounded().
+  targets <- rapply(targets, function(value) if (is.numeric(value)) round(value, 2) else value, how = "replace")
   if (is.null(parts$scene)) return(targets)
   c(targets, list(scenes = list(scene_target(parts, fitted_box(plan$layout$panels[[1]], parts$aspect)))))
 }
@@ -440,7 +477,8 @@ figure_html <- function(svg, targets, family, alt = "", assets = TRUE) {
   style <- targets$style
   variables <- sprintf("--hl-ink:%s;--hl-surface:%s;--hl-axis:%s;--hl-font:'%s'", style$ink, style$surface,
                        style$axis, style$font)
-  data <- gsub("</", "<\\/", jsonlite::toJSON(targets, auto_unbox = TRUE, digits = NA), fixed = TRUE)
+  # "<" as \u003c: a label holding "</script" or "<!--<script" would otherwise end or swallow the script block.
+  data <- gsub("<", "\\u003c", json_value(targets), fixed = TRUE)
   label <- gsub("<", "&lt;", gsub('"', "&quot;", gsub("&", "&amp;", alt, fixed = TRUE), fixed = TRUE), fixed = TRUE)
   own <- if (assets) shared_assets(family, length(targets$scenes) > 0) else ""
   paste0('<figure class="hairline-figure" style="', variables, '" aria-label="', label, '">', own, body,
@@ -461,7 +499,7 @@ html_page <- function(title, fragment, surface = "#ffffff", locale = "en") {
 # The plot as HTML (`html`): its SVG with tooltips and series highlighting (see figure_html()), with the `surface`
 # colour it was drawn on, its `font` and whether it has `scenes` (what shared_assets() needs for it). As Python's
 # interactive_figure().
-interactive_figure <- function(plot, size, size_mm, background, assets = TRUE) {
+interactive_figure <- function(plot, size, size_mm, background, assets = TRUE, download = TRUE) {
   if (!requireNamespace("svglite", quietly = TRUE)) {
     stop("hairline: HTML export needs the 'svglite' package", call. = FALSE)
   }
@@ -470,18 +508,21 @@ interactive_figure <- function(plot, size, size_mm, background, assets = TRUE) {
   draw_to_device(format_device("svg", svg_path, size_mm, 72, background), plot)
   svg <- paste(readLines(svg_path, encoding = "UTF-8", warn = FALSE), collapse = "\n")
   targets <- interactive_targets(plot, size, size_mm[1], size_mm[2])
+  # The veil over the other series and the tooltip sit on the background the plot was saved with.
+  if (!is.null(background) && !identical(background, "transparent")) targets$style$surface <- colour_hex(background)
+  if (!isTRUE(download)) targets$csv <- NULL
   list(html = figure_html(svg, targets, targets$style$font, figure_alt(plot), assets),
        surface = targets$style$surface, font = targets$style$font, scenes = length(targets$scenes) > 0)
 }
 
-write_html <- function(plot, path, size, size_mm, background) {
+write_html <- function(plot, path, size, size_mm, background, download = TRUE) {
   if (!is.null(plot@meta$hairline_tabular)) {
     settings <- plot@meta$hairline_settings %||% hl_settings()
     writeLines(html_page(plot@labels$title, table_html(plot), settings$neutral$surface, settings$locale), path,
                useBytes = TRUE)
     return(invisible(path))
   }
-  figure <- interactive_figure(plot, size, size_mm, background)
-  writeLines(html_page(plot@labels$title %||% "", figure$html, figure$surface, hl_settings()$locale), path,
-             useBytes = TRUE)
+  figure <- interactive_figure(plot, size, size_mm, background, download = download)
+  locale <- (plot@meta$hairline_settings %||% hl_settings())$locale
+  writeLines(html_page(plot@labels$title %||% "", figure$html, figure$surface, locale), path, useBytes = TRUE)
 }

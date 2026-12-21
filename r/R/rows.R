@@ -155,6 +155,7 @@ composed_parts <- function(parts, rows) {
   }
   keys <- Filter(Negate(is.null), lapply(members, `[[`, "ramp_key"))
   replaced(parts, list(panels = panels, rows = row_offset, columns = columns, bare = FALSE, drawing = NULL,
+                       member_builds = lapply(members, `[[`, "built"),
                        table = NULL, min_plot = NULL, aspect = NULL, y_title = NULL, x_title = NULL,
                        legend = merged_legend(members), notes = list(), headers = list(), references = list(),
                        x_ranges = ranges$x, y_ranges = ranges$y, row_weights = rows$heights,

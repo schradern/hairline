@@ -146,7 +146,10 @@ def partial_span(key: object, is_date: bool) -> tuple[object, object]:
     """An incomplete period on the x axis: a year ("2021") or a date on a date axis, a number otherwise; it reaches
     to the next year, day or number."""
     if not is_date:
-        start = as_x(float(key) if isinstance(key, str) else key, False, "partial")
+        try:
+            start = as_x(float(key) if isinstance(key, str) else key, False, "partial")
+        except ValueError:
+            raise ValueError(f"hairline: timeseries: partial names {key!r}, which is not an x value") from None
         return start - 0.5, start + 0.5
     text = str(key)
     if text.isdigit() and len(text) == 4:

@@ -20,7 +20,7 @@ hl_spread(
   zero = FALSE,
   axis_title = NULL,
   colors = NULL,
-  show_n = FALSE,
+  show_n = NULL,
   min_n = NULL,
   clip = NULL,
   clip_stats = FALSE,
@@ -66,12 +66,13 @@ falls between two large levels is warned about.}
 
 \item{zero}{Include zero on the axis.}
 
-\item{axis_title}{Title under the axis numbers, e.g. the unit.}
+\item{axis_title}{Old name of \code{x_title}; it works until hairline 0.7, with a warning.}
 
 \item{colors}{Named colours for this chart only.
 A ramp name such as \code{"blues"} colours ordered groups light to dark, in the chart's order.}
 
-\item{show_n}{Add each group's n to the numbers column.}
+\item{show_n}{Add each group's n to the numbers column. Not given, it is left out with a warning that from
+hairline 0.7 it is written by default (unless \code{stats} already holds \code{"n"}).}
 
 \item{min_n}{Leave out groups with fewer values; the caption names them.}
 

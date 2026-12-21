@@ -23,7 +23,8 @@ hl_risk_of_bias(
 
 \item{domain, judgement}{Columns of a long table.}
 
-\item{domains}{Domain columns of a wide table, in place of \code{domain} and \code{judgement}.}
+\item{domains}{Domain columns of a wide table, in place of \code{domain} and \code{judgement}; with none of the three
+given, every column but \code{study}.}
 
 \item{overall}{Name of the overall row; \code{TRUE} names it "Overall" in the session's locale, \code{NULL} or \code{FALSE}
 leaves it out.}

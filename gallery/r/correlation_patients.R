@@ -7,4 +7,4 @@ patients <- gallery_data("patients")
 names(patients)[names(patients) == "sofa"] <- "SOFA score"
 plot <- hl_correlation(patients, subtitle = "Measurements at ICU admission, 160 patients",
                        caption = "Synthetic data.")
-finish(plot, "correlation_patients", "double")
+finish(plot, "correlation_patients", "onehalf")

@@ -74,7 +74,8 @@ outside_labels <- function(ring, cx, cy, radius, box, measure, style, rules, spa
       entry <- group[[index]]
       y <- centres[index] - lifts[index]
       end_x <- cx + direction * reach
-      points <- rbind(entry$anchor, c(entry$knee[1], y), c(end_x, y))
+      turn_x <- cx + direction * (radius + rules$leader_elbow * style$base)
+      points <- leader_points(entry, y, c(cx, cy), radius, end_x, turn_x)
       shapes[[length(shapes) + 1]] <- list(kind = "line", points = unname(points), color = style$neutral$axis,
                                            width = style$leader_width)
       shapes <- c(shapes, label_pair(entry$segment, end_x + direction * rules$label_gap * style$base, y, side,
@@ -82,6 +83,26 @@ outside_labels <- function(ring, cx, cy, radius, box, measure, style, rules, spa
     }
   }
   shapes
+}
+
+# From the segment to its label's line: across to the label's height at the knee, then along it. A label pushed past
+# its segment's height (labels spread apart near the top or bottom) would draw that across the ring; such a leader
+# runs out at the knee's height and turns beyond the ring's widest point instead. As in Python.
+leader_points <- function(entry, y, centre, radius, end_x, turn_x) {
+  direct <- rbind(entry$anchor, c(entry$knee[1], y), c(end_x, y))
+  if (clear_of_ring(direct, centre, radius)) return(direct)
+  rbind(entry$anchor, entry$knee, c(turn_x, entry$knee[2]), c(turn_x, y), c(end_x, y))
+}
+
+# Every point along the polyline at least `radius` from the centre.
+clear_of_ring <- function(points, centre, radius) {
+  steps <- (0:16) / 16
+  for (index in seq_len(nrow(points) - 1)) {
+    xs <- points[index, 1] + (points[index + 1, 1] - points[index, 1]) * steps
+    ys <- points[index, 2] + (points[index + 1, 2] - points[index, 2]) * steps
+    if (any(sqrt((xs - centre[1])^2 + (ys - centre[2])^2) < radius - wrap_tolerance)) return(FALSE)
+  }
+  TRUE
 }
 
 # The total's label in as few lines as the hole allows: the block of value and lines fits inside the circle.

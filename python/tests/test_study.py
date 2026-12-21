@@ -74,7 +74,8 @@ def test_compare_numeric_two_groups_uses_rank_sum_everywhere():
 
 
 def test_compare_categorical_uses_chi_squared():
-    result = quiet(group="arm").compare("sex")
+    with pytest.warns(UserWarning, match="2 of the 6 expected counts of Sex are below 5"):
+        result = quiet(group="arm").compare("sex")
     assert result.values["test"] == "Chi-squared"
     assert result.table.columns[0] == "Sex"
 

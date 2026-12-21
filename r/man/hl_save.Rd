@@ -7,21 +7,22 @@
 hl_save(
   plot,
   name,
-  formats = c("pdf", "png"),
+  formats = NULL,
   size = NULL,
   width_mm = NULL,
   height_mm = NULL,
   dpi = 600,
-  background = NULL
+  background = NULL,
+  download = TRUE
 )
 }
 \arguments{
 \item{plot}{A ggplot, ideally with \code{\link[=theme_hairline]{theme_hairline()}}, or a \code{hairline_result}.}
 
-\item{name}{Output path without extension; parent folders are created.}
+\item{name}{Output path, with or without the extension; parent folders are created.}
 
 \item{formats}{Any of \code{"pdf"}, \code{"png"}, \code{"svg"}, \code{"tiff"}, \code{"html"} (the SVG with tooltips and series
-highlighting, self-contained).}
+highlighting, self-contained). \code{NULL}: the format \code{name} ends in (\code{"fig.png"}), else PDF and PNG.}
 
 \item{size}{Size preset: \code{"single"} (85 mm), \code{"onehalf"} (120), \code{"double"} (174), \code{"a4"} (160), \code{"slide"}.
 \code{NULL} uses the plot's own size: \code{"double"} for \code{\link[=hl_timeseries]{hl_timeseries()}} (its panels run in rows across the page, as in
@@ -31,7 +32,9 @@ the Python package), \code{"onehalf"} for every other plot.}
 
 \item{dpi}{Resolution for PNG and TIFF.}
 
-\item{background}{\code{NULL} for the plot's background or \code{"transparent"}.}
+\item{background}{\code{NULL} for the plot's background, \code{"transparent"} or a colour.}
+
+\item{download}{\code{FALSE} leaves the "Download data (CSV)" link out of the HTML.}
 }
 \value{
 The written paths, invisibly.

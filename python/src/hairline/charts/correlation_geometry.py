@@ -77,15 +77,17 @@ def fitted_lines(spec: dict, box: Box, measure: Measure, style: dict, rules: dic
     return max(fitting, key=lambda choice: width_side(spec, box, measure, style, rules, choice))
 
 
-def cell_side(spec: dict, box: Box, measure: Measure, style: dict, rules: dict, lines: list[list[str]]) -> float:
+def cell_side(spec: dict, box: Box, measure: Measure, style: dict, rules: dict, lines: list[list[str]],
+              values: bool) -> float:
     """Square cells, as large as the box allows beside the names but at most `max_cell` times the base size, and
-    never lower than a name's lines."""
+    never lower than a name's lines, nor, with values printed, than a cell that holds them: a short panel then
+    grows (the figure fits its height to the cells) instead of the values running into each other."""
     count = len(spec["names"])
     widest = max(widest_line(name, measure) for name in lines)
     side = min(rules["max_cell"] * style["base"], box.height / count,
                (box.width - widest - rules["label_gap"] * style["base"]) / count)
     tallest = max(len(name) for name in lines) * line_height(style, "label")
-    return max(side, tallest)
+    return max(side, tallest, least_cell(spec, measure, rules) if values else 0.0)
 
 
 def text_color(fill: str, style: dict) -> str:
@@ -98,7 +100,7 @@ def correlation_drawing(spec: dict, box: Box, measure: Measure, style: dict) -> 
     rules = load_tokens()["correlation"]
     values_shown = shows_values(spec, box, measure, style, rules)
     lines = fitted_lines(spec, box, measure, style, rules, values_shown)
-    side, inset = cell_side(spec, box, measure, style, rules, lines), rules["gap_pt"] / 2
+    side, inset = cell_side(spec, box, measure, style, rules, lines, values_shown), rules["gap_pt"] / 2
     cells, values, names = [], [], []
     for row, name in enumerate(spec["names"]):
         top = box.y + row * side

@@ -135,7 +135,8 @@ table_cell_html <- function(tag, content, align, bold, settings, rules) {
   indent <- if (level >= 2 && align == "left") sprintf("padding-left:%spt;", css_number(level %/% 2 *
                                                                                           settings$base_size)) else ""
   weight <- if (bold) sprintf("font-weight:%s;", rules$header_weight) else ""
-  sprintf('<%s style="text-align:%s;%s%s">%s</%s>', tag, align, indent, weight, html_escaped(stripped), tag)
+  scope <- if (tag == "th") ' scope="col"' else ""
+  sprintf('<%s%s style="text-align:%s;%s%s">%s</%s>', tag, scope, align, indent, weight, html_escaped(stripped), tag)
 }
 
 table_html_style <- function(settings, rules) {

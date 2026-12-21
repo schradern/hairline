@@ -17,8 +17,9 @@ from hairline.charts.options import check_numbers
 from hairline.drawing import fit_height
 from hairline.figure import HairlineFigure, figure
 from hairline.marks import lone_color
-from hairline.numbers import auto_digits, capped_places, format_interval, format_number, format_percent, word
+from hairline.numbers import auto_digits, capped_places, format_interval, format_number, format_p, format_percent, word
 from hairline.settings import current_settings
+from hairline.stats.pooling import pool, tau2_digits
 from hairline.ticks import TARGET, axis_limits, nice_breaks
 from hairline.tokens import load_tokens
 
@@ -87,6 +88,24 @@ def check_rows(data: pd.DataFrame, names: tuple[str, str, str, str], weight: str
                              f"0; got {', '.join(f'{value:g}' for value in weights)}")
 
 
+def pooled_by_model(data: pd.DataFrame, names: tuple[str, str, str, str], weight: str | None, method: str,
+                    ratio: bool) -> tuple[pd.DataFrame, str, dict, str]:
+    """The pooled row hairline computes (`pooled="fixed"` or `"random"`), the data with the model's weights unless
+    `weight` gives the study's own, and the heterogeneity for the caption."""
+    study, estimate, low, high = names
+    check_columns(data, list(names))
+    check_rows(data, names, weight, ratio)
+    found = pool(data[estimate], data[low], data[high], method, ratio)
+    locale = current_settings().locale
+    if weight is None:
+        data, weight = data.assign(_weight=found["weights"]), "_weight"
+    pooled = {"estimate": found["estimate"], "low": found["low"], "high": found["high"],
+              "label": word(f"pooled_{method}", locale)}
+    fields = {"i2": format_percent(found["i2"], 0, locale), "p": format_p(found["p"], locale),
+              "tau2": format_number(found["tau2"], tau2_digits(found["tau2"]), locale)}
+    return data, weight, pooled, word(f"heterogeneity_{method}", locale, **fields)
+
+
 def checked_pooled(pooled: Mapping, ratio: bool) -> Mapping:
     missing = [key for key in ("estimate", "low", "high") if key not in pooled]
     if missing:
@@ -103,12 +122,24 @@ def forest_rows(data: pd.DataFrame, names: tuple[str, str, str, str], weight: st
                 columns: Mapping[str, str], digits: int, locale: str, interval: bool = True) -> list[dict]:
     study, estimate, low, high = names
     total = float(data[weight].sum()) if weight else None
+    places = weight_places(data[weight] / total) if weight else 0
     return [{"study": str(row[study]), "estimate": float(row[estimate]), "low": float(row[low]),
              "high": float(row[high]), "weight": float(row[weight]) if weight else None,
              "cells": [str(row[column]) for column in columns.values()],
              "effect_text": effect_text(row[estimate], row[low], row[high], interval, digits, locale),
-             "weight_text": format_percent(row[weight] / total, 1, locale) if weight else None}
+             "weight_text": format_percent(row[weight] / total, places, locale) if weight else None}
             for _, row in data.iterrows()]
+
+
+WEIGHT_PLACES = 1
+
+
+def weight_places(shares: pd.Series) -> int:
+    """Weights in whole percent when every one is whole at one decimal (31 %, not 31.0 %); one decimal otherwise.
+    Same in R."""
+    percents = shares.to_numpy(dtype=float) * 100
+    return 0 if all(abs(percent - round(percent)) < 0.5 * 10 ** -WEIGHT_PLACES for percent in percents) \
+        else WEIGHT_PLACES
 
 
 def forest_spec(data: pd.DataFrame, study: str, estimate: str, low: str, high: str, *, weight: str | None = None,
@@ -185,7 +216,7 @@ def ratio_model(model) -> bool:
 
 
 def forest(data, study: str = "study", estimate: str = "estimate", low: str = "low", high: str = "high", *,
-           weight: str | None = None, columns: Mapping[str, str] | None = None, pooled: Mapping | None = None,
+           weight: str | None = None, columns: Mapping[str, str] | None = None, pooled: Mapping | str | None = None,
            ratio: bool = True, favours: Sequence[str] | None = None, heterogeneity: str | None = None,
            title: str | None = None, subtitle: str | None = None, caption: str | None = None,
            exponentiate: bool | None = None, size: str = "onehalf", **options) -> HairlineFigure:
@@ -193,7 +224,13 @@ def forest(data, study: str = "study", estimate: str = "estimate", low: str = "l
     `exponentiate` (default: on for logistic, Poisson and Cox models) turns log odds or log hazards into ratios.
     `options` as for forest_spec (study_heading, effect_heading, digits, marker, null). On a figure too narrow for
     the columns beside the intervals (one column of a two-column page), they sit on a line under each study;
-    `numbers="right"` keeps them beside the intervals, `numbers="below"` always under each study."""
+    `numbers="right"` keeps them beside the intervals, `numbers="below"` always under each study.
+
+    `pooled` is the pooled row: a mapping (estimate, low, high, label) computed elsewhere, or "fixed" or "random"
+    for hairline to pool the studies by inverse variance from their 95 % intervals (log scale for ratios; random
+    effects with tau² by REML, as metafor's rma()). Then the squares take the model's weights unless `weight` is
+    given, and the caption starts with the heterogeneity (I², tau², the p of Cochran's Q) unless `heterogeneity`
+    is."""
     if hasattr(data, "params") and hasattr(data, "conf_int"):
         exponentiate = ratio_model(data) if exponentiate is None else exponentiate
         data, study, estimate, low, high = model_table(data, exponentiate), "term", "estimate", "low", "high"
@@ -202,6 +239,9 @@ def forest(data, study: str = "study", estimate: str = "estimate", low: str = "l
         raise ValueError(f"hairline: forest needs the study, estimate, low and high columns ({study}, {estimate}, "
                          f"{low}, {high}); columns: {', '.join(map(str, getattr(data, 'columns', [])))}")
     title = title or titled("effects", study=lowered(humanise(study)))
+    if isinstance(pooled, str):
+        data, weight, pooled, found = pooled_by_model(data, (study, estimate, low, high), weight, pooled, ratio)
+        heterogeneity = found if heterogeneity is None else heterogeneity
     spec = forest_spec(data, study, estimate, low, high, weight=weight, columns=columns, pooled=pooled, ratio=ratio,
                        favours=favours, color=lone_color(), **options)
     note = ". ".join(part.rstrip(".") for part in (heterogeneity, caption) if part)

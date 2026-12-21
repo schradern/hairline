@@ -54,7 +54,8 @@ scatter_check_fit <- function(x) {
 #'   uses every point unless `clip_stats`.
 #' @param color_by Colour the groups of `by` by a coarser column, which the legend lists.
 #' @param dimension What the groups are, so their colours keep off the slots another dimension holds.
-#' @param columns Panels per row with `facet` (two by default).
+#' @param panel_columns Panels per row with `facet` (two by default).
+#' @param columns Old name of `panel_columns`; it works until hairline 0.7, with a warning.
 #' @param density `TRUE` (or a number of hexagons across) counts the points in
 #'   hexagons instead of drawing them, each coloured by its count in the bins of
 #'   the ramp `colors` and keyed in the legend row, the fit on top; for clouds
@@ -69,7 +70,9 @@ hl_scatter <- function(data, x, y, by = NULL, title = NULL, subtitle = NULL, cap
                        order = NULL, colors = NULL, clip = NULL, clip_stats = FALSE, color_by = NULL,
                        dimension = NULL, min_n = NULL, percent = FALSE, x_title = NULL, y_title = NULL,
                        reference = NULL, highlight = NULL, key_title = NULL, facet = NULL, columns = NULL,
-                       reference_legend = FALSE, density = FALSE) {
+                       reference_legend = FALSE, density = FALSE,
+                       panel_columns = NULL) {
+  columns <- renamed_argument("scatter", "columns", "panel_columns", columns, panel_columns)
   check_columns(data, c(x, y, by, color_by, facet))
   bins <- density_bins(density, "scatter")
   if (!is.null(bins)) density_check(by, colors, highlight)

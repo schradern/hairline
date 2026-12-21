@@ -10,7 +10,7 @@ hl_report(title = NULL, dpi = 200)
 
 hl_report_add(report, plot, caption = NULL)
 
-hl_report_write(report, path)
+hl_report_write(report, path, download = TRUE)
 }
 \arguments{
 \item{title}{Heading of the report.}
@@ -24,6 +24,8 @@ hl_report_write(report, path)
 \item{caption}{The sentence after the number; \code{NULL} for the plot's title.}
 
 \item{path}{File to write, ending in \code{.md} or \code{.html}.}
+
+\item{download}{\code{FALSE} leaves the "Download data (CSV)" link out of the HTML report's figures.}
 }
 \value{
 \code{hl_report()} and \code{hl_report_add()} return the report; \code{hl_report_write()} returns \code{path} invisibly.

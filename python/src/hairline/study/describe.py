@@ -18,7 +18,7 @@ from hairline.figure import HairlineFigure, figure
 from hairline.marks import FIXED_ID, STATIC_ID, lone_color
 from hairline.numbers import format_number, format_percent, is_whole, word
 from hairline.stats.density import median_gap, quantiles
-from hairline.study.columns import is_missing, level_text, levels, numbers
+from hairline.study.columns import is_missing, level_texts, levels, numbers
 from hairline.study.result import Result, figure_for
 from hairline.study.summaries import (
     check_stats,
@@ -41,7 +41,7 @@ def subsets(study: Study) -> list[tuple[str, pd.DataFrame]]:
     """Each group's rows, then all rows as Overall; without a group only Overall."""
     if not study.group:
         return [(study.overall, study.data)]
-    labels = study.data[study.group].map(lambda value: None if pd.isna(value) else level_text(value))
+    labels = level_texts(study.data[study.group]).where(study.data[study.group].notna(), None)
     return [(name, study.data[labels == name]) for name in study.groups] + [(study.overall, study.data)]
 
 
@@ -60,7 +60,7 @@ def counted_rows(study: Study, columns: dict[str, str], in_overall: bool = False
         kept &= ~absent
     found = {"total": len(data), "analysed": 0, "missing": missing}
     if study.group:
-        other = kept & ~data[study.group].map(level_text).isin(study.groups)
+        other = kept & ~level_texts(data[study.group]).isin(study.groups)
         found["other_groups"] = int(other.sum())
         kept &= ~other
     overall = missing.get("group", 0) + found.get("other_groups", 0) if in_overall else 0
@@ -97,7 +97,7 @@ def numeric_rows(study: Study, name: str, parts: list, stats: Sequence[str],
 
 def level_numbers(column: pd.Series, names: list[str]) -> dict:
     """n and missing, then the count and share (of the non-missing values) of each level."""
-    present = column[~is_missing(column)].map(level_text)
+    present = level_texts(column[~is_missing(column)])
     counts = {level: int((present == level).sum()) for level in names}
     return {"n": len(present), "missing": len(column) - len(present), "counts": counts,
             "shares": {level: share_of(count, len(present)) for level, count in counts.items()}}

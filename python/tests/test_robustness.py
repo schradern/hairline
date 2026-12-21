@@ -26,6 +26,7 @@ from hairline.interactive import figure_targets
 from hairline.numbers import format_number, format_p
 from hairline.stats.distributions import chi2_sf, t_quantile
 from hairline.stats.tests import kruskal, logrank, rank_sum
+from hairline.stats.tests import pearson as hl_pearson
 from hairline.tokens import load_tokens
 
 
@@ -78,10 +79,10 @@ def failing_html(monkeypatch):
     import hairline.export as export
     original = export.write_one
 
-    def failing(fig, path, name, dpi, options):
+    def failing(fig, path, name, dpi, options, download=True):
         if name == "html":
             raise ValueError("cannot read a missing value")
-        original(fig, path, name, dpi, options)
+        original(fig, path, name, dpi, options, download)
     monkeypatch.setattr(export, "write_one", failing)
 
 
@@ -566,7 +567,7 @@ def test_numbers_keep_what_the_text_rounds():
     result = quiet_study(data, group="arm", variables=["score"], types={"score": "numeric"}).compare("score")
     assert result.numbers["groups"]["A"]["q1"] == 11.5 and result.values["groups"]["A"] == "12 (12–12)"
     test = result.numbers["test"]
-    assert (test["method"], test["statistic"]) == ("Wilcoxon rank-sum", 3.0) and 0 < test["p"] < 1
+    assert (test["method"], test["statistic"]) == ("Wilcoxon rank-sum", 3.0) and test["p"] == 1
     tied = quiet_study(data.assign(score=2.0), group="arm", variables=["score"], types={"score": "numeric"})
     test = tied.compare("score").numbers["test"]
     assert np.isnan(test["p"]) and "df" not in test
@@ -612,7 +613,7 @@ def test_order_names_each_group_once():
 def test_a_variable_may_share_the_internal_group_name():
     study = quiet_study(two_arms().rename(columns={"value": "_group"}), group="arm", variables=["_group"])
     result = study.compare("_group")
-    assert result.numbers["test"]["method"] == "Wilcoxon rank-sum" and result.values["p"] == "p = 0.052"
+    assert result.numbers["test"]["method"] == "Wilcoxon rank-sum" and result.values["p"] == "p = 0.057"
     assert study.distribution("_group").numbers["groups"]["B"]["median"] == 5.5
 
 
@@ -1120,7 +1121,8 @@ def test_study_endpoints_with_more_groups_than_colours_keep_table_values_and_tex
              "survival": study.survival}
     what = "12 categories of 'site'" if endpoint == "compare_site" else "10 groups"
     with pytest.warns(UserWarning, match=f"{what} need more colours than the 8 of palette 'daylight', so the "
-                                         "result has no figure"):
+                                         "result has no figure"), warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message=".*expected counts of.*")
         result = calls[endpoint]()
     assert result.figure is None and len(result.table) and result.values and result.text
 
@@ -1375,3 +1377,374 @@ def test_very_large_numbers_are_written_in_one_short_scale_unit(tmp_path, monkey
     ticks = [label.get_text() for label in figure.ax.get_yticklabels()]
     assert ticks[0] == "0.00" and ticks[-1] == "1.25\u00a0tn"
     assert (0, "x") in figure.category_axes
+
+
+def yearly_cases() -> pd.DataFrame:
+    """Cases per year in two groups; the second has no 2023."""
+    return pd.DataFrame({"group": ["A"] * 3 + ["B"] * 2, "year": [2022, 2023, 2024, 2022, 2024],
+                         "cases": [5, 7, 9, 2, 4]})
+
+
+def test_a_facet_may_lack_a_category_the_others_have():
+    """Years are ordered over all facets; a facet without 2023 was refused for an order nobody gave."""
+    hl.use(brand=False)
+    def years(figure) -> list[list[str]]:
+        figure.figure.savefig(io.BytesIO(), format="png", dpi=20)
+        return [[label.get_text() for label in ax.get_xticklabels()] for ax in figure.axes]
+    assert years(hl.bars(yearly_cases(), "year", "cases", facet="group")) == [["2022", "2023", "2024"],
+                                                                              ["2022", "2024"]]
+    given = hl.bars(yearly_cases(), "year", "cases", facet="group", order=[2024, 2023, 2022])
+    assert years(given) == [["2024", "2023", "2022"], ["2024", "2022"]]
+    with pytest.raises(ValueError, match="order names '1999', which is not a group in 'year'"):
+        hl.bars(yearly_cases(), "year", "cases", facet="group", order=[2024, 1999])
+    with pytest.raises(ValueError, match="order leaves no 'year' to draw in the panel 'B'"):
+        hl.bars(yearly_cases(), "year", "cases", facet="group", order=[2023])
+
+
+@pytest.mark.parametrize("dtype", ["Float64", "Int64"])
+def test_bars_take_nullable_numbers(dtype):
+    """pd.NA from a nullable column reached float() and stopped the chart; it is a missing value like NaN."""
+    hl.use(brand=False)
+    data = pd.DataFrame({"c": ["a", "a", "b"], "g": ["x", "y", "x"], "v": [1, np.nan, 3]})
+    nullable = data.assign(v=pd.array([1, None, 3], dtype=dtype))
+    for stacked in (False, True):
+        texts = [[text.get_text() for text in hl.bars(frame, "c", "v", by="g", stacked=stacked).ax.texts]
+                 for frame in (data, nullable)]
+        assert texts[0] == texts[1] and "1" in texts[1]
+
+
+def test_empty_data_is_named_not_crashed_on():
+    times = pd.DataFrame({"row": ["A"], "start": ["2026-01-05 07:20"], "end": ["2026-01-05 09:00"]}).iloc[:0]
+    ratings = pd.DataFrame({"item": ["A"], "rating": [np.nan]})
+    for name, draw in (("likert", lambda: hl.likert(ratings, "item", "rating")),
+                       ("lanes", lambda: hl.lanes(times, "row", "start", "end")),
+                       ("levels", lambda: hl.levels(times, "start", end="end")),
+                       ("swimlanes", lambda: hl.swimlanes(times, "row", "start", "end"))):
+        with pytest.raises(ValueError, match=f"hairline: {name}: no values to draw"):
+            draw()
+
+
+def test_swimlanes_need_a_name_in_every_row():
+    data = pd.DataFrame({"row": ["A", None], "start": [7.0, 8.0], "end": [8.0, 9.0]})
+    with pytest.raises(ValueError, match="hairline: swimlanes: 'row' is missing in row 2"):
+        hl.swimlanes(data, "row", "start", "end")
+
+
+def test_errors_name_the_chart_that_was_called():
+    rates = pd.DataFrame({"unit": ["A", "B"], "rate": [0.2, 0.2], "low": [0.1, 0.3], "high": [0.3, 0.1]})
+    with pytest.raises(ValueError, match="hairline: dotplot: 'B' has a lower limit above its upper limit"):
+        hl.dotplot(rates, "unit", "rate", "low", "high")
+    shares = pd.DataFrame({"route": ["Home", "Ward"], "n": [-4, 6]})
+    for name, draw in (("waffle", lambda: hl.waffle(shares, "route", "n")),
+                       ("partition", lambda: hl.partition(shares, "route", "n"))):
+        with pytest.raises(ValueError, match=f"hairline: {name}: 'Home' has a negative value"):
+            draw()
+
+
+def test_a_misspelt_colour_is_named():
+    data = pd.DataFrame({"c": ["a", "b"], "g": ["x", "y"], "v": [1, 2]})
+    with pytest.raises(ValueError, match="colors gives 'x' the colour 'notacolor'"):
+        hl.bars(data, "c", "v", by="g", colors={"x": "notacolor"})
+
+
+def test_a_partial_period_off_the_number_axis_is_named():
+    data = pd.DataFrame({"day": range(30), "v": np.linspace(0, 1, 30)})
+    with pytest.raises(ValueError, match="partial names '2025-01', which is not an x value"):
+        hl.timeseries(data, "day", "v", partial={"2025-01": "2 weeks"})
+
+
+def test_labels_cannot_end_or_swallow_the_targets_script(tmp_path):
+    """'<!--<script' in a label put the HTML parser into a state the block's own </script> does not leave, so the
+    page's script was swallowed and no tooltip worked."""
+    hl.use(brand=False)
+    data = pd.DataFrame({"c": ["a", "b"], "g": ["x <!--<script> </script>", "y"], "v": [1, 2]})
+    hl.save(hl.bars(data, "c", "v", by="g"), tmp_path / "hostile", formats=["html"])
+    html = (tmp_path / "hostile.html").read_text()
+    block = html.split('class="hairline-targets">')[1].split("</script>")[0]
+    assert "<" not in block
+    assert "x <!--<script> </script>" in [series["name"] for series in json.loads(block)["series"]]
+
+
+def test_points_under_a_fit_header_are_not_named_after_the_fit():
+    hl.use(brand=False)
+    data = pd.DataFrame({"x": [1, 2, 3, 4], "y": [2, 3, 5, 4]})
+    series = figure_targets(hl.scatter(data, "x", "y", title="Dose and effect"))["series"]
+    assert [found["name"] for found in series] == ["Dose and effect"]
+    assert series[0]["tips"][0]["text"].startswith("Dose and effect: ")
+
+
+def test_far_tails_keep_their_p_value():
+    """2 * (1 - t_cdf) returned exactly 0 below 1e-16; R's pt and scipy give the tail."""
+    from hairline.stats.distributions import t_two_sided
+    assert t_two_sided(25, 998) == pytest.approx(1.6826477879277077e-107, rel=1e-9)
+    assert t_two_sided(-2.1, 10) == pytest.approx(0.06207724420221853, rel=1e-12)
+    x = np.arange(50.0)
+    assert 0 < hl_pearson(x, x + np.sin(x) / 50)[1] < 1e-60
+
+
+def test_a_study_refuses_what_is_not_one_table_of_distinct_columns():
+    data = pd.DataFrame({"arm": ["A", "B"], "age": [60, 70], "other": [61, 71]}).rename(columns={"other": "age"})
+    with pytest.raises(ValueError, match="two columns named 'age'"):
+        hl.study(data, group="arm")
+    with pytest.raises(ValueError, match="data must be a pandas DataFrame; got dict"):
+        hl.study({"arm": ["A"]})
+
+
+def test_a_study_counts_rows_by_position_under_a_repeated_index():
+    days = pd.date_range("2025-01-01", periods=30).astype(str)
+    data = pd.DataFrame({"arm": ["A", "B"] * 15, "age": range(40, 70), "day": days}, index=[0] * 30)
+    assert hl.study(data, group="arm").profile(dates="day").text
+
+
+def test_a_funnel_centre_must_be_a_number():
+    data = pd.DataFrame({"d": [0.1, 0.3, -0.2], "se": [0.1, 0.2, 0.15]})
+    for pooled in (float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="hairline: funnel: pooled .* is not a number"):
+            hl.funnel(data, "d", "se", ratio=False, pooled=pooled)
+
+
+def test_a_saved_background_reaches_the_plot_area_and_the_page(tmp_path):
+    """A colour filled the margins and left each plot a rectangle of the old surface; in the HTML export the veil
+    and the page kept the old surface too."""
+    hl.use(brand=False)
+    figure = hl.bars(pd.DataFrame({"c": ["a", "b"], "g": ["x", "y"], "v": [1, 2]}), "c", "v", by="g")
+    png, html = hl.save(figure, tmp_path / "tinted", formats=["png", "html"], background="#ffeecc", dpi=80)
+    with Image.open(png) as image:
+        colours = {colour for _, colour in image.convert("RGB").getcolors(1 << 24)}
+    assert (255, 255, 255) not in colours and (255, 238, 204) in colours
+    assert matplotlib.colors.to_hex(figure.ax.get_facecolor()) == "#ffffff"
+    page = html.read_text()
+    assert "--hl-surface:#ffeecc" in page and "background:#ffeecc" in page
+
+
+def test_whole_numbers_from_1e15_stay_apart_as_levels():
+    from hairline.study.columns import level_text
+    assert level_text(1234567890123456.0) != level_text(1234567890123457.0)
+    assert (level_text(0.1 + 0.2), level_text(2.0)) == ("0.3", "2")
+
+
+def test_egger_is_undefined_on_a_fit_that_is_perfect_but_for_float_noise():
+    from hairline.stats.tests import egger
+    assert np.isnan(egger([0.1, 0.2, 0.3, 0.4], [0.1, 0.2, 0.3, 0.4]))
+    assert 0 < egger([0.1, 0.25, 0.2, 0.5, 0.3], [0.1, 0.2, 0.3, 0.4, 0.25]) < 1
+
+
+def test_venn_and_risk_of_bias_read_a_table_without_naming_its_columns():
+    hl.use(brand=False)
+    members = pd.DataFrame({"diabetes": [1, 0, 1, 1], "obesity": [0, 1, 1, 0]})
+    assert hl.venn(members).title == hl.venn(members, ["diabetes", "obesity"]).title
+    wide = pd.DataFrame({"study": ["A", "B"], "Randomisation": ["Low", "High"], "Reporting": ["Low", "Low"]})
+    assert risk_of_bias_spec(wide, "study") == risk_of_bias_spec(wide, "study", domains=["Randomisation", "Reporting"])
+
+
+def test_table_headers_say_what_they_head(tmp_path):
+    hl.use(brand=False)
+    path = hl.save(hl.table(pd.DataFrame({"Unit": ["A"], "Rate": [0.2]})), tmp_path / "t", formats=["html"])[0]
+    assert path.read_text().count('<th scope="col"') == 2
+
+
+def sites(count: int, names: str) -> pd.DataFrame:
+    rng = np.random.default_rng(1)
+    return pd.DataFrame({"arm": ["A", "B"] * (count // 2), "site": rng.choice(list(names), count)})
+
+
+def test_a_sparse_table_warns_that_chi_squared_is_unreliable():
+    """More than a fifth of the expected counts below 5 (Cochran's rule); only a 2 x 2 table had another test."""
+    with pytest.warns(UserWarning, match="22 of the 24 expected counts of Site are below 5"):
+        quiet_figure = warnings.catch_warnings()
+        with quiet_figure:
+            warnings.filterwarnings("ignore", message=".*need more colours.*")
+            warnings.filterwarnings("ignore", message=".*print the study.*")
+            hl.study(sites(60, "abcdefghijkl"), group="arm").compare("site")
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message=".*expected counts.*")
+        hl.study(sites(120, "abc"), group="arm").compare("site")
+
+
+def test_an_unknown_size_points_to_resize():
+    with pytest.raises(ValueError, match=r"unknown size \(100, 80\).*\.resize\(width_mm, height_mm\)"):
+        hl.bars(pd.DataFrame({"c": ["a"], "v": [1]}), "c", "v", size=(100, 80))
+
+
+def meta_trials() -> pd.DataFrame:
+    return pd.read_csv(Path(__file__).resolve().parents[2] / "gallery" / "data" / "meta.csv")
+
+
+@pytest.mark.parametrize(("method", "expected", "tau2", "weights"), [
+    ("fixed", (0.75081462683984, 0.611944285884548, 0.921199228230072), 0.0,
+     [0.243027359643126, 0.280881080977336, 0.105643215968303, 0.252444458746085, 0.118003884665149]),
+    ("random", (0.738553424338999, 0.574766850081869, 0.949012909365192), 0.0248939403477346,
+     [0.234799612106142, 0.257070227509736, 0.127888769857203, 0.240568395244122, 0.139672995282797])])
+def test_pooling_matches_metafor(method, expected, tau2, weights):
+    """R: metafor::rma(yi = log(or), sei = (log(high) - log(low)) / (2 * qnorm(0.975)), method = "FE" / "REML")."""
+    from hairline.stats.pooling import pool
+    trials = meta_trials()
+    found = pool(trials["or"], trials["low"], trials["high"], method, ratio=True)
+    assert (found["estimate"], found["low"], found["high"]) == pytest.approx(expected, rel=1e-8)
+    assert found["tau2"] == pytest.approx(tau2, abs=1e-8) and found["p"] == pytest.approx(0.216138533777189, rel=1e-9)
+    assert found["weights"] == pytest.approx(weights, abs=1e-8)
+
+
+def test_reml_takes_a_maximum_at_zero():
+    """The likelihood is highest at tau² = 0 here; Fisher scoring only approached it (0.0069 after 100 steps)."""
+    from hairline.stats.pooling import pool
+    effects, errors = np.array([-0.772, 0.249, -0.728]), np.array([0.281, 0.483, 0.213])
+    low, high = effects - 1.959963984540054 * errors, effects + 1.959963984540054 * errors
+    random, fixed = pool(effects, low, high, "random", False), pool(effects, low, high, "fixed", False)
+    assert random["tau2"] == 0 and random["estimate"] == pytest.approx(fixed["estimate"], rel=1e-12)
+
+
+def test_a_forest_pools_its_studies_and_names_the_heterogeneity():
+    hl.use(brand=False)
+    figure = hl.forest(meta_trials(), "study", "or", "low", "high", pooled="random")
+    assert figure.caption == "Heterogeneity: I² = 31%, τ² = 0.025, p = 0.22."
+    own = hl.forest(meta_trials(), "study", "or", "low", "high", weight="weight", pooled="fixed", heterogeneity="Own")
+    assert own.caption == "Own."
+    with pytest.raises(ValueError, match="pooled 'REML' must be 'fixed', 'random' or a mapping"):
+        hl.forest(meta_trials(), "study", "or", "low", "high", pooled="REML")
+    with pytest.raises(ValueError, match="pooling needs at least two studies"):
+        hl.forest(meta_trials().head(1), "study", "or", "low", "high", pooled="random")
+
+
+def test_a_dotplot_leaves_out_rows_without_a_value_and_names_them():
+    hl.use(brand=False)
+    rates = pd.DataFrame({"unit": list("ABCD"), "rate": [0.2, np.nan, 0.3, 0.25], "low": [0.1, 0.1, np.nan, 0.2],
+                          "high": [0.3, 0.3, 0.4, 0.3]})
+    figure = hl.dotplot(rates, "unit", "rate", "low", "high", order=["D", "B", "A", "C"], highlight=["B", "A"])
+    assert figure.caption == "Not shown (no value): B, C."
+    with pytest.raises(ValueError, match="order names 'Z'"):
+        hl.dotplot(rates, "unit", "rate", "low", "high", order=["A", "Z"])
+    with pytest.raises(ValueError, match="no values to draw"):
+        hl.dotplot(rates.assign(rate=np.nan), "unit", "rate", "low", "high")
+
+
+@pytest.mark.parametrize(("name", "formats", "written"), [
+    ("figure.png", None, ["figure.png"]), ("figure.SVG", None, ["figure.svg"]), ("figure", None, ["figure.pdf",
+                                                                                              "figure.png"]),
+    ("figure.png", ["pdf"], ["figure.pdf"]), ("v1.2_figure", None, ["v1.2_figure.pdf", "v1.2_figure.png"])])
+def test_a_name_ending_in_a_format_writes_that_format(tmp_path, name, formats, written):
+    hl.use(brand=False)
+    figure = hl.bars(pd.DataFrame({"c": ["a", "b"], "v": [1, 2]}), "c", "v")
+    assert [path.name for path in hl.save(figure, tmp_path / name, formats=formats, dpi=72)] == written
+    assert sorted(path.name for path in tmp_path.iterdir()) == sorted(written)
+
+
+def test_tips_carry_the_values_and_names_of_the_data_download():
+    hl.use(brand=False)
+    bars = figure_targets(hl.bars(pd.DataFrame({"c": ["a", "b"], "g": ["x", "y"], "v": [1, 2]}), "c", "v", by="g",
+                                  title="Cases: per/unit"))
+    assert bars["csv"] == {"series": "Series", "value": "Value", "download": "Download data (CSV)",
+                           "file": "Cases- per-unit.csv", "separator": ","}
+    assert bars["series"][0]["columns"] == ["Category", "Value"]
+    assert bars["series"][0]["tips"][0]["values"] == ["a", "1"]
+    points = figure_targets(hl.scatter(pd.DataFrame({"x": [1, 2, 3, 4], "y": [2, 3, 5, 4]}), "x", "y",
+                                       x_title="Dose", y_title="Effect"))
+    assert points["series"][0]["columns"] == ["Dose", "Effect"]
+    assert points["series"][0]["tips"][0]["values"] == ["1", "2"]
+    hl.use(brand=False, locale="de")
+    german = figure_targets(hl.bars(pd.DataFrame({"c": ["a"], "v": [1.5]}), "c", "v"))["csv"]
+    hl.use(brand=False)
+    assert (german["separator"], german["series"], german["download"]) == (";", "Reihe", "Daten herunterladen (CSV)")
+
+
+@pytest.mark.parametrize(("title", "file"), [
+    ('A/B: "x" <y>', "A-B- -x- -y.csv"), (None, "data.csv"), ("...", "data.csv"), ("x" * 100, "x" * 80 + ".csv"),
+    ("Überleben nach Arm", "Überleben nach Arm.csv")])
+def test_a_download_is_named_after_its_title(title, file):
+    from hairline.interactive import csv_file
+    assert csv_file(title) == file
+
+
+def test_the_download_link_can_be_left_out(tmp_path):
+    hl.use(brand=False)
+    figure = hl.bars(pd.DataFrame({"c": ["a", "b"], "v": [1, 2]}), "c", "v")
+
+    def targets(html: str) -> dict:
+        return json.loads(html.split('class="hairline-targets">')[1].split("</script>")[0])
+    assert "csv" in targets(hl.save(figure, tmp_path / "with.html")[0].read_text())
+    assert "csv" not in targets(hl.save(figure, tmp_path / "without.html", download=False)[0].read_text())
+    pages = hl.report("Two")
+    pages.add(figure)
+    assert "csv" not in targets(pages.write(tmp_path / "report.html", download=False).read_text())
+    assert "csv" in targets(pages.write(tmp_path / "report.html").read_text())
+
+
+def test_a_report_speaks_the_language_of_its_figures(tmp_path):
+    """A German report written while the session was English was marked English."""
+    hl.use(brand=False, locale="de")
+    figure = hl.bars(pd.DataFrame({"c": ["a", "b"], "v": [1, 2]}), "c", "v")
+    hl.use(brand=False)
+    pages = hl.report()
+    pages.add(figure)
+    html = pages.write(tmp_path / "report.html").read_text()
+    assert '<html lang="de">' in html and "<title>Bericht</title>" in html
+    assert '<html lang="en">' in hl.report().html()
+
+
+def groups_in_panels() -> pd.DataFrame:
+    return pd.DataFrame({"g": list("AABB") * 3, "v": [float(value) for value in range(12)], "f": ["x"] * 6 + ["y"] * 6})
+
+
+@pytest.mark.parametrize("chart", ["bars", "scatter", "raincloud", "ridgeline"])
+def test_columns_is_the_old_name_of_panel_columns(chart):
+    hl.use(brand=False)
+    data, extra = groups_in_panels(), {"show_n": False} if chart == "ridgeline" else {}
+    draw = {"bars": lambda **options: hl.bars(data, "g", "v", facet="f", **options),
+            "scatter": lambda **options: hl.scatter(data.assign(w=data["v"] ** 2), "v", "w", facet="f", **options),
+            "raincloud": lambda **options: hl.raincloud(data, "g", "v", facet="f", **options),
+            "ridgeline": lambda **options: hl.ridgeline(data, "g", "v", facet="f", **extra, **options)}[chart]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        new = draw(panel_columns=1)
+    with pytest.warns(FutureWarning, match=f"hairline: {chart}: columns= is now panel_columns="):
+        old = draw(columns=1)
+    assert [box.y for box in old.plot_boxes] == [box.y for box in new.plot_boxes]
+    with pytest.raises(ValueError, match="give panel_columns= alone; columns= is its old name"):
+        draw(columns=1, panel_columns=2)
+
+
+def test_axis_title_is_the_old_name_of_x_title():
+    hl.use(brand=False)
+    data = groups_in_panels()
+    with pytest.warns(FutureWarning, match="hairline: spread: axis_title= is now x_title="):
+        old = hl.spread(data, "g", "v", axis_title="Days", show_n=False)
+    assert old.shapes == hl.spread(data, "g", "v", x_title="Days", show_n=False).shapes
+    ratings = pd.DataFrame({"i": ["a"] * 4, "r": [1, 2, 4, 5]})
+    with pytest.warns(FutureWarning, match="hairline: likert: axis_title= is now x_title="):
+        hl.likert(ratings, "i", "r", axis_title="Share")
+
+
+def test_spread_and_ridgeline_announce_that_they_will_show_n():
+    hl.use(brand=False)
+    data = groups_in_panels()
+    for chart in (hl.spread, hl.ridgeline):
+        with pytest.warns(FutureWarning, match="from hairline 0.7 it writes each group's n by default"):
+            chart(data, "g", "v")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        hl.spread(data, "g", "v", show_n=False)
+        hl.spread(data, "g", "v", stats=("median", "n"))
+        hl.ridgeline(data, "g", "v", show_n=True)
+        quiet_study(data.rename(columns={"g": "arm"}), group="arm", variables=["v"]).compare("v")
+
+
+def test_a_profile_histogram_never_rises_past_its_axis():
+    """The y limit stopped 5 % above the tallest bar, so ticks of 0 to 60 stood under a bar of 73."""
+    hl.use(brand=False)
+    rng = np.random.default_rng(3)
+    data = pd.DataFrame({"age": np.round(rng.normal(62, 12, 412)), "stay": rng.gamma(3, 1.7, 412)})
+    figure = quiet_study(data, variables=["age", "stay"]).profile().figure
+    figure.figure.canvas.draw()
+    for ax in figure.axes:
+        bars = [patch.get_y() + patch.get_height() for patch in ax.patches]
+        ticks = [value for value in ax.get_yticks() if ax.get_ylim()[0] <= value <= ax.get_ylim()[1]]
+        if bars and ticks:
+            assert max(ticks) >= max(bars)
+
+
+def test_a_discrete_spread_counts_its_axis_in_whole_steps():
+    hl.use(brand=False)
+    ratings = pd.DataFrame({"item": ["a", "b"] * 50, "rating": [value % 10 + 1 for value in range(100)]})
+    figure = hl.spread(ratings, "item", "rating", discrete=True, show_n=False)
+    ticks = [shape["text"] for shape in figure.shapes if shape.get("part") == "tick"]
+    assert ticks and all("." not in text for text in ticks)

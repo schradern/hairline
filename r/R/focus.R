@@ -113,6 +113,7 @@ apply_highlight <- function(built) {
   panels <- if (!is.null(spec$panels)) highlight_panels(built, spec$panels) else NULL
   for (index in seq_along(built@data)) {
     geom <- class(built@plot@layers[[index]]$geom)[1]
+    if (inherits(built@plot@layers[[index]]$geom, "GeomText")) geom <- "GeomText"
     # Text (value labels) keeps its ink, as in Python; lines and dots match by colour, filled marks by fill.
     decoration <- isTRUE(built@plot@layers[[index]]$hairline_decoration)
     if (geom %in% c("GeomHline", "GeomVline", "GeomText", "GeomLabel") || decoration) next

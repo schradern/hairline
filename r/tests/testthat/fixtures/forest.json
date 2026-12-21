@@ -114,7 +114,7 @@
        "120"
       ],
       "effect_text": "0.62 [0.41; 0.94]",
-      "weight_text": "31.0%"
+      "weight_text": "31%"
      },
      {
       "study": "Baker 2020",
@@ -126,7 +126,7 @@
        "98"
       ],
       "effect_text": "0.81 [0.55; 1.19]",
-      "weight_text": "27.0%"
+      "weight_text": "27%"
      },
      {
       "study": "Chen 2021",
@@ -138,7 +138,7 @@
        "45"
       ],
       "effect_text": "0.47 [0.25; 0.88]",
-      "weight_text": "12.0%"
+      "weight_text": "12%"
      },
      {
       "study": "Diaz 2022",
@@ -150,7 +150,7 @@
        "110"
       ],
       "effect_text": "1.05 [0.70; 1.58]",
-      "weight_text": "30.0%"
+      "weight_text": "30%"
      }
     ],
     "columns": [
@@ -288,7 +288,7 @@
      "kind": "text",
      "x": 480,
      "y": 83.66999999999999,
-     "text": "31.0%",
+     "text": "31%",
      "role": "label",
      "color": "#5b6168",
      "align": "right",
@@ -373,7 +373,7 @@
      "kind": "text",
      "x": 480,
      "y": 100.76999999999998,
-     "text": "27.0%",
+     "text": "27%",
      "role": "label",
      "color": "#5b6168",
      "align": "right",
@@ -458,7 +458,7 @@
      "kind": "text",
      "x": 480,
      "y": 117.86999999999998,
-     "text": "12.0%",
+     "text": "12%",
      "role": "label",
      "color": "#5b6168",
      "align": "right",
@@ -543,7 +543,7 @@
      "kind": "text",
      "x": 480,
      "y": 134.97,
-     "text": "30.0%",
+     "text": "30%",
      "role": "label",
      "color": "#5b6168",
      "align": "right",
@@ -2021,7 +2021,7 @@
        "120"
       ],
       "effect_text": "0.62 [0.41; 0.94]",
-      "weight_text": "31.0%"
+      "weight_text": "31%"
      },
      {
       "study": "Baker 2020",
@@ -2033,7 +2033,7 @@
        "98"
       ],
       "effect_text": "0.81 [0.55; 1.19]",
-      "weight_text": "27.0%"
+      "weight_text": "27%"
      },
      {
       "study": "Chen 2021",
@@ -2045,7 +2045,7 @@
        "45"
       ],
       "effect_text": "0.47 [0.25; 0.88]",
-      "weight_text": "12.0%"
+      "weight_text": "12%"
      },
      {
       "study": "Diaz 2022",
@@ -2057,7 +2057,7 @@
        "110"
       ],
       "effect_text": "1.05 [0.70; 1.58]",
-      "weight_text": "30.0%"
+      "weight_text": "30%"
      }
     ],
     "columns": [
@@ -2195,7 +2195,7 @@
      "kind": "text",
      "x": 140.6,
      "y": 101.66999999999999,
-     "text": "31.0%",
+     "text": "31%",
      "role": "label",
      "color": "#5b6168",
      "align": "right",
@@ -2280,7 +2280,7 @@
      "kind": "text",
      "x": 140.6,
      "y": 127.76999999999998,
-     "text": "27.0%",
+     "text": "27%",
      "role": "label",
      "color": "#5b6168",
      "align": "right",
@@ -2365,7 +2365,7 @@
      "kind": "text",
      "x": 140.6,
      "y": 153.87,
-     "text": "12.0%",
+     "text": "12%",
      "role": "label",
      "color": "#5b6168",
      "align": "right",
@@ -2450,7 +2450,7 @@
      "kind": "text",
      "x": 140.6,
      "y": 179.97,
-     "text": "30.0%",
+     "text": "30%",
      "role": "label",
      "color": "#5b6168",
      "align": "right",

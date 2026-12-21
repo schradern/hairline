@@ -41,9 +41,8 @@ venn_member_codes <- function(sets) {
 
 venn_spec <- function(data, columns = NULL, colors = NULL, proportional = FALSE) {
   if (is.data.frame(data)) {
-    if (is.null(columns)) {
-      stop("hairline: venn: name the membership columns, e.g. columns = c(\"diabetes\", \"obesity\")", call. = FALSE)
-    }
+    # Without `columns`, every column of the table is a set.
+    columns <- columns %||% names(data)
     names <- humanise(columns)
     codes <- venn_column_codes(data, columns)
   } else {
@@ -79,7 +78,7 @@ venn_spec <- function(data, columns = NULL, colors = NULL, proportional = FALSE)
 #' the intersections as bars instead.
 #'
 #' @param data A named list of member vectors, or a data frame with one row per member.
-#' @param columns For a data frame, the membership columns (TRUE/FALSE or 0/1).
+#' @param columns For a data frame, the membership columns (TRUE/FALSE or 0/1); by default every column.
 #' @param title,subtitle,caption Frame texts; the title defaults to the set names.
 #' @param colors Named colours for this chart only; they override the colour set for the number of sets.
 #'   A ramp name such as `"blues"` colours ordered groups light to dark, in the chart's order.
@@ -91,6 +90,7 @@ venn_spec <- function(data, columns = NULL, colors = NULL, proportional = FALSE)
 #' @export
 hl_venn <- function(data, columns = NULL, title = NULL, subtitle = NULL, caption = NULL, colors = NULL,
                     proportional = FALSE) {
+  if (is.data.frame(data)) columns <- columns %||% names(data)
   spec <- venn_spec(data, columns, colors, proportional)
   label <- joined(if (is.data.frame(data)) columns else vapply(spec$sets, `[[`, character(1), "name"))
   plot <- ggplot2::ggplot() + ggplot2::geom_blank() +

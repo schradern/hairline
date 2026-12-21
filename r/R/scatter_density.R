@@ -45,8 +45,8 @@ density_nearest <- function(x, y, grid) {
   even <- round((across - even_column)^2 + ((up - even_row) * density_root3 / 2)^2, alt_tie_digits)
   odd <- round((across - odd_column - 0.5)^2 + ((up - odd_row) * density_root3 / 2)^2, alt_tie_digits)
   nearer <- even <= odd
-  list(row = as.integer(ifelse(nearer, even_row, odd_row)), column = as.integer(ifelse(nearer, even_column,
-                                                                                         odd_column)))
+  list(row = as.integer(ifelse(nearer, even_row, odd_row)),
+       column = as.integer(ifelse(nearer, even_column, odd_column)))
 }
 
 # The hexagons with points, bottom row first and left to right: row, column, centre and count. As Python's
@@ -87,7 +87,8 @@ density_steps <- function(top) {
 density_scale <- function(counts, colors) {
   steps <- density_steps(max(counts))
   colours <- grid_step_colours(colors, length(steps))
-  list(steps = steps, colours = colours, key = list(colors = colours, steps = steps, limits = c(0, steps[length(steps)])))
+  key <- list(colors = colours, steps = steps, limits = c(0, steps[length(steps)]))
+  list(steps = steps, colours = colours, key = key)
 }
 
 # "1 point", "12 points": what a hexagon's tooltip reads. As Python's count_text().

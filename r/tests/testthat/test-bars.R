@@ -83,3 +83,31 @@ test_that("values beside horizontal bars side by side stand apart", {
   lone <- lone[lone$unit == "Unit North", ]
   expect_equal(hl_bars(lone, "item", "share", percent = TRUE, horizontal = TRUE)@meta$hairline_min_plot %||% 0, 0)
 })
+
+test_that("value labels sit a fixed distance in pt past the bar end, whatever their length", {
+  hl_use(brand = FALSE)
+  settings <- hl_settings()
+  size <- hairline:::role_size(settings, "label")
+  gap <- hl_tokens()$bars$label_gap * size
+  extent <- hairline:::line_extent(settings$font)
+  labels <- function(plot) {
+    Filter(function(layer) inherits(layer$geom, "GeomOffsetText"), plot@layers)[[1]]
+  }
+  column <- labels(hl_bars(data.frame(unit = c("A", "B"), beds = c(12, 123456)), "unit", "beds"))
+  expect_equal(column$geom_params$offset_pt, c(0, gap + size * extent$descent))
+  expect_equal(column$aes_params$vjust, 0)
+  wide <- data.frame(reason = c("Respiratory failure after surgery", "Sepsis"), beds = c(3, 40000))
+  bar <- labels(hl_bars(wide, "reason", "beds"))
+  expect_equal(bar$geom_params$offset_pt, c(gap, -size * (extent$ascent - extent$descent) / 2))
+  expect_equal(bar$aes_params$hjust, 0)
+  grob <- ggplot2::layer_grob(hl_bars(wide, "reason", "beds"), which(vapply(
+    hl_bars(wide, "reason", "beds")@layers, function(layer) inherits(layer$geom, "GeomOffsetText"), logical(1))))[[1]]
+  expect_match(as.character(grob$x[1]), "bigpts")
+})
+
+test_that("the bundled font's line reaches from its descender to its ascender", {
+  extent <- hairline:::line_extent(hl_tokens()$font$family)
+  metrics <- hairline:::font_metrics()
+  expect_equal(extent$ascent, metrics$ascender, tolerance = 1e-3)
+  expect_equal(extent$descent, metrics$descender, tolerance = 1e-3)
+})

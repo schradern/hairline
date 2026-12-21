@@ -21,6 +21,7 @@
 #' @param plot A hairline plot or table.
 #' @param caption The sentence after the number; `NULL` for the plot's title.
 #' @param path File to write, ending in `.md` or `.html`.
+#' @param download `FALSE` leaves the "Download data (CSV)" link out of the HTML report's figures.
 #' @return `hl_report()` and `hl_report_add()` return the report; `hl_report_write()` returns `path` invisibly.
 #' @examples
 #' counts <- data.frame(Year = c("2024", "2025"), Cases = c(1841, 2010))
@@ -62,6 +63,13 @@ report_numbered <- function(report) {
   })
 }
 
+# The report's language: its first item's, as its plots write their numbers and words in it; the session's for an
+# empty report. As Python's Report.locale().
+report_locale <- function(report) {
+  if (length(report$items)) report$items[[1]]$plot@meta$hairline_settings$locale %||% hl_settings()$locale else
+    hl_settings()$locale
+}
+
 report_image <- function(plot, dpi) {
   base <- tempfile()
   on.exit(unlink(paste0(base, ".png")))
@@ -81,15 +89,16 @@ report_markdown <- function(report) {
 }
 
 # A plot as interactive HTML at the size hl_save() gives it, without the fonts and scripts the report shares.
-report_figure <- function(plot) {
+report_figure <- function(plot, download = TRUE) {
   size <- plot_size(plot)
   sized <- plot_for_size(plot, size)
   size_mm <- fitted_size_mm(sized, figure_size_mm(size, NULL, sized@meta$hairline_height_mm))
-  interactive_figure(sized, size, size_mm, saved_settings(sized, size)$neutral$surface, assets = FALSE)
+  interactive_figure(sized, size, size_mm, saved_settings(sized, size)$neutral$surface, assets = FALSE,
+                     download = download)
 }
 
 # Tables as real <table>s; figures interactive, sharing one copy of the fonts, styles and scripts.
-report_html <- function(report) {
+report_html <- function(report, download = TRUE) {
   parts <- if (!is.null(report$title)) sprintf("<h1>%s</h1>", html_escaped(report$title)) else character()
   figures <- list()
   for (item in report_numbered(report)) {
@@ -97,7 +106,7 @@ report_html <- function(report) {
     if (item$kind == "table") {
       parts <- c(parts, sprintf('<section class="hl-item">%s%s</section>', caption, table_html(item$plot)))
     } else {
-      figure <- report_figure(item$plot)
+      figure <- report_figure(item$plot, download)
       figures[[length(figures) + 1]] <- figure
       parts <- c(parts, sprintf('<figure class="hl-item">%s%s</figure>', figure$html, caption))
     }
@@ -107,8 +116,9 @@ report_html <- function(report) {
   } else {
     ""
   }
-  paste0('<!doctype html>\n<html lang="', hl_settings()$locale, '"><head><meta charset="utf-8"><title>',
-         html_escaped(report$title %||% titled("report")),
+  locale <- report_locale(report)
+  paste0('<!doctype html>\n<html lang="', locale, '"><head><meta charset="utf-8"><title>',
+         html_escaped(report$title %||% word("title_report", locale)),
          "</title><style>body{margin:0 auto;max-width:760px;padding:24px;font-family:sans-serif}",
          ".hl-item{margin:0 0 32px}figcaption{font-size:0.9em;margin-top:6px}</style>", assets, "</head><body>",
          paste(parts, collapse = ""), "</body></html>\n")
@@ -116,7 +126,7 @@ report_html <- function(report) {
 
 #' @rdname hl_report
 #' @export
-hl_report_write <- function(report, path) {
+hl_report_write <- function(report, path, download = TRUE) {
   check_report(report, "hl_report_write()")
   kind <- tolower(tools::file_ext(path))
   if (!kind %in% c("md", "html")) {
@@ -124,6 +134,6 @@ hl_report_write <- function(report, path) {
          call. = FALSE)
   }
   dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
-  writeLines(if (kind == "md") report_markdown(report) else report_html(report), path, useBytes = TRUE)
+  writeLines(if (kind == "md") report_markdown(report) else report_html(report, download), path, useBytes = TRUE)
   invisible(path)
 }

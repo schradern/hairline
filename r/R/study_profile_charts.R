@@ -72,8 +72,7 @@ profile_categorical_tile <- function(study, name, groups, legend, columns) {
   settings <- hl_settings()
   shares <- data.frame(x = stacked$totals, y = spots,
                        label = vapply(stacked$totals, hl_format_percent, "", digits = 0))
-  values <- bar_text(ggplot2::aes(.data$x, .data$y, label = .data$label), shares, "identity", settings$neutral$muted,
-                     settings, hjust = -hl_tokens()$bars$label_gap, vjust = 0.5, inherit.aes = FALSE)
+  values <- bar_value_text(ggplot2::aes(.data$x, .data$y, label = .data$label), shares, "identity", TRUE, settings)
   slots <- max(length(kinds), rules$min_slots)
   y_scale <- ggplot2::scale_y_continuous(breaks = spots, labels = kinds, expand = c(0, 0),
                                          limits = c(length(kinds) - 0.5 - slots, length(kinds) - 0.5))

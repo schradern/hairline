@@ -11,7 +11,7 @@ import pandas as pd
 from hairline.charts.common import humanise
 from hairline.numbers import locale_symbols, word
 from hairline.study.checks import Finding, missing_values, numbers_as_text, numeric_findings, spellings
-from hairline.study.columns import infer_type, is_missing, level_text, levels
+from hairline.study.columns import infer_type, is_missing, level_text, level_texts, levels
 from hairline.study.result import Result
 from hairline.study.rules import event_findings, group_findings, id_findings, time_findings
 from hairline.study.summaries import counted_text, unit_nouns
@@ -108,7 +108,7 @@ class Study:
         name = self.roles.get("id")
         if name not in self.data.columns:
             return
-        ids = self.data[name][~is_missing(self.data[name])].map(level_text)
+        ids = level_texts(self.data[name][~is_missing(self.data[name])])
         counts = ids.value_counts()
         if len(counts) and counts.iloc[0] > 1:
             raise ValueError(f"hairline: {endpoint}: id {counts.index[0]} has {counts.iloc[0]} rows in '{name}', and "
@@ -216,8 +216,15 @@ def study(data: pd.DataFrame, group: str | None = None, time: str | None = None,
     every other column) and their `units` ({"age": "years"}). `unit` is what a row is in the texts: a plural noun
     ("patients"; one reads "1 patient") or a singular and plural pair (("mouse", "mice")). Checks run now; print the
     study to read them."""
+    if not isinstance(data, pd.DataFrame):
+        raise ValueError(f"hairline: study: data must be a pandas DataFrame; got {type(data).__name__}")
     if not len(data):
         raise ValueError("hairline: study: the data has no rows")
+    twice = data.columns[data.columns.duplicated()]
+    if len(twice):
+        raise ValueError(f"hairline: study: the data has two columns named '{twice[0]}'; rename one")
+    # Rows are counted by position from here on; a repeated or shuffled index would pair the wrong ones.
+    data = data.reset_index(drop=True)
     roles = {role: column for role, column in zip(ROLES, (group, time, event, id), strict=True) if column is not None}
     used = set(roles.values())
     names = list(variables) if variables is not None else [column for column in data.columns if column not in used

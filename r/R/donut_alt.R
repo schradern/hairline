@@ -1,6 +1,6 @@
 # The description of a donut or partition bars for its alt text: the total a donut's centre writes, then the largest
-# and smallest part of the top level with their shares as the labels write them. Mirrors the Python package's
-# charts/donut_alt.py.
+# and smallest part of the top level with their shares as the labels write them.
+# It mirrors charts/donut_alt.py in the Python package.
 
 # The words alt_extremes() writes for slices: both ends, one slice alone, every slice the same.
 donut_slice_words <- c("slice_extremes", "slice_one", "slice_same")

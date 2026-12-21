@@ -121,3 +121,12 @@ def test_effects_reads_a_logistic_model_as_odds_ratios():
     result = study.effects(FittedModel(Logit()), "OR")
     assert result.values == {"Age": "OR 2.00 [1.50; 3.00]"}
     assert study.effects(FittedModel(Identity()), digits=1).values == {"Age": "0.7 [0.4; 1.1]"}
+
+
+def test_weights_drop_the_decimal_only_when_every_one_is_whole():
+    import pandas as pd
+
+    from hairline.charts.forest import weight_places
+    assert weight_places(pd.Series([31, 27, 12, 22, 8]) / 100) == 0
+    assert weight_places(pd.Series([31.4, 27, 12, 21.6, 8]) / 100) == 1
+    assert weight_places(pd.Series([1, 2]) / 3) == 1

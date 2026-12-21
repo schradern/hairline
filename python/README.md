@@ -81,8 +81,8 @@ What a real report needs is one argument on the chart, and the caption says in t
 left out or drawn differently ("Unvollständig, heller: 2021 (2 Monate)", "Not shown (under 10): …").
 
 ```python
-hl.bars(cases, "year", "cases", facet="procedure", scales="free", columns=2,   # one panel per procedure
-        partial={"2021": "2 months", "2026": "10 months"})                     # incomplete years drawn lighter
+hl.bars(cases, "year", "cases", facet="procedure", scales="free",              # one panel per procedure
+        panel_columns=2, partial={"2021": "2 months", "2026": "10 months"})    # incomplete years drawn lighter
 hl.bars(locations, "place", facet="procedure", top=6)                          # the rest as one "Other" bar
 hl.bars(patterns, "procedure", by="pattern", stacked=True, normalize=True)     # shares from counts, n kept
 hl.spread(doses, "procedure", "mg", show_n=True, min_n=10, clip=0.99,          # n, small groups out, outliers

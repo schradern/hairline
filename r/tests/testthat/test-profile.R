@@ -65,14 +65,14 @@ test_that("hl_profile(by =) keeps rows without a group as Missing, in grey", {
   result <- hl_profile(profile_study(data), by = "sex")
   legend <- result$figure@meta$hairline_rows$plots[[1]]@meta$hairline_legend
   expect_equal(legend[[length(legend)]]$label, "Missing")
-  expect_match(result$text, "3 without a sex are in Overall only.", fixed = TRUE)
+  expect_match(result$text, "3 with no sex are in Overall only.", fixed = TRUE)
 })
 
 test_that("hl_profile(by =) counts one row without a group in the singular", {
   hl_use(brand = FALSE)
   data <- profile_operations()
   data$sex[1] <- NA
-  expect_match(hl_profile(profile_study(data), by = "sex")$text, "1 without a sex is in Overall only.", fixed = TRUE)
+  expect_match(hl_profile(profile_study(data), by = "sex")$text, "1 with no sex is in Overall only.", fixed = TRUE)
 })
 
 test_that("hl_profile() writes every text in a German figure", {

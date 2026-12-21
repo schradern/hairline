@@ -11,7 +11,7 @@ import pandas as pd
 from matplotlib.patches import Rectangle
 
 from hairline import entities
-from hairline.charts.common import check_columns, check_labels, humanise, ordered_names, titled
+from hairline.charts.common import check_columns, check_labels, check_present, humanise, ordered_names, titled
 from hairline.charts.correlation_geometry import text_color
 from hairline.charts.swimlanes_alt import swimlanes_description
 from hairline.charts.time_of_day import add_legend, clock, first_free, row_layout, separators, target_panels
@@ -84,6 +84,8 @@ def swimlanes(data: pd.DataFrame, row: str | None, start: str, end: str, *, labe
         raise ValueError("hairline: swimlanes: give row=, or assign='first_free' to make rows of people")
     columns = [start, end, *(inner or ())]
     check_columns(data, [row, label, color_by, group, *columns])
+    check_present(data, start, "swimlanes")
+    check_labels(data, [row] if row else [], "swimlanes")
     if inner is not None and len(inner) != 2:
         raise ValueError(f"hairline: swimlanes: inner takes (start, end) columns; got {inner!r}")
     times = day_hours(data, columns, inner or ())

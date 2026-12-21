@@ -16,6 +16,12 @@ judgement_of <- function(value, study, domain) {
 
 risk_of_bias_spec <- function(data, study, domain = NULL, judgement = NULL, domains = NULL, overall = TRUE) {
   overall <- if (isTRUE(overall)) word("study_overall") else if (isFALSE(overall)) NULL else overall
+  if (is.null(domains) && is.null(domain) && is.null(judgement)) {
+    # A wide table by default: every column but the study's is a domain (a table of studies alone has none).
+    check_columns(data, study)
+    others <- setdiff(names(data), study)
+    if (length(others)) domains <- others
+  }
   if (!is.null(domains)) {
     check_columns(data, c(study, domains))
     check_labels(data, study, "risk of bias")
@@ -144,7 +150,8 @@ risk_of_bias_drawing <- function(spec, box, measure, style) {
 #' @param data A data frame.
 #' @param study Study column.
 #' @param domain,judgement Columns of a long table.
-#' @param domains Domain columns of a wide table, in place of `domain` and `judgement`.
+#' @param domains Domain columns of a wide table, in place of `domain` and `judgement`; with none of the three
+#'   given, every column but `study`.
 #' @param overall Name of the overall row; `TRUE` names it "Overall" in the session's locale, `NULL` or `FALSE`
 #'   leaves it out.
 #' @param title,subtitle,caption Frame texts.

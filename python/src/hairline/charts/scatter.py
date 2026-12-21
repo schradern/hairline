@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 from matplotlib.collections import PolyCollection
 
+from hairline import deprecations
 from hairline.charts.common import (
     check_columns,
     check_finite,
@@ -79,7 +80,7 @@ def scatter(data: pd.DataFrame, x: str, y: str, by: str | None = None, *, title:
             percent: bool = False, x_title: str | None = None, y_title: str | None = None,
             reference: Reference = None, reference_legend: bool = False, highlight: Sequence[str] | str | None = None,
             key_title: str | None = None, facet: str | None = None, columns: int | None = None,
-            density: bool | int = False) -> HairlineFigure:
+            panel_columns: int | None = None, density: bool | int = False) -> HairlineFigure:
     """Points per group (entity colours) and, with `fit="linear"`, a fit over all points drawn (the groups in
     `order`, when given) with n, r and slope. `clip` hides implausible y values (as in `spread()`) and says so in
     the caption; the fit still uses every point unless `clip_stats`. `color_by` colours the groups of `by` by a
@@ -90,7 +91,10 @@ def scatter(data: pd.DataFrame, x: str, y: str, by: str | None = None, *, title:
     `facet` (one panel per value, in `columns` columns, on shared axes, each with its own fit). `density=True` (or
     a number of hexagons across) counts the points in hexagons instead, each coloured by its count in the bins of
     the ramp `colors` and keyed in the legend row, the fit on top; for clouds too dense to read point by point. It
-    counts every point together, so it takes no `by`."""
+    counts every point together, so it takes no `by`.
+
+    `columns` is the old name of `panel_columns`; it still works until hairline 0.7, with a warning."""
+    columns = deprecations.renamed("scatter", "columns", "panel_columns", columns, panel_columns)
     check_columns(data, [x, y, by, color_by, facet])
     check_numeric(data, [y], "scatter")
     check_finite(data, x, "scatter")

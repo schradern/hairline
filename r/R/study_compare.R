@@ -33,6 +33,18 @@ numeric_test <- function(samples) {
 }
 
 study_test_methods <- c("Wilcoxon rank-sum", "Kruskal\u2013Wallis", "Fisher's exact test", "Chi-squared")
+# A chi-squared test on a table with more than a fifth of its expected counts below 5 (Cochran's rule) is unreliable;
+# a 2 x 2 table takes Fisher's exact test instead, a larger one gets this warning.
+warn_sparse <- function(test, counts, label) {
+  if (is.null(test) || test$method != "Chi-squared") return(invisible())
+  sparse <- sparse_cells(counts)
+  if (sparse[["below"]] > 0.2 * sparse[["cells"]]) {
+    warning(sprintf(paste("hairline: compare: %d of the %d expected counts of %s are below 5, where the chi-squared",
+                          "test is unreliable; combine sparse categories or read its p with care"),
+                    sparse[["below"]], sparse[["cells"]], label), call. = FALSE)
+  }
+}
+
 study_test_words <- c("test_rank_sum", "test_kruskal", "test_fisher", "test_chi_squared")
 
 # The test's name in the session's locale; `method` itself stays the English name the numbers carry. As Python's
@@ -90,7 +102,8 @@ hl_distribution <- function(study, variable, stats = "median_iqr") {
     Filter(function(name) found[[name]]$n > 0, names(found)[-length(found)])
   figure <- study_figure("distribution", names, "groups", function() {
     hl_spread(data, study_group_key(study), variable, order = names,
-              title = study_by_title(study, study_label(study, variable)), axis_title = study_measure(study, variable))
+              title = study_by_title(study, study_label(study, variable)), x_title = study_measure(study, variable),
+              show_n = FALSE)
   })
   shown <- if (is.null(study$roles$group)) rows else rows[-length(rows)]
   counted <- study_counted_rows(study, c(list(variable = variable), study_group_role(study)), in_overall = TRUE)
@@ -156,15 +169,15 @@ compare_numeric <- function(study, variable) {
   table <- as.data.frame(do.call(rbind, rows), stringsAsFactors = FALSE)
   names(table) <- c(word("study_group"), "n", study_stat_label("median_iqr"))
   values <- c(list(groups = stats::setNames(as.list(summaries), names)),
-              if (!is.null(test)) list(test = test$method, p = format_p(test$p)))
+              if (!is.null(test)) list(test = test_name(test), p = format_p(test$p)))
   data[[variable]] <- study_as_number(data[[variable]])
   figure <- study_figure("compare", names, "groups", function() {
     hl_spread(data, study_group_key(study), variable, order = names,
               title = study_by_title(study, study_label(study, variable)),
-              subtitle = if (!is.null(test)) test_text(test), axis_title = study_measure(study, variable))
+              subtitle = if (!is.null(test)) test_text(test), x_title = study_measure(study, variable), show_n = FALSE)
   })
   counted <- study_counted_rows(study, c(list(variable = variable), study_group_role(study)))
-  text <- paste0(label, ", median (IQR): ", listed_text(paste(names, summaries)),
+  text <- paste0(label, ", ", study_stat_label("median_iqr"), ": ", listed_text(paste(names, summaries)),
                  if (!is.null(test)) sprintf(" (%s).", test_text(test)) else ".",
                  left_out_text(counted, study_nouns(study)))
   study_result(figure, table, values, text,
@@ -192,12 +205,13 @@ compare_categorical <- function(study, variable) {
                    USE.NAMES = FALSE))
   })
   test <- if (length(names) > 1 && length(kinds) > 1) contingency_test(counts)
+  warn_sparse(test, counts, label)
   values <- list(groups = stats::setNames(lapply(seq_along(names), function(column) {
     stats::setNames(lapply(rows, function(row) row[column + 1]), kinds)
   }), names))
   if (!is.null(test)) {
     rows[[length(rows) + 1]] <- c(word("study_test"), test_text(test), rep("", length(names) - 1))
-    values <- c(values, list(test = test$method, p = format_p(test$p)))
+    values <- c(values, list(test = test_name(test), p = format_p(test$p)))
   }
   table <- as.data.frame(do.call(rbind, rows), stringsAsFactors = FALSE)
   names(table) <- c(label, names)

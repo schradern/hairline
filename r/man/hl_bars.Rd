@@ -40,7 +40,8 @@ hl_bars(
   reference = NULL,
   highlight = NULL,
   key_title = NULL,
-  reference_legend = FALSE
+  reference_legend = FALSE,
+  panel_columns = NULL
 )
 }
 \arguments{
@@ -79,7 +80,7 @@ shared axis (\code{scales = "shared"}), the facet's name and total in its panel 
 
 \item{scales}{\code{"free"} or \code{"shared"} value axes across facets.}
 
-\item{columns}{Panel columns for facets (default: up to 2).}
+\item{columns}{Old name of \code{panel_columns}; it works until hairline 0.7, with a warning.}
 
 \item{top}{Keep the \code{top} largest categories per panel and fold the rest into one bar named \code{other}.}
 
@@ -124,6 +125,8 @@ lines, e.g. \code{c(Target = 0.9)}.}
 
 \item{reference_legend}{Name the labelled reference in the legend row, as a dashed entry, instead of at its
 line; one labelled reference at most.}
+
+\item{panel_columns}{Panel columns for facets (default: up to 2).}
 }
 \value{
 A ggplot with the hairline frame.

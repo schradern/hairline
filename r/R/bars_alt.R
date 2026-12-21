@@ -25,21 +25,21 @@ bar_alt_entries <- function(parts, category, by, groups, options, faceted) {
   members <- if (is.null(by)) NULL else as.character(table[[by]])
   prefix <- if (faceted) as.character(parts$facet) else character()
   entries <- list()
-  add <- function(name, amount, percent) {
-    entries[[length(entries) + 1]] <<- list(name = bar_alt_name(name), value = amount, text = write(amount, percent))
+  entry <- function(name, amount, percent) {
+    list(name = bar_alt_name(name), value = amount, text = write(amount, percent))
   }
   for (name in parts$names) {
     rows <- labels %in% name
     if (options$stacked && !options$divide) {
-      add(c(prefix, name), bar_alt_amount(table$.value[rows]), FALSE)
+      entries[[length(entries) + 1]] <- entry(c(prefix, name), bar_alt_amount(table$.value[rows]), FALSE)
       next
     }
     total <- bar_alt_amount(table$.value[rows])
     for (group in groups) {
       cell <- if (is.null(by)) rows else rows & members %in% group
       if (!any(cell)) next
-      add(c(prefix, name, if (!is.null(by)) group), bar_alt_amount(table$.value[cell]) /
-            (if (options$divide) total else 1), options$percent)
+      amount <- bar_alt_amount(table$.value[cell]) / (if (options$divide) total else 1)
+      entries[[length(entries) + 1]] <- entry(c(prefix, name, if (!is.null(by)) group), amount, options$percent)
     }
   }
   entries

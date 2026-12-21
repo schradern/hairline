@@ -55,8 +55,8 @@ def venn_spec(data: Mapping[str, Iterable] | pd.DataFrame, columns: Sequence[str
               colors: Mapping[str, str] | None = None, proportional: bool = False) -> dict:
     """Sets with their sizes and colours by count, and every region (each combination of sets) with its count."""
     if isinstance(data, pd.DataFrame):
-        if not columns:
-            raise ValueError("hairline: venn: name the membership columns, e.g. columns=['diabetes', 'obesity']")
+        # Without `columns`, every column of the table is a set.
+        columns = list(columns) if columns else list(data.columns)
         names, codes = [humanise(column) for column in columns], column_codes(data, columns)
     else:
         names, codes = [str(name) for name in data], member_codes(data)
@@ -80,7 +80,10 @@ def venn_spec(data: Mapping[str, Iterable] | pd.DataFrame, columns: Sequence[str
 def venn(data: Mapping[str, Iterable] | pd.DataFrame, columns: Sequence[str] | None = None, *,
          title: str | None = None, subtitle: str | None = None, caption: str | None = None,
          colors: Mapping[str, str] | None = None, proportional: bool = False, size: str = "onehalf") -> HairlineFigure:
-    """Overlap of two or three sets: named sets ({name: members}) or membership columns (one row per member)."""
+    """Overlap of two or three sets: named sets ({name: members}) or membership columns (one row per member;
+    `columns` names them, by default every column of the table)."""
+    if isinstance(data, pd.DataFrame) and not columns:
+        columns = list(data.columns)
     spec = venn_spec(data, columns, colors=colors, proportional=proportional)
     label = joined(list(columns) if isinstance(data, pd.DataFrame) else [entry["name"] for entry in spec["sets"]])
     result = figure(title or titled("overlap", sets=label), subtitle=subtitle, caption=caption, size=size)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
@@ -11,8 +12,8 @@ from hairline.charts.bars import bars
 from hairline.charts.common import titled
 from hairline.charts.spread import spread
 from hairline.numbers import format_number, format_p, is_whole, word
-from hairline.stats.tests import contingency_test, kruskal_test, rank_sum_test
-from hairline.study.columns import is_missing, level_text, levels, numbers
+from hairline.stats.tests import contingency_test, kruskal_test, rank_sum_test, sparse_cells
+from hairline.study.columns import is_missing, level_texts, levels, numbers
 from hairline.study.describe import counted_rows, group_role, level_numbers, subsets
 from hairline.study.result import Result, figure_for
 from hairline.study.summaries import (
@@ -35,7 +36,7 @@ def present_rows(study: Study, variable: str) -> pd.DataFrame:
     data = study.data[~is_missing(study.data[variable])]
     if study.group:
         data = data[~is_missing(data[study.group])]
-        return data.assign(**{study.group_key: data[study.group].map(level_text)})
+        return data.assign(**{study.group_key: level_texts(data[study.group])})
     return data.assign(**{study.group_key: study.overall})
 
 
@@ -86,7 +87,8 @@ def distribution(study: Study, variable: str, stats: Sequence[str] = ("median_iq
     name = study.label(variable)
     title = titled("by", value=name, group=study.in_sentence(study.group)) if study.group else name
     figure = figure_for("distribution", names, "groups", lambda: spread(
-        data, study.group_key, variable, order=names, title=title, axis_title=study.measure(variable), size=size))
+        data, study.group_key, variable, order=names, title=title, x_title=study.measure(variable), show_n=False,
+        size=size))
     shown = rows[:-1] if study.group else rows
     counted = counted_rows(study, {"variable": variable, **group_role(study)}, in_overall=True)
     text = (f"{label}, {stat_label(stats[0])}: {listed([f'{row[0]} {row[2]}' for row in shown])}."
@@ -125,7 +127,7 @@ def compare_numeric(study: Study, variable: str, size: str) -> Result:
     figure = figure_for("compare", names, "groups", lambda: spread(
         data.assign(**{variable: data[variable].astype(float)}), study.group_key, variable, order=names,
         title=titled("by", value=study.label(variable), group=study.in_sentence(study.group)),
-        subtitle=test_text(test) if test else None, axis_title=study.measure(variable), size=size))
+        subtitle=test_text(test) if test else None, x_title=study.measure(variable), show_n=False, size=size))
     parts = listed([f"{name} {summary}" for name, summary in zip(names, summaries, strict=True)])
     counted = counted_rows(study, {"variable": variable, **group_role(study)})
     text = (f"{label}, {stat_label('median_iqr')}: {parts}" + (f" ({test_text(test)})." if test else ".")
@@ -135,9 +137,24 @@ def compare_numeric(study: Study, variable: str, size: str) -> Result:
     return Result(figure, pd.DataFrame(rows, columns=columns), values, text, found)
 
 
+SPARSE_SHARE = 0.2
+
+
+def warn_sparse(test: dict | None, counts: list[list[int]], label: str) -> None:
+    """A chi-squared test on a table with more than a fifth of its expected counts below 5 (Cochran's rule) is
+    unreliable; a 2 x 2 table takes Fisher's exact test instead, a larger one gets this warning."""
+    if test is None or test["method"] != "Chi-squared":
+        return
+    below, cells = sparse_cells(counts)
+    if below > SPARSE_SHARE * cells:
+        warnings.warn(f"hairline: compare: {below} of the {cells} expected counts of {label} are below 5, where the "
+                      f"chi-squared test is unreliable; combine sparse categories or read its p with care",
+                      UserWarning, stacklevel=4)
+
+
 def compare_categorical(study: Study, variable: str, size: str) -> Result:
     data, label = present_rows(study, variable), study.label(variable)
-    data = data.assign(**{variable: data[variable].map(level_text)})
+    data = data.assign(**{variable: level_texts(data[variable])})
     # Categories of the compared groups only: one seen only in a group left out of the study's order is no row.
     kinds = levels(data[data[study.group_key].isin(study.groups)][variable])
     found = {name: level_numbers(subset[variable], kinds) for name, subset in subsets(study)[:-1]}
@@ -147,6 +164,7 @@ def compare_categorical(study: Study, variable: str, size: str) -> Result:
     counts = [[found[name]["counts"][kind] for name in names] for kind in kinds]
     rows = [[kind, *[count_share(found[name]["counts"][kind], found[name]["n"]) for name in names]] for kind in kinds]
     test = contingency_test(counts) if len(names) > 1 and len(kinds) > 1 else None
+    warn_sparse(test, counts, label)
     rows += [[word("study_test"), test_text(test), *[""] * (len(names) - 1)]] if test else []
     values: dict = {"groups": {name: {row[0]: row[1 + index] for row in rows[:len(kinds)]}
                                for index, name in enumerate(names)}}

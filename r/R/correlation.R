@@ -113,12 +113,14 @@ correlation_fitted_lines <- function(spec, box, measure, style, rules, values) {
 }
 
 # Square cells, as large as the box allows beside the names but at most `max_cell` times the base size, and never
-# lower than a name's lines. As Python's cell_side().
-correlation_side <- function(spec, box, measure, style, rules, lines) {
+# lower than a name's lines, nor, with values printed, than a cell that holds them: a short panel then grows (the
+# figure fits its height to the cells). As Python's cell_side().
+correlation_side <- function(spec, box, measure, style, rules, lines, values) {
   count <- length(lines)
   widest <- max(vapply(lines, widest_line, numeric(1), measure = measure))
   side <- min(rules$max_cell * style$base, box[4] / count, (box[3] - widest - rules$label_gap * style$base) / count)
-  max(side, max(lengths(lines)) * line_height(style, "label"))
+  max(side, max(lengths(lines)) * line_height(style, "label"),
+      if (values) correlation_least_cell(spec, measure, rules) else 0)
 }
 
 correlation_drawing <- function(spec, box, measure, style) {
@@ -127,7 +129,7 @@ correlation_drawing <- function(spec, box, measure, style) {
   count <- length(names)
   shown <- correlation_shows_values(spec, box, measure, rules, style)
   lines <- correlation_fitted_lines(spec, box, measure, style, rules, shown)
-  side <- correlation_side(spec, box, measure, style, rules, lines)
+  side <- correlation_side(spec, box, measure, style, rules, lines, shown)
   inset <- rules$gap_pt / 2
   pitch <- line_height(style, "label")
   cells <- values <- labels <- list()

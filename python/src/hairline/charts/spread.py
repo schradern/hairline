@@ -11,6 +11,7 @@ from collections.abc import Mapping, Sequence
 import numpy as np
 import pandas as pd
 
+from hairline import deprecations
 from hairline.charts.common import (
     check_columns,
     check_numeric,
@@ -136,11 +137,12 @@ def checked_marks(marks: Mapping[str, float] | None, groups: list[tuple[str, np.
     return marks
 
 
-def spread_axis(lows: list[float], highs: list[float], percent: bool, zero: bool, target: int = TARGET) -> dict:
-    """Breaks, labels and limits of a drawn value axis; `rebuild` gives it again with fewer ticks, for a plot too
-    narrow for its labels (see fitted_axis())."""
+def spread_axis(lows: list[float], highs: list[float], percent: bool, zero: bool, target: int = TARGET,
+                whole: bool = False) -> dict:
+    """Breaks, labels and limits of a drawn value axis, on whole numbers only with `whole` (a scale of 1 to 10 has
+    no 2.5); `rebuild` gives it again with fewer ticks, for a plot too narrow for its labels (see fitted_axis())."""
     low, high = min(lows + ([0.0] if zero else [])), max(highs + ([0.0] if zero else []))
-    breaks = nice_breaks(low, high, target)
+    breaks = nice_breaks(low, high, target, whole=whole)
     limits = axis_limits(low, high, breaks)
     shown = [value * (100 if percent else 1) for value in breaks]
     places = decimals([snap_noise(value) for value in shown])
@@ -148,7 +150,7 @@ def spread_axis(lows: list[float], highs: list[float], percent: bool, zero: bool
     if percent:
         labels[-1] += locale_symbols(None)["percent_space"] + "%"
     return {"breaks": breaks, "labels": labels, "low": limits[0], "high": limits[1], "target": target,
-            "rebuild": lambda fewer: spread_axis(lows, highs, percent, zero, fewer)}
+            "rebuild": lambda fewer: spread_axis(lows, highs, percent, zero, fewer, whole)}
 
 
 def warn_median_gaps(groups: list[tuple[str, np.ndarray]], numbers: tuple, chart: str = "spread") -> None:
@@ -245,7 +247,9 @@ def spread_spec(data: pd.DataFrame, group: str, value: str, *, order: Sequence[s
     by_name = dict(counted)
     description = distribution_description("kind_spread", [(row["name"], by_name[row["name"]]) for row in rows],
                                            drawn_marks, every, percent, locale, digits, discrete)
-    return {"rows": rows, "axis": spread_axis(lows, highs, percent, zero), "axis_title": axis_title,
+    # Values on their levels (discrete) are whole: the axis counts in whole steps too.
+    return {"rows": rows, "axis": spread_axis(lows, highs, percent, zero, whole=discrete and not percent),
+            "axis_title": axis_title,
             "description": description,
             "headings": {len(stats) + index: label for index, label in enumerate(written.values())},
             "notes": [note for note in notes if note], "legend": legend, "letters": panel_letters,
@@ -256,7 +260,7 @@ def spread(data: pd.DataFrame, group: str, value: str, *, title: str | None = No
            caption: str | None = None, order: Sequence[str] | None = None, marks: Mapping[str, float] | None = None,
            mark_label: str | None = None, stats: Sequence[str] = ("median", "iqr", "mean"), percent: bool = False,
            digits: int | None = None, zero: bool = False, axis_title: str | None = None,
-           colors: Mapping[str, str] | None = None, size: str = "onehalf", show_n: bool = False,
+           colors: Mapping[str, str] | None = None, size: str = "onehalf", show_n: bool | None = None,
            min_n: int | None = None, clip: float | tuple[float | None, float | None] | None = None,
            clip_stats: bool = False, color_by: str | None = None, dimension: str | None = None,
            discrete: bool = False, section: str | None = None, panel_letters: bool = False, mean: bool = False,
@@ -295,7 +299,14 @@ def spread(data: pd.DataFrame, group: str, value: str, *, title: str | None = No
     {column: label}. Then every number column beside the plot is named once under its values, on the axis title's
     line, and the rows hold values alone. Each shows the centre and interval named
     in `stats` (stats=("mean", "iqr") gives "61.4 (53–73)"; the median alone without them), and the caption says
-    which."""
+    which.
+
+    `axis_title` is the old name of `x_title`; it still works until hairline 0.7, with a warning. Without `show_n`,
+    it warns that from 0.7 the n is written by default."""
+    x_title = deprecations.renamed("spread", "axis_title", "x_title", axis_title, x_title)
+    axis_title = None
+    # With n among the stats the figure is the same either way, so there is nothing to announce.
+    show_n = deprecations.default_show_n("spread", show_n) if "n" not in stats else show_n is not False
     reference, legend_labels = legend_references(reference, reference_legend, "spread")
     if facet is not None:
         spec = faceted_spec(data, group, value, facet, order=order, marks=marks, mark_label=mark_label, stats=stats,

@@ -14,7 +14,9 @@ baseline_grob <- function(box, bottom, settings) {
 
 one_panel_grobs <- function(panel, box, height, settings, bare = FALSE, layers = logical()) {
   y_pad <- hl_tokens()$spacing$y_labels_plot * settings$base_size
-  x_pad <- hl_tokens()$spacing$x_tick_pad * role_size(settings, "label")
+  # Python hangs a tick label's line (its ascender) from the pad; ggplot hangs the glyphs (about the cap height).
+  metrics <- font_metrics()
+  x_pad <- (hl_tokens()$spacing$x_tick_pad + metrics$ascender - metrics$cap_height) * role_size(settings, "label")
   bottom <- height - box[2] - box[4]
   panel$grob <- scale_layer_lines(panel$grob, layers, line_scale(box[3]))
   plot <- grid::gTree(children = grid::gList(panel$grob), vp = viewport_pt(box[1], bottom, box[3], box[4], c(0, 0)))

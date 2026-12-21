@@ -78,6 +78,17 @@ ordered_colours <- function(names, ramp_name) {
   stats::setNames(hl_ramp(ramp_name, length(names) + 2)[-(1:2)], names)
 }
 
+# A chart's own colours are ones the device can draw; a misspelt one is named here, not deep in a drawing.
+check_colours <- function(colours) {
+  for (name in names(colours)) {
+    known <- tryCatch(is.matrix(grDevices::col2rgb(colours[[name]])), error = function(error) FALSE)
+    if (!known) {
+      stop(sprintf("hairline: colors gives '%s' the colour '%s', which is not a colour; use a hex code such as %s",
+                   name, colours[[name]], "'#0a6ddd' or a colour name"), call. = FALSE)
+    }
+  }
+}
+
 # The colours of one chart's groups; names seen for the first time are remembered for later charts, a chart's own
 # `colors` are not. `dimension` names what the groups are (procedures, application patterns): groups of one dimension
 # keep clear of the slots another dimension holds; without one, the enclosing hl_scope() applies.
@@ -87,6 +98,7 @@ colours_for <- function(names, colors = NULL, dimension = NULL) {
   dimension <- dimension %||% current_dimension()
   if (is.character(colors) && length(colors) == 1 && is.null(names(colors))) colors <- ordered_colours(names, colors)
   override <- if (length(colors)) stats::setNames(tolower(unname(colors)), names(colors)) else character()
+  check_colours(override)
   mapping <- chart_colours(settings$palette, settings$palette_label, state$fixed, state$auto, override,
                            as.character(names), reserved_colours(dimension), dimension)
   fresh <- setdiff(names(mapping), c(names(override), names(state$fixed), names(state$auto)))

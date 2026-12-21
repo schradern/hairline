@@ -40,8 +40,8 @@ sankey_outer_rooms <- function(left, right, room) {
   c(room / 2, room / 2)
 }
 
-# Name and value centred above the node, on a surface halo so links behind stay quiet; a wrapped name stacks its
-# lines upwards from the node, the value after the last.
+# Name and value centred above the node, on a surface halo (kept where links run behind the text); a wrapped name
+# stacks its lines upwards from the node, the value after the last.
 sankey_middle_label <- function(node, lines, top, centre, measure, style, rules) {
   size <- style$sizes$label
   base <- style$base
@@ -70,12 +70,17 @@ sankey_middle_label <- function(node, lines, top, centre, measure, style, rules)
                             neutral$muted)))
 }
 
-sankey_label_shapes <- function(ordered, positions, xs, width, measure, style, rules, lines) {
+sankey_label_shapes <- function(ordered, positions, xs, width, measure, style, rules, lines, links, floor) {
   gap <- rules$label_gap * style$base
   line <- line_height(style, "label")
   donut <- hl_tokens()$donut
   shapes <- list()
   for (index in seq_along(ordered)) {
+    if (index > 1 && index < length(ordered)) {
+      shapes <- c(shapes, sankey_middle_labels(ordered[[index]], positions[[index]], c(xs[index], width, floor),
+                                               lines[[index]], links, measure, style, rules))
+      next
+    }
     for (node in ordered[[index]]) {
       span <- positions[[index]][[node$name]]
       name <- lines[[index]][[node$name]]
@@ -83,14 +88,89 @@ sankey_label_shapes <- function(ordered, positions, xs, width, measure, style, r
       segment <- list(name = node$name, share_text = node$value_text)
       shapes <- c(shapes, if (index == 1) {
         label_pair(segment, xs[index] - gap, first, "left", measure, style, donut, name)
-      } else if (index == length(ordered)) {
-        label_pair(segment, xs[index] + width + gap, first, "right", measure, style, donut, name)
       } else {
-        sankey_middle_label(node, name, span[1], xs[index] + width / 2, measure, style, rules)
+        label_pair(segment, xs[index] + width + gap, first, "right", measure, style, donut, name)
       })
     }
   }
   shapes
+}
+
+# A middle column's labels, each at the place around its node that covers the least of the links: above or below
+# it, centred on it or ending at either edge. A gap between two nodes holds one label, so a label below a node keeps
+# the next one's above. The surface halo is drawn only where a link runs behind the text; elsewhere it would only
+# notch the links. As in Python.
+sankey_middle_labels <- function(nodes, places, column, lines, links, measure, style, rules) {
+  shapes <- list()
+  below <- FALSE
+  for (index in seq_along(nodes)) {
+    node <- nodes[[index]]
+    span <- places[[node$name]]
+    block <- sankey_middle_label(node, lines[[node$name]], span[1], column[1] + column[2] / 2, measure, style, rules)
+    limit <- if (index < length(nodes)) places[[nodes[[index + 1]]$name]][1] else column[3]
+    halo <- block[[1]]$points
+    moves <- sankey_label_moves(halo, span, column[1:2], limit, !below)
+    scores <- vapply(moves, function(move) sankey_coverage(sankey_shifted_box(halo, move), links), numeric(1))
+    move <- moves[[which.min(scores)]]
+    text_box <- sankey_shifted_box(halo, move) + c(1, 1, -1, -1) * rules$halo_pad * style$base
+    kept <- if (sankey_coverage(text_box, links, rim = FALSE) > 0) block else block[-1]
+    shapes <- c(shapes, lapply(kept, sankey_moved, move = move))
+    below <- move[2] > 0
+  }
+  shapes
+}
+
+# Shifts of the label (made above the node, centred) to each place it may take, in order of preference: below keeps
+# the clearance it has above, and must keep it from the next node (or the panel's end) too.
+sankey_label_moves <- function(halo, span, node, limit, above) {
+  clearance <- span[1] - halo[3, 2]
+  across <- c(0, node[1] + node[2] - halo[2, 1], node[1] - halo[1, 1])
+  down <- span[2] + clearance - halo[1, 2]
+  rows <- c(if (above) 0, if (halo[3, 2] + down + clearance <= limit) down)
+  if (length(rows) == 0) return(list(c(0, 0)))
+  unlist(lapply(rows, function(dy) lapply(across, function(dx) c(dx, dy))), recursive = FALSE)
+}
+
+sankey_shifted_box <- function(halo, move) {
+  c(halo[1, 1] + move[1], halo[1, 2] + move[2], halo[2, 1] + move[1], halo[3, 2] + move[2])
+}
+
+# How many points of a grid over the box (left, top, right, bottom) lie on a link: with `rim` its edges included (a
+# link touching the halo's rim notches it too), else the centres of its cells.
+sankey_coverage <- function(box, links, rim = TRUE) {
+  steps <- c(24, 8)
+  shift <- if (rim) 0 else 0.5
+  columns <- (seq_len(steps[1] + rim) - 1 + shift) / steps[1]
+  rows <- (seq_len(steps[2] + rim) - 1 + shift) / steps[2]
+  xs <- rep(box[1] + (box[3] - box[1]) * columns, each = length(rows))
+  ys <- rep(box[2] + (box[4] - box[2]) * rows, times = length(columns))
+  covered <- rep(FALSE, length(xs))
+  for (link in links) covered <- covered | inside_outline(xs, ys, link$points)
+  sum(covered)
+}
+
+# Even-odd rule: a ray to the right crosses the outline an odd number of times.
+inside_outline <- function(xs, ys, outline) {
+  inside <- rep(FALSE, length(xs))
+  count <- nrow(outline)
+  for (index in seq_len(count)) {
+    start <- outline[index, ]
+    end <- outline[if (index == count) 1 else index + 1, ]
+    crosses <- (start[2] > ys) != (end[2] > ys)
+    at <- start[1] + (ys - start[2]) * (end[1] - start[1]) / (end[2] - start[2])
+    inside <- xor(inside, crosses & xs < at)
+  }
+  inside
+}
+
+sankey_moved <- function(shape, move) {
+  if (identical(shape$kind, "polygon")) {
+    shape$points <- shape$points + matrix(move, nrow(shape$points), 2, byrow = TRUE)
+  } else {
+    shape$x <- shape$x + move[1]
+    shape$y <- shape$y + move[2]
+  }
+  shape
 }
 
 sankey_heading_shapes <- function(headings, xs, width, baseline, style) {
@@ -146,10 +226,12 @@ sankey_drawing <- function(spec, box, measure, style) {
   gap <- tallest * line + rules$node_gap * base
   top <- box[2] + line + rules$heading_gap * base + raised * line
   most <- max(vapply(spec$nodes, length, integer(1)))
-  placed <- sankey_place(spec, top, max(box[2] + box[4] - top, (most - 1) * gap + most * line), gap)
+  height <- max(box[2] + box[4] - top, (most - 1) * gap + most * line)
+  placed <- sankey_place(spec, top, height, gap)
   heading <- baseline_for(box[2] + line / 2, style, "label")
-  c(sankey_link_shapes(spec, placed$positions, columns$xs, width, placed$scale, rules),
-    sankey_node_shapes(placed$ordered, placed$positions, columns$xs, width),
-    sankey_label_shapes(placed$ordered, placed$positions, columns$xs, width, measure, style, rules, columns$lines),
+  links <- sankey_link_shapes(spec, placed$positions, columns$xs, width, placed$scale, rules)
+  c(links, sankey_node_shapes(placed$ordered, placed$positions, columns$xs, width),
+    sankey_label_shapes(placed$ordered, placed$positions, columns$xs, width, measure, style, rules, columns$lines,
+                        links, top + height),
     sankey_heading_shapes(spec$headings, columns$xs, width, heading, style))
 }

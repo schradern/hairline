@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from hairline.study.checks import ROWS, Finding, counted_text, missing_values, spellings
-from hairline.study.columns import is_missing, level_text, row_numbers
+from hairline.study.columns import is_missing, level_texts, row_numbers
 from hairline.tokens import load_tokens
 
 
@@ -43,7 +43,7 @@ def event_findings(data: pd.DataFrame, column: str, limit: int) -> list[Finding]
 
 def group_findings(data: pd.DataFrame, column: str, groups: list[str], limit: int) -> list[Finding]:
     findings = missing_values(data, column, limit) + spellings(data, column, limit)
-    labels = data[column].map(lambda value: None if pd.isna(value) else level_text(value))
+    labels = level_texts(data[column]).where(data[column].notna(), None)
     findings += empty_groups(labels[~is_missing(data[column])], column, groups)
     for name in groups:
         size = int((labels == name).sum())
@@ -65,7 +65,7 @@ def empty_groups(present: pd.Series, column: str, groups: list[str]) -> list[Fin
 
 def id_findings(data: pd.DataFrame, column: str, limit: int) -> list[Finding]:
     ids = data[column].reset_index(drop=True)
-    present = ids[~is_missing(ids)].map(level_text)
+    present = level_texts(ids[~is_missing(ids)])
     repeated = present.duplicated()
     if not repeated.any():
         return []

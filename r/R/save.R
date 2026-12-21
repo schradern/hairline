@@ -13,6 +13,13 @@ validated_formats <- function(formats) {
   formats
 }
 
+# The formats to write: those given, else the one the name ends in ("fig.png"), else PDF and PNG.
+formats_for <- function(name, formats) {
+  if (!is.null(formats)) return(formats)
+  extension <- if (is.character(name) && length(name) == 1) tolower(tools::file_ext(name)) else ""
+  if (extension %in% hl_tokens()$export$valid_formats) extension else c("pdf", "png")
+}
+
 strip_known_extension <- function(name) {
   extension <- tolower(tools::file_ext(name))
   if (extension %in% hl_tokens()$export$valid_formats) sub(paste0("\\.", extension, "$"), "", name, ignore.case = TRUE)
@@ -96,10 +103,10 @@ format_device <- function(format, path, size_mm, dpi, background) {
          svg = function() svglite::svglite(path, inches[1], inches[2], bg = background, fix_text_size = FALSE))
 }
 
-write_format <- function(plot, path, format, size_mm, dpi, background, size = "onehalf") {
+write_format <- function(plot, path, format, size_mm, dpi, background, size = "onehalf", download = TRUE) {
   naming <- figure_name(plot)
   if (format == "pdf") return(write_pdf(plot, path, size_mm[1] / 25.4, size_mm[2] / 25.4, background, naming))
-  if (format == "html") return(write_html(plot, path, size, size_mm, background))
+  if (format == "html") return(write_html(plot, path, size, size_mm, background, download))
   draw_to_device(format_device(format, path, size_mm, dpi, background), plot)
   name_file(path, format, naming)
 }
@@ -121,27 +128,28 @@ write_format <- function(plot, path, format, size_mm, dpi, background, size = "o
 #' table as `name.csv`, formatted as printed.
 #'
 #' @param plot A ggplot, ideally with [theme_hairline()], or a `hairline_result`.
-#' @param name Output path without extension; parent folders are created.
+#' @param name Output path, with or without the extension; parent folders are created.
 #' @param formats Any of `"pdf"`, `"png"`, `"svg"`, `"tiff"`, `"html"` (the SVG with tooltips and series
-#'   highlighting, self-contained).
+#'   highlighting, self-contained). `NULL`: the format `name` ends in (`"fig.png"`), else PDF and PNG.
 #' @param size Size preset: `"single"` (85 mm), `"onehalf"` (120), `"double"` (174), `"a4"` (160), `"slide"`.
 #'   `NULL` uses the plot's own size: `"double"` for [hl_timeseries()] (its panels run in rows across the page, as in
 #'   the Python package), `"onehalf"` for every other plot.
 #' @param width_mm,height_mm Explicit size in mm; overrides the preset.
 #' @param dpi Resolution for PNG and TIFF.
-#' @param background `NULL` for the plot's background or `"transparent"`.
+#' @param background `NULL` for the plot's background, `"transparent"` or a colour.
+#' @param download `FALSE` leaves the "Download data (CSV)" link out of the HTML.
 #' @return The written paths, invisibly.
 #' @examples
 #' plot <- ggplot2::ggplot(datasets::mtcars, ggplot2::aes(wt, mpg)) + ggplot2::geom_point() +
 #'   ggplot2::labs(title = "Fuel use by weight") + theme_hairline()
 #' hl_save(plot, file.path(tempdir(), "fuel"), formats = "png", size = "single", dpi = 150)
 #' @export
-hl_save <- function(plot, name, formats = c("pdf", "png"), size = NULL, width_mm = NULL, height_mm = NULL,
-                    dpi = 600, background = NULL) {
+hl_save <- function(plot, name, formats = NULL, size = NULL, width_mm = NULL, height_mm = NULL,
+                    dpi = 600, background = NULL, download = TRUE) {
   if (inherits(plot, "hairline_result")) {
-    return(save_result(plot, name, formats, size, width_mm, height_mm, dpi, background))
+    return(save_result(plot, name, formats, size, width_mm, height_mm, dpi, background, download))
   }
-  formats <- validated_formats(formats)
+  formats <- validated_formats(formats_for(name, formats))
   check_positive(dpi, "dpi")
   least <- hl_tokens()$export$min_dpi
   if (dpi < least) {
@@ -161,6 +169,7 @@ hl_save <- function(plot, name, formats = c("pdf", "png"), size = NULL, width_mm
   for (format in formats) check_raster_size(size_mm, dpi, format)
   surface <- if (identical(background, "transparent")) "transparent" else
     background %||% saved_settings(plot, size)$neutral$surface
+  if (!is.null(background)) plot <- with_background(plot, background)
   name <- strip_known_extension(name)
   dir.create(dirname(name), recursive = TRUE, showWarnings = FALSE)
   paths <- paste0(name, ".", formats)
@@ -171,12 +180,24 @@ hl_save <- function(plot, name, formats = c("pdf", "png"), size = NULL, width_mm
   partials <- hidden_path(paths, "partial")
   on.exit(unlink(partials), add = TRUE)
   for (index in seq_along(formats)) {
-    tryCatch(write_format(plot, partials[index], formats[index], size_mm, dpi, surface, size), error = function(error) {
+    failed <- function(error) {
       stop(sprintf("hairline: writing %s failed: %s", paths[index], conditionMessage(error)), call. = FALSE)
-    })
+    }
+    tryCatch(write_format(plot, partials[index], formats[index], size_mm, dpi, surface, size, download),
+             error = failed)
   }
   move_into_place(partials, paths)
   invisible(paths)
+}
+
+# The plot on the `background` it is saved with: the frame draws its own surface over the device's, so the colour
+# (or none, for "transparent") goes into the plot's settings and theme.
+with_background <- function(plot, background) {
+  settings <- plot@meta$hairline_settings %||% hl_settings()
+  settings$background <- background
+  plot@meta$hairline_settings <- settings
+  fill <- if (identical(background, "transparent")) NA else background
+  plot + ggplot2::theme(plot.background = ggplot2::element_rect(fill = fill, colour = NA))
 }
 
 # A hidden sibling for each file while it is written or backed up, named so it never meets an existing file.
@@ -211,9 +232,9 @@ move_into_place <- function(partials, paths) {
 }
 
 # A result's figure in each format (none without a figure) and its table as name.csv. As Python's Result.save().
-save_result <- function(result, name, formats, size, width_mm, height_mm, dpi, background) {
+save_result <- function(result, name, formats, size, width_mm, height_mm, dpi, background, download = TRUE) {
   paths <- if (is.null(result$figure)) character() else
-    hl_save(result$figure, name, formats, size, width_mm, height_mm, dpi, background)
+    hl_save(result$figure, name, formats, size, width_mm, height_mm, dpi, background, download)
   table <- paste0(strip_known_extension(name), ".csv")
   dir.create(dirname(table), recursive = TRUE, showWarnings = FALSE)
   utils::write.csv(result$table, table, row.names = FALSE, fileEncoding = "UTF-8")

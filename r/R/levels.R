@@ -139,6 +139,7 @@ hl_levels <- function(data, time, count = NULL, end = NULL, by = NULL, bin = NUL
                       spans = NULL, colors = NULL, dimension = NULL, key_title = NULL, title = NULL, subtitle = NULL,
                       caption = NULL, size = "double") {
   check_columns(data, c(time, count, end, by))
+  check_present(data, time, "levels")
   if (is.null(count) == is.null(end)) {
     stop("hairline: levels: give count = (counts at times) or end = (intervals), not both", call. = FALSE)
   }

@@ -11,3 +11,20 @@ without_pdf_font_warning <- function(expr) {
     if (grepl("hl_install_font", conditionMessage(warning), fixed = TRUE)) invokeRestart("muffleWarning")
   })
 }
+
+# Evaluates `code` without the warning that a chi-squared table is sparse, which tests on tiny tables expect.
+quiet_sparse <- function(code) {
+  withCallingHandlers(code, warning = function(warning) {
+    if (grepl("expected counts of", conditionMessage(warning), fixed = TRUE)) invokeRestart("muffleWarning")
+  })
+}
+
+# The notice that spread and ridgeline will write the n by default is expected of the tests that pin today's figures:
+# it counts as given already. Tests of the notices themselves start from a fresh session with fresh_deprecations().
+hairline_state$deprecations <- c("spread show_n", "ridgeline show_n")
+
+fresh_deprecations <- function(env = parent.frame()) {
+  before <- hairline_state$deprecations
+  hairline_state$deprecations <- NULL
+  withr::defer(hairline_state$deprecations <- before, envir = env)
+}

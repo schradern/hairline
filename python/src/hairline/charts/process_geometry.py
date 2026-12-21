@@ -58,15 +58,16 @@ def stage_layout(spec: dict, box: Box, measure: Measure, rules: dict, base: floa
 def section_places(section: dict, layout: dict, top: float, measure: Measure, style: dict,
                    rules: dict) -> tuple[list[dict], list[tuple[float, float]]]:
     """Each step's box and wrapped name, and each lane's top and height: as tall as its tallest box (or name)."""
-    base, pad = style["base"], rules["box_pad"] * style["base"]
+    pad = rules["box_pad"] * style["base"]
     lines = [fit_lines(step["name"], layout["width"] - 2 * pad, measure, "process", "step") for step in
              section["steps"]]
     heights = [block(len(names), style) + 2 * pad for names in lines]
     spans, places = [], [None] * len(section["steps"])
+    pads = lane_pads(section, len(layout["names"]), style, rules)
     for lane, names in enumerate(layout["names"]):
         boxes = [heights[index] for index, step in enumerate(section["steps"]) if step["lane"] == lane]
         tall = max([block(len(names), style) + 2 * pad, block(1, style) + 2 * pad, *boxes])
-        height = tall + 2 * rules["lane_pad"] * base
+        height = tall + 2 * pads[lane]
         centre = top + height / 2
         for index, step in enumerate(section["steps"]):
             if step["lane"] == lane:
@@ -79,15 +80,35 @@ def section_places(section: dict, layout: dict, top: float, measure: Measure, st
     return places, spans
 
 
+def lane_pads(section: dict, count: int, style: dict, rules: dict) -> list[float]:
+    """Each lane's room above and below its steps: the lane pad, or more in the upper lane of a labelled flow
+    within a stage, so its label stands between the step and the lane rule, not on the rule. Same in R."""
+    base, size = style["base"], style["sizes"]["label"]
+    pads = [rules["lane_pad"] * base] * count
+    room = (style["cap_height"] + 2 * style["descender"]) * size + 2 * rules["halo_pad"] * base + \
+        rules["label_pad"] * base
+    for flow in section["flows"]:
+        source, target = section["steps"][flow["source"]], section["steps"][flow["target"]]
+        if flow["label"] and source["stage"] == target["stage"] and source["lane"] != target["lane"]:
+            upper = min(source["lane"], target["lane"])
+            pads[upper] = max(pads[upper], room)
+    return pads
+
+
 def centred_lines(lines: list[str], x: float, centre: float, style: dict, color: str, align: str) -> list[dict]:
     first = centre - block(len(lines), style) / 2 + style["cap_height"] * style["sizes"]["label"]
     return [text(x, first + index * line_height(style, "label"), content, "label", color, align)
             for index, content in enumerate(lines)]
 
 
+def lane_edges(spans: list[tuple[float, float]]) -> list[float]:
+    """The heights of the hairlines between and around the lanes."""
+    return [top for top, _ in spans] + [spans[-1][0] + spans[-1][1]]
+
+
 def lane_shapes(spans: list[tuple[float, float]], names: list[list[str]], box: Box, style: dict) -> list[dict]:
     """A hairline above each lane and below the last, the lane's name at the left, centred on the lane."""
-    edges = [top for top, _ in spans] + [spans[-1][0] + spans[-1][1]]
+    edges = lane_edges(spans)
     shapes = [{"kind": "line", "points": [[box.x, y], [box.x + box.width, y]], "color": style["neutral"]["axis"],
                "width": style["grid"], "role": "lane_rule"} for y in edges]
     for (top, height), lines in zip(spans, names, strict=True):
@@ -174,7 +195,7 @@ def process_drawing(spec: dict, box: Box, measure: Measure, style: dict) -> list
         for flow in section["flows"]:
             source = places[flow["source"]]
             shapes += flow_label(flow, source, places[flow["target"]], measure, style, rules,
-                                 label_offset(source, rules, base))
+                                 label_offset(source, rules, base), lane_edges(spans))
         top = spans[-1][0] + spans[-1][1]
         if section["notes"]:
             notes, top = note_shapes(section["notes"], top + rules["notes_gap"] * base, box, measure, style, rules,

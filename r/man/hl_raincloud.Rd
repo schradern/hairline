@@ -32,7 +32,8 @@ hl_raincloud(
   summary = NULL,
   stats = character(),
   compare = NULL,
-  reference_legend = FALSE
+  reference_legend = FALSE,
+  panel_columns = NULL
 )
 }
 \arguments{
@@ -73,7 +74,7 @@ lines, e.g. \code{c(Target = 0.9)}.}
 
 \item{facet}{Column whose values each get a panel.}
 
-\item{columns}{Panels per row with \code{facet} (two by default).}
+\item{columns}{Old name of \code{panel_columns}; it works until hairline 0.7, with a warning.}
 
 \item{summary}{The marks at the box's place: any of \code{"median"} (a tick), \code{"mean"} (an open diamond), \code{"iqr"}
 (the box), \code{"range"} (a thin line), \code{"sd"} and \code{"ci"} (the mean's SD or 95\% CI as a slim bar); one bar at
@@ -87,6 +88,8 @@ its 95\% CI and p; the caption names the test, which follows the centre as in \c
 
 \item{reference_legend}{Name the labelled reference in the legend row, as a dashed entry, instead of at its
 line; one labelled reference at most.}
+
+\item{panel_columns}{Panels per row with \code{facet} (two by default).}
 }
 \value{
 A ggplot with the hairline frame.

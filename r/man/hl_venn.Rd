@@ -17,7 +17,7 @@ hl_venn(
 \arguments{
 \item{data}{A named list of member vectors, or a data frame with one row per member.}
 
-\item{columns}{For a data frame, the membership columns (TRUE/FALSE or 0/1).}
+\item{columns}{For a data frame, the membership columns (TRUE/FALSE or 0/1); by default every column.}
 
 \item{title, subtitle, caption}{Frame texts; the title defaults to the set names.}
 

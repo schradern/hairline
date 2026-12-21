@@ -8,6 +8,7 @@ from __future__ import annotations
 import math
 
 from hairline.charts.donut_geometry import Measure, text
+from hairline.charts.wrapping import TOLERANCE
 
 
 def corner(before: list[float], vertex: list[float], after: list[float], radius: float,
@@ -79,9 +80,9 @@ def path(source: dict, target: dict, cells: set, turns: list[float], where: str)
 
 
 def flow_label(flow: dict, source: dict, target: dict, measure: Measure, style: dict, rules: dict,
-               offset: float) -> list[dict]:
+               offset: float, edges: list[float]) -> list[dict]:
     """The flow's label in muted text on a surface halo, so a line or rule behind it stays quiet: above where it
-    leaves its step, or right of a flow within a stage."""
+    leaves its step, or right of a flow within a stage, between the lane rules it crosses (`edges`)."""
     if not flow["label"]:
         return []
     base, size = style["base"], style["sizes"]["label"]
@@ -89,7 +90,7 @@ def flow_label(flow: dict, source: dict, target: dict, measure: Measure, style: 
     if source["stage"] == target["stage"]:
         low, high = sorted((source["bottom"], target["top"]) if target["lane"] > source["lane"]
                            else (target["bottom"], source["top"]))
-        x, y = source["cx"] + pad, (low + high) / 2 + style["cap_height"] * size / 2
+        x, y = source["cx"] + pad, label_middle(low, high, edges, style, halo) + style["cap_height"] * size / 2
     else:
         x, y = source["right"] + pad + offset, source["cy"] - pad - style["descender"] * size
     left, right = x - halo, x + measure(flow["label"], "label") + halo
@@ -97,6 +98,21 @@ def flow_label(flow: dict, source: dict, target: dict, measure: Measure, style: 
     return [{"kind": "polygon", "points": [[left, upper], [right, upper], [right, lower], [left, lower]],
              "fill": style["neutral"]["surface"], "role": "halo"},
             {**text(x, y, flow["label"], "label", style["neutral"]["muted"]), "part": "flow_label"}]
+
+
+def label_middle(low: float, high: float, edges: list[float], style: dict, halo: float) -> float:
+    """Where a vertical flow's label centres its cap height: in the widest stretch between the steps that no lane
+    rule crosses, when the label and its halo fit there; otherwise halfway between the steps, as when no rule
+    lies between them. Same in R."""
+    cuts = sorted(edge for edge in edges if low < edge < high)
+    if not cuts:
+        return (low + high) / 2
+    pieces = list(zip([low, *cuts], [*cuts, high], strict=True))
+    start, end = max(pieces, key=lambda piece: piece[1] - piece[0])
+    size, middle = style["sizes"]["label"], (start + end) / 2
+    fits = middle - style["cap_height"] * size / 2 - halo >= start - TOLERANCE and \
+        middle + (style["cap_height"] / 2 + style["descender"]) * size + halo <= end + TOLERANCE
+    return middle if fits else (low + high) / 2
 
 
 def flow_shapes(flow: dict, places: list[dict], cells: set, turns: list[float], style: dict, rules: dict,

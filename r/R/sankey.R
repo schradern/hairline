@@ -109,7 +109,7 @@ hl_sankey <- function(data, columns, value = NULL, title = NULL, subtitle = NULL
   data <- counted$data
   value <- counted$value
   title <- title %||% titled("from_to", value = humanise(value), source = joined(columns[1]),
-                                  target = joined(columns[length(columns)]))
+                             target = joined(columns[length(columns)]))
   spec <- sankey_spec(data, columns, value, color_by, headings %||% humanise(columns), colors)
   plot <- ggplot2::ggplot() + ggplot2::geom_blank() +
     ggplot2::labs(title = title, subtitle = subtitle, caption = caption, x = NULL, y = NULL) +

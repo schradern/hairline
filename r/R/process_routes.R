@@ -80,7 +80,7 @@ process_path <- function(source, target, cells, turns, where) {
 
 # The flow's label in muted text on a surface halo: above where it leaves its step, or right of a flow within a
 # stage. As Python's flow_label().
-process_flow_label <- function(flow, source, target, measure, style, rules, offset) {
+process_flow_label <- function(flow, source, target, measure, style, rules, offset, edges) {
   if (!nzchar(flow$label)) return(list())
   size <- style$sizes$label
   pad <- rules$label_pad * style$base
@@ -88,7 +88,7 @@ process_flow_label <- function(flow, source, target, measure, style, rules, offs
   if (source$stage == target$stage) {
     ends <- sort(if (target$lane > source$lane) c(source$bottom, target$top) else c(target$bottom, source$top))
     x <- source$cx + pad
-    y <- mean(ends) + style$cap_height * size / 2
+    y <- process_label_middle(ends[1], ends[2], edges, style, halo) + style$cap_height * size / 2
   } else {
     x <- source$right + pad + offset
     y <- source$cy - pad - style$descender * size
@@ -100,6 +100,21 @@ process_flow_label <- function(flow, source, target, measure, style, rules, offs
   list(list(kind = "polygon", points = rbind(c(left, upper), c(right, upper), c(right, lower), c(left, lower)),
             fill = style$neutral$surface, role = "halo"),
        c(shape_text(x, y, flow$label, "label", style$neutral$muted), part = "flow_label"))
+}
+
+# Where a vertical flow's label centres its cap height: in the widest stretch between the steps that no lane rule
+# crosses, when the label and its halo fit there; otherwise halfway between the steps. As Python's label_middle().
+process_label_middle <- function(low, high, edges, style, halo) {
+  cuts <- sort(edges[edges > low & edges < high])
+  if (length(cuts) == 0) return((low + high) / 2)
+  starts <- c(low, cuts)
+  ends <- c(cuts, high)
+  best <- which.max(ends - starts)
+  size <- style$sizes$label
+  middle <- (starts[best] + ends[best]) / 2
+  fits <- middle - style$cap_height * size / 2 - halo >= starts[best] - wrap_tolerance &&
+    middle + (style$cap_height / 2 + style$descender) * size + halo <= ends[best] + wrap_tolerance
+  if (fits) middle else (low + high) / 2
 }
 
 # A flow's line and head: faint, in the accent and thicker when highlighted, dashed when tentative. As Python's

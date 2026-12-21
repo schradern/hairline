@@ -62,7 +62,7 @@ def missing_sentence(study: Study, found: dict, locale: str) -> str:
 
 
 def counts_sentence(study: Study, groups: list[Stratum], by: str | None, locale: str) -> str:
-    """'412 patients.', or by group: '412 patients; by sex, 181 Female and 231 Male. 3 without a sex are in
+    """'412 patients.', or by group: '412 patients; by sex, 181 Female and 231 Male. 3 with no sex are in
     Overall only.'"""
     total = counted_text(len(study.data), study.nouns_in(locale))
     if by is None:

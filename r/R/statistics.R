@@ -1,13 +1,15 @@
 # Tests and fits the charts compute from raw data; base R where it has them, and a log-rank test that matches
 # survival::survdiff without depending on it. The Python package computes the same values.
 
-# Two-sided Wilcoxon rank-sum p by the normal approximation with tie and continuity correction, as
-# wilcox.test(exact = FALSE, correct = TRUE) defines it, with both tails from pnorm(-|z|): wilcox.test() itself returns
-# 0 for a far tail in one order of the samples and not the other. NA when every value ties (the test is undefined).
+# Two-sided Wilcoxon rank-sum p as wilcox.test() gives it (R 4.6 with ties): exact for two samples below 50, given
+# their ties (rank_sum.R); otherwise the normal approximation with tie and continuity correction, both tails from
+# pnorm(-|z|): wilcox.test() itself returns 0 for a far tail in one order of the samples and not the other. NA when
+# every value ties (the test is undefined).
 rank_sum_p <- function(first, second) {
   if (length(unique(c(first, second))) < 2) return(NA_real_)
   count_x <- length(first)
   count_y <- length(second)
+  if (exact_applies(count_x, count_y)) return(exact_p(first, second))
   total <- count_x + count_y
   ranks <- rank(c(first, second))
   ties <- as.numeric(table(ranks))
@@ -85,7 +87,10 @@ pearson_test <- function(x, y, method = "pearson") {
 egger_p <- function(estimate, se) {
   if (length(se) < 3 || length(unique(se)) < 2) return(NA_real_)
   model <- stats::lm(I(estimate / se) ~ I(1 / se))
-  p <- suppressWarnings(summary(model)$coefficients[1, 4])
+  fit <- suppressWarnings(summary(model))
+  # A perfect fit leaves no residual to test against; float noise (1e-17) is none either.
+  if (fit$sigma <= 1e-12 * max(abs(estimate / se))) return(NA_real_)
+  p <- fit$coefficients[1, 4]
   if (is.finite(p)) p else NA_real_
 }
 
@@ -132,6 +137,15 @@ contingency_test <- function(counts) {
                 p = stats::fisher.test(counts)$p.value))
   }
   c(list(method = "Chi-squared"), chi_square_test(counts))
+}
+
+# The cells of a table of counts whose expected count is below 5, and all its cells, after dropping categories and
+# groups without any count.
+sparse_cells <- function(counts) {
+  counts <- as.matrix(counts)
+  counts <- counts[rowSums(counts) > 0, colSums(counts) > 0, drop = FALSE]
+  expected <- outer(rowSums(counts), colSums(counts)) / sum(counts)
+  c(below = sum(expected < sparse_expected), cells = length(expected))
 }
 
 chi_square_test <- function(counts) {

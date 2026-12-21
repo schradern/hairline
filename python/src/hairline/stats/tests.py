@@ -7,30 +7,21 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from hairline.stats.distributions import chi2_sf, t_cdf, t_quantile
-
-
-def ranks(values: Sequence[float]) -> np.ndarray:
-    """Ranks with ties sharing their average rank."""
-    data = np.asarray(values, dtype=float)
-    order = np.argsort(data, kind="mergesort")
-    result = np.empty(len(data))
-    position = 0
-    while position < len(data):
-        end = position
-        while end + 1 < len(data) and data[order[end + 1]] == data[order[position]]:
-            end += 1
-        result[order[position:end + 1]] = (position + end) / 2 + 1
-        position = end + 1
-    return result
+from hairline.stats.distributions import chi2_sf, t_quantile, t_two_sided
+from hairline.stats.rank_sum import exact_applies, exact_p, ranks
 
 
 def rank_sum_test(first: Sequence[float], second: Sequence[float]) -> dict:
-    """Two-sided Wilcoxon rank-sum test: W (as R's wilcox.test) and p, normal approximation with tie and continuity
-    correction; p is NaN when every value ties, which leaves the test undefined (as R's wilcox.test)."""
+    """Two-sided Wilcoxon rank-sum test: W and p as R's wilcox.test gives them (R 4.6 with ties). Exact for two
+    samples below 50, given their ties; otherwise the normal approximation with tie and continuity correction. p is
+    NaN when every value ties, which leaves the test undefined."""
     count_x, count_y = len(first), len(second)
     combined = ranks(list(first) + list(second))
     statistic = float(combined[:count_x].sum() - count_x * (count_x + 1) / 2)
+    if len(np.unique(combined)) < 2:
+        return {"statistic": statistic, "p": math.nan}
+    if exact_applies(count_x, count_y):
+        return {"statistic": statistic, "p": exact_p(first, second)}
     total = count_x + count_y
     _, ties = np.unique(combined, return_counts=True)
     sigma = math.sqrt(count_x * count_y / 12 * ((total + 1) - (ties ** 3 - ties).sum() / (total * (total - 1))))
@@ -113,7 +104,10 @@ def pearson(x: Sequence[float], y: Sequence[float]) -> tuple[float, float]:
     if abs(r) >= 1:
         return r, 0.0
     statistic = r * math.sqrt((count - 2) / (1 - r * r))
-    return r, 2 * (1 - t_cdf(abs(statistic), count - 2))
+    return r, t_two_sided(statistic, count - 2)
+
+
+PERFECT_FIT = 1e-12
 
 
 def spearman(x: Sequence[float], y: Sequence[float]) -> tuple[float, float]:
@@ -129,9 +123,10 @@ def egger(estimate: Sequence[float], se: Sequence[float]) -> float:
     precision, standardised = 1 / se, np.asarray(estimate, dtype=float) / se
     fit = linear_fit(precision, standardised)
     intercept_se = fit["residual"] * math.sqrt(1 / fit["count"] + fit["mean_x"] ** 2 / fit["spread"])
-    if intercept_se == 0:
+    # A perfect fit leaves no residual to test against; float noise (1e-17) is none either.
+    if fit["residual"] <= PERFECT_FIT * float(np.abs(standardised).max()):
         return math.nan
-    return 2 * (1 - t_cdf(abs(fit["intercept"] / intercept_se), fit["count"] - 2))
+    return t_two_sided(fit["intercept"] / intercept_se, fit["count"] - 2)
 
 
 def kruskal_test(samples: Sequence[Sequence[float]]) -> dict:
@@ -199,6 +194,15 @@ def contingency_test(counts: Sequence[Sequence[float]]) -> dict | None:
     if observed.shape == (2, 2) and (expected < SPARSE_EXPECTED).any():
         return {"method": "Fisher's exact test", "statistic": math.nan, "df": None, "p": fisher_exact(observed)}
     return {"method": "Chi-squared", **chi_square_test(observed)}
+
+
+def sparse_cells(counts: Sequence[Sequence[float]]) -> tuple[int, int]:
+    """The cells of a table of counts whose expected count is below 5, and all its cells, after dropping categories
+    and groups without any count."""
+    observed = np.asarray(counts, dtype=float)
+    observed = observed[observed.sum(axis=1) > 0][:, observed.sum(axis=0) > 0]
+    expected = np.outer(observed.sum(axis=1), observed.sum(axis=0)) / observed.sum()
+    return int((expected < SPARSE_EXPECTED).sum()), int(expected.size)
 
 
 def chi_square(counts: Sequence[Sequence[float]]) -> float:

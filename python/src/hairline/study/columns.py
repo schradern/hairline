@@ -12,27 +12,72 @@ from hairline.numbers import word
 NUMBER = re.compile(r"^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$")
 
 
+def is_blank(value: object) -> bool:
+    return isinstance(value, str) and not value.strip()
+
+
 def is_missing(series: pd.Series) -> pd.Series:
-    """Missing: NA/NaN/None, or text that is empty after stripping spaces."""
-    blank = series.map(lambda value: isinstance(value, str) and not value.strip())
-    return series.isna() | blank.astype(bool)
+    """Missing: NA/NaN/None, or text that is empty after stripping spaces. Only text can be blank, so numbers and
+    dates are read by their NA alone, and text once per distinct value."""
+    missing = series.isna()
+    if isinstance(series.dtype, pd.CategoricalDtype):
+        blank = [name for name in series.cat.categories if is_blank(name)]
+        return missing | series.isin(blank) if blank else missing
+    if not (pd.api.types.is_object_dtype(series) or pd.api.types.is_string_dtype(series)):
+        return missing
+    texts = per_value(series, is_blank)
+    return missing | (texts.astype(bool) if texts is not None else series.map(is_blank).astype(bool))
+
+
+# Columns of one kind of value, which hashing keeps apart exactly as level_text() writes them apart.
+ONE_KIND = ("string", "boolean", "integer", "floating", "mixed-integer-float", "empty", "datetime", "date")
+
+
+def per_value(series: pd.Series, function) -> pd.Series | None:
+    """`function` of every non-missing value, called once per distinct value; None where hashing could merge values
+    the function tells apart (True beside 1 hash alike but read 'Yes' and '1') or cannot hash them. Missing values
+    get None."""
+    if pd.api.types.infer_dtype(series, skipna=True) not in ONE_KIND:
+        return None
+    try:
+        codes, uniques = pd.factorize(series, use_na_sentinel=True)
+    except TypeError:
+        return None
+    results = np.empty(len(uniques) + 1, dtype=object)
+    results[:-1] = [function(value) for value in uniques]
+    return pd.Series(results[codes], index=series.index, dtype=object)
 
 
 def level_text(value: object) -> str:
-    """A category as text: booleans as Yes/No; floats with 15 significant digits, never in scientific notation,
-    whole ones without '.0' and -0 as 0 (as in R)."""
+    """A category as text: booleans as Yes/No; floats with 15 significant digits (17 from 1e15, where whole numbers
+    such as ids need them to stay apart), never in scientific notation, whole ones without '.0' and -0 as 0 (as in
+    R)."""
     if isinstance(value, (bool, np.bool_)):
         return word("yes") if value else word("no")
     if isinstance(value, (float, np.floating)) and np.isfinite(value):
-        return np.format_float_positional(float(value) + 0.0, precision=15, unique=False, fractional=False,
+        digits = 17 if abs(value) >= 1e15 else 15
+        return np.format_float_positional(float(value) + 0.0, precision=digits, unique=False, fractional=False,
                                           trim="-")
     return str(value)
+
+
+def level_texts(series: pd.Series) -> pd.Series:
+    """level_text() of every value, as `series.map(level_text)` gives it, computed once per distinct value."""
+    if isinstance(series.dtype, pd.CategoricalDtype):
+        return series.map(level_text)
+    texts = per_value(series, level_text)
+    if texts is None:
+        return series.map(level_text)
+    missing = series.isna().to_numpy()
+    if missing.any():
+        texts[missing] = series[missing].map(level_text)
+    return texts
 
 
 def levels(series: pd.Series, ordered: bool = True) -> list[str]:
     """Non-missing categories: a categorical column's own order; otherwise sorted (as numbers when all are
     numbers, else by code point, as R's radix sort); with `ordered=False`, order of first appearance."""
-    present = list(dict.fromkeys(level_text(value) for value in series[~is_missing(series)]))
+    present = list(dict.fromkeys(level_texts(series[~is_missing(series)])))
     if isinstance(series.dtype, pd.CategoricalDtype):
         return [name for name in map(level_text, series.cat.categories) if name in present]
     if not ordered:

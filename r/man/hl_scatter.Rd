@@ -29,7 +29,8 @@ hl_scatter(
   facet = NULL,
   columns = NULL,
   reference_legend = FALSE,
-  density = FALSE
+  density = FALSE,
+  panel_columns = NULL
 )
 }
 \arguments{
@@ -73,7 +74,7 @@ lines, e.g. \code{c(Target = 0.9)}.}
 
 \item{facet}{Column whose values each get a panel.}
 
-\item{columns}{Panels per row with \code{facet} (two by default).}
+\item{columns}{Old name of \code{panel_columns}; it works until hairline 0.7, with a warning.}
 
 \item{reference_legend}{Name the labelled reference in the legend row, as a dashed entry, instead of at its
 line; one labelled reference at most.}
@@ -83,6 +84,8 @@ hexagons instead of drawing them, each coloured by its count in the bins of
 the ramp \code{colors} and keyed in the legend row, the fit on top; for clouds
 too dense to read point by point. It counts every point together, so it
 takes no \code{by}.}
+
+\item{panel_columns}{Panels per row with \code{facet} (two by default).}
 }
 \value{
 A ggplot with the hairline frame.

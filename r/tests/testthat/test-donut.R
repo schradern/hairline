@@ -85,3 +85,12 @@ test_that("a folded Other slice uses the scheme's context grey", {
   expect_equal(other$name, "Other")
   expect_equal(other$color, hl_tokens()$focus$context_dark)
 })
+
+test_that("a leader keeps its corner off the ring", {
+  entry <- list(anchor = c(-5, -102), knee = c(-6, -110))
+  direct <- leader_points(entry, -108, c(0, 0), 100, -130, -110)
+  expect_equal(unname(direct), rbind(c(-5, -102), c(-6, -108), c(-130, -108)))
+  pushed <- leader_points(entry, -60, c(0, 0), 100, -130, -110)
+  expect_equal(unname(pushed), rbind(c(-5, -102), c(-6, -110), c(-110, -110), c(-110, -60), c(-130, -60)))
+  expect_true(clear_of_ring(pushed, c(0, 0), 100))
+})

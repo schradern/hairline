@@ -35,7 +35,13 @@ packages = ["src/hairline"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-filterwarnings = ["error::DeprecationWarning:hairline"]
+# An argument's old name inside hairline or its tests is an error; the notice that spread and ridgeline will write
+# the n by default is expected of the tests that pin today's figures.
+filterwarnings = [
+    "error::DeprecationWarning:hairline",
+    "error:hairline.* is now .*:FutureWarning",
+    "ignore:hairline.*from hairline 0.7 it writes each group's n:FutureWarning",
+]
 
 [tool.ruff]
 line-length = 120

@@ -33,7 +33,8 @@ def test_welch_matches_t_test_and_the_shift_its_rank_interval():
     found = shift(np.array([4.1, 5.3, 6.0, 6.2, 7.7, 8.4, 9.1, 10.5]), np.array([2.2, 3.1, 3.9, 4.4, 5.0, 5.8, 6.6]))
     # R: wilcox.test(..., conf.int = TRUE) gives the same shift and interval here
     assert (found["estimate"], found["low"], found["high"]) == pytest.approx((2.65, 0.3, 5.2))
-    assert found["p"] == pytest.approx(0.0240277, abs=1e-7)
+    # 8 and 7 values without ties: the exact test, 2 * 66 / choose(15, 7)
+    assert found["p"] == pytest.approx(0.0205128205, abs=1e-9)
 
 
 def test_compare_names_a_group_or_adjacent():

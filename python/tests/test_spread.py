@@ -108,7 +108,7 @@ def test_without_numbers_the_plot_reaches_the_right_edge():
 
 def test_spread_at_a_two_column_width_keeps_its_plot(narrow_context):
     hl.use(brand=False)
-    figure = hl.spread(nights(), "Night", "speed", axis_title="Response speed (1/s)", title="Response speed by night")
+    figure = hl.spread(nights(), "Night", "speed", x_title="Response speed (1/s)", title="Response speed by night")
     assert figure.figure.get_size_inches()[0] * 25.4 == pytest.approx(75)
     ticks = [shape for shape in figure.shapes if shape.get("part") == "tick"]
     assert [shape["x"] for shape in ticks] == sorted(shape["x"] for shape in ticks)

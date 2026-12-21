@@ -42,7 +42,8 @@ welch_difference <- function(first, second) {
 }
 
 # Hodges-Lehmann shift (first minus second): the median of every pairwise difference, its distribution-free 95% CI
-# from the order statistics of those differences (normal approximation, as Bauer 1972), and the rank-sum p.
+# between two of those differences (Bauer 1972) and the rank-sum p. As wilcox.test(), the interval is exact for two
+# samples below 50, else from the normal approximation; samples too small for a 95% interval have none.
 shift_difference <- function(first, second) {
   pairs <- length(first) * length(second)
   p <- rank_sum_p(first, second)
@@ -51,7 +52,13 @@ shift_difference <- function(first, second) {
   }
   differences <- sort(as.vector(outer(first, second, "-")))
   estimate <- stats::median(differences)
-  rank <- floor(pairs / 2 - stats::qnorm(0.975) * sqrt(pairs * (length(first) + length(second) + 1) / 12))
+  exact <- exact_applies(length(first), length(second))
+  if (exact && rank_sum_tied(first, second)) {
+    limits <- tied_interval(first, second, differences)
+    return(list(estimate = estimate, low = limits[1], high = limits[2], p = p))
+  }
+  rank <- if (exact) rank_sum_interval_rank(length(first), length(second)) else
+    floor(pairs / 2 - stats::qnorm(0.975) * sqrt(pairs * (length(first) + length(second) + 1) / 12))
   if (rank < 1) return(list(estimate = estimate, low = NaN, high = NaN, p = p))
   list(estimate = estimate, low = differences[rank], high = differences[pairs - rank + 1], p = p)
 }

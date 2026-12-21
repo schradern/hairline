@@ -1,3 +1,138 @@
+# hairline (development version)
+
+Fixes from an audit of both packages: charts that stopped on ordinary data, a label that could switch off a
+page's tooltips, and tooltips the keyboard and touch could not read. Three argument names line up across the charts;
+the old ones keep working until 0.7, with a warning. Existing calls keep their output, except where noted below
+(saving to a name that ends in a format, and small-sample p values).
+
+## Faster on large data
+
+The same figures, files and texts, in a fraction of the time on large data (measured on an Apple M4 Pro):
+
+* The HTML export writes numbers for all tooltips at once and its JSON column by column (jsonlite dispatched per
+  value): 100,000 points of a scatter plot in 6.8 s, were 26 s; a Kaplan–Meier curve of 100,000 rows in 6 s, was
+  37 s, whose step path had been built point by point.
+* `hl_timeseries()` of 100,000 rows draws in 1.3 s, was 6.8 s.
+* A drawn chart's long runs of cells are one grob: a 150 × 150 heatmap saves as PNG in 1.4 s, was 5 s, pixel for
+  pixel the same.
+* The HTML export rounds lines and outlines to 0.01 pt like every other position (they kept 15 digits), which
+  makes their pages smaller.
+
+## Deprecations
+
+Each old form still works until hairline 0.7 and gives a warning of class `hairline_deprecation` that names the new
+one (once per session, as R repeats a warning on every call).
+
+* `columns =` for the panels per row is now `panel_columns =` on `hl_bars`, `hl_scatter`, `hl_raincloud` and
+  `hl_ridgeline`: other charts take `columns =` for data columns (a spread's extra numbers, a correlation's
+  variables, a Venn diagram's sets). Giving both is an error.
+* `axis_title =` is now `x_title =` on `hl_spread` and `hl_likert`, as on every other chart.
+* `hl_spread` and `hl_ridgeline` will write each group's n by default from 0.7, as raincloud, Likert and the dot
+  plot do. Until then a call without `show_n =` leaves it out and says so; `show_n = FALSE` keeps today's figure. A
+  spread whose `stats` hold `"n"` looks the same either way and does not warn. Bars keep it off: their labels are
+  the counts.
+* `colors =` stays: every chart takes a mapping of names to colours, and a ramp's name where the groups are ordered
+  or the chart draws a scale.
+
+## Fixes
+
+* `hl_ridgeline()` and `hl_raincloud()` hand out colours in the groups' own order (as given, or as the data has
+  them), not in the order a sort draws them: a diagnosis keeps its colour however its ridges are sorted, in every
+  figure of the same data.
+* `hl_correlation()` keeps cells that hold their values: in a short panel (a single column) the cells shrank to the
+  panel's height, and the values ran into each other. The figure now grows to the cells instead.
+* `hl_forest()` writes the weights in whole percent when every one is whole at one decimal: 31 %, not 31.0 %.
+* `hl_process()`: a labelled flow between two lanes of a stage keeps its label off the lane rule; the upper lane
+  makes room for it.
+* Bar value labels sit a fixed distance in pt past the bar end, as in Python: R set them off by a share of the
+  label's own width and height, so a long number stood further from its bar (horizontal bars, 3.8 pt for "68%")
+  and a column's label sat 2.5 pt lower than Python's. The same holds for a cohort profile's shares and the
+  raincloud's comparison labels.
+* X tick labels hang from the tick pad by their line, as in Python, not by their glyphs: they sat 1.4 pt higher.
+* Sankey: a middle column's label takes the place around its node that covers the least of the links (above or
+  below it, centred or ending at either edge), and keeps its surface halo only where a link runs behind the text.
+  The halo cut white notches into the links beside the label.
+* Donut and chord: a label pushed past its segment's height (labels spread apart near the top or bottom) keeps its
+  leader off the ring: the leader runs out at the segment's height and turns beyond the ring. It crossed the
+  neighbouring segment.
+* Plots composed with `hl_rows()` (and a cohort profile's tiles) keep room for their panels' y labels to stand
+  apart, as a single plot and the Python figure do: their panels could be squeezed a point below it.
+* `hl_profile()`: a histogram's count axis ends at the round tick above its tallest bar; it stopped 5 % above it, so a
+  bar of 73 rose past ticks of 0 to 60.
+* `hl_spread(discrete = TRUE)` counts its axis in whole steps: a rating from 1 to 10 no longer reads 0.0, 2.5, 5.0.
+* An HTML report takes its language from its first figure, for its `lang` and its default title ("Bericht"); it
+  took the session's, so a German report written in an English session was marked English.
+* `hl_save()` without `formats =` writes the format the name ends in: `hl_save(plot, "fig.png")` writes
+  `fig.png` alone, no longer a PDF beside it. A name without a format still writes PDF and PNG; `formats =`
+  given always wins.
+* `hl_dotplot()` leaves out rows without an estimate or limit and names them in the caption ("Not shown (no
+  value): B, C."), where one such row stopped the chart; `order =` and `highlight =` may still name them.
+* The Wilcoxon rank-sum test is exact for two groups of fewer than 50 values each, with or without ties, and so
+  is the Hodges–Lehmann interval, as `wilcox.test()` computes them in R 4.6, on every supported R version; a larger
+  group keeps the normal approximation with tie and continuity correction. **p values of small samples change**:
+  3 against 4 fully separated values read p = 0.057 (was 0.052), 2 against 2 p = 0.33 (was 0.25). This reaches
+  `hl_compare()`, `compare =` on spread, dot plot, raincloud and ridgeline, and raincloud's `comparisons =`.
+* `hl_bars(facet = )`: a panel may lack a category the others have. Years and other numbered categories are
+  ordered over all panels, so a group without 2023 was refused for an `order` nobody gave ("order names '2023',
+  which is not a group"); a given `order` may now name a category one panel lacks, and one that leaves a panel
+  empty says so.
+* Empty data is named instead of crashed on: `hl_likert()` without a rating, `hl_lanes()`, `hl_levels()` and
+  `hl_swimlanes()` without a row read "no values to draw"; `hl_swimlanes()` names a row without a name.
+* Errors name the chart that was called: a dot plot's rows no longer report as "forest", a waffle's or
+  partition's as "donut"; "a arcs diagram" reads "arcs draws flows between different groups".
+* A misspelt colour in `colors =` is named with its group, and `hl_timeseries(partial = )` names a key that is not
+  an x value.
+* HTML export: a label holding `<!--<script` no longer swallows the page's script (no tooltip worked, without an
+  error); the targets are written with `<` escaped.
+* HTML export: points under a "Linear fit" header are named by the figure's title in their tooltip, not
+  "Linear fit: 2.6, 1.9".
+* `hl_compare()` writes "Median (IQR)" and the test's name in the session's locale, in its text and `values$test`.
+* `hl_study()` refuses data that is not a data frame or has two columns of one name (the first was used silently).
+* `hl_profile(by = )`: "1 with no arm is in Overall only", no longer "without a arm".
+* `hl_save(background = )`: a colour and `"transparent"` take effect; the frame drew its own surface over both. In
+  the HTML export the page, the veil over the other series and the tooltip take that background.
+* HTML export: the page names the language the plot was made in, not the session's at the time of saving; two
+  series without a name highlight together, as in Python.
+* Whole numbers from 1e15 (ids stored as numbers) stay apart as group labels and ids; they shared 15 digits.
+* Egger's test is undefined on a fit that is perfect but for float noise, as in Python (it read "p < 0.001").
+
+## Pooling in forest plots
+
+* `hl_forest(pooled = "fixed")` and `pooled = "random"` pool the studies by inverse variance from their 95 %
+  intervals (log scale for ratios), the random-effects tau² by REML as `metafor::rma()` estimates it, and agree
+  with it to 1e-8. The squares take the model's weights unless `weight =` is given, and the caption starts with
+  the heterogeneity in the locale ("Heterogeneity: I² = 31%, τ² = 0.025, p = 0.22": Higgins' I² and the p of
+  Cochran's Q) unless `heterogeneity =` is. A pooled row computed elsewhere is still given as before.
+* A `metafor::rma()` fit writes its heterogeneity in the same words and the session's locale.
+
+## Easier calls
+
+* `hl_compare()` warns when more than a fifth of a table's expected counts are below 5 (Cochran's rule), where the
+  chi-squared test it reports is unreliable; a 2 × 2 table already took Fisher's exact test.
+* `hl_venn(table)` takes every column as a set and `hl_risk_of_bias(table, "study")` every other column as a domain;
+  `columns =` and `domains =` still pick them.
+
+## Tooltips for keyboard, touch and screen readers
+
+* The arrow keys step through a focused series value by value, Home and End jump to its ends, Escape puts the tip
+  away; before, the keyboard reached the first value only. A focused series shows a focus ring.
+* The tip is announced to screen readers as it changes, stays inside the figure at its edges and stays up after a
+  finger lifts, until the next touch elsewhere.
+* **Download data (CSV)** under every HTML figure with tooltips: the values its tooltips show, a row per tooltip
+  with its series and the axis titles as column names (bars: the category and the value), in the figure's number
+  format and locale (semicolons where the comma is the decimal mark). A chart without axes writes each tooltip's
+  text. The file is named after the title; a cell a spreadsheet would run as a formula is quoted. The link is left
+  out in print. `hl_save(..., download = FALSE)` and `hl_report_write(report, path, download = FALSE)` leave it
+  out, for a page that should show the figure alone.
+* A click on a series or a legend entry holds it in view, with the value clicked: the tip can then be read,
+  selected and copied. The next click on it, a click beside the marks or Escape lets go; Enter and the space bar
+  do the same from the keyboard.
+* The legend's entries take the keyboard's focus and highlight their series; the drawing's own texts (every tick
+  label) are left out of the accessibility tree, which reads the figure's description and the series' values; a
+  table's column headings are marked as such.
+* Moving along one series moves its tip without drawing the series again (a scatter of thousands of points drew
+  them on every pointer move).
+
 # hairline 0.5.0
 
 Everything hairline writes itself follows the session's locale: a German session reads German titles,

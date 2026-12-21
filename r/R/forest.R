@@ -86,6 +86,7 @@ forest_checked_pooled <- function(pooled, ratio) {
 
 forest_rows <- function(data, study, estimate, low, high, weight, columns, digits, interval = TRUE) {
   total <- if (is.null(weight)) NULL else sum(data[[weight]])
+  places <- if (is.null(weight)) 0 else weight_places(data[[weight]] / total)
   lapply(seq_len(nrow(data)), function(index) {
     row <- data[index, , drop = FALSE]
     list(study = as.character(row[[study]]), estimate = row[[estimate]], low = row[[low]], high = row[[high]],
@@ -93,8 +94,16 @@ forest_rows <- function(data, study, estimate, low, high, weight, columns, digit
          cells = lapply(unname(columns), function(column) as.character(row[[column]])),
          effect_text = if (interval) hl_format_interval(row[[estimate]], row[[low]], row[[high]], digits) else
            hl_format_number(row[[estimate]], digits),
-         weight_text = if (is.null(weight)) NULL else hl_format_percent(row[[weight]] / total, 1))
+         weight_text = if (is.null(weight)) NULL else hl_format_percent(row[[weight]] / total, places))
   })
+}
+
+# Weights in whole percent when every one is whole at one decimal (31 %, not 31.0 %); one decimal otherwise. As in
+# Python.
+weight_places <- function(shares) {
+  places <- 1
+  percents <- shares * 100
+  if (all(abs(percents - round(percents)) < 0.5 * 10^-places)) 0 else places
 }
 
 forest_spec <- function(data, study, estimate, low, high, weight = NULL, columns = character(), pooled = NULL,
@@ -164,8 +173,8 @@ forest_from_rma <- function(fit) {
                       high = back(effects + spread), weight = unname(stats::weights(fit)))
   list(table = table, ratio = ratio,
        pooled = list(estimate = back(fit$b[1]), low = back(fit$ci.lb), high = back(fit$ci.ub), label = word("pooled")),
-       heterogeneity = sprintf("I\u00b2 = %s %%, tau\u00b2 = %s", hl_format_number(fit$I2, 0),
-                               hl_format_number(fit$tau2, 2)))
+       heterogeneity = heterogeneity_text(if (fit$method %in% c("FE", "EE", "CE")) "fixed" else "random",
+                                          fit$I2 / 100, fit$tau2, fit$QEp))
 }
 
 #' Forest plot
@@ -181,7 +190,11 @@ forest_from_rma <- function(fit) {
 #' @param study,estimate,low,high Columns: study label, effect and its interval limits.
 #' @param weight Column of weights (any scale); squares get areas proportional to it.
 #' @param columns Named character vector of extra text columns, `c("Events / n" = "events")`.
-#' @param pooled `list(estimate = , low = , high = , label = )` for the pooled row.
+#' @param pooled The pooled row: `list(estimate = , low = , high = , label = )` computed elsewhere, or `"fixed"` or
+#'   `"random"` for hairline to pool the studies by inverse variance from their 95% intervals (log scale for
+#'   ratios; random effects with tau^2 by REML, as `metafor::rma()`). Then the squares take the model's weights
+#'   unless `weight` is given, and the caption starts with the heterogeneity (I^2, tau^2, the p of Cochran's Q)
+#'   unless `heterogeneity` is.
 #' @param ratio Effects are ratios (log axis, null line at 1); `FALSE` for differences.
 #' @param favours Two labels for the left and right of the null line.
 #' @param heterogeneity Text put at the start of the caption.
@@ -217,6 +230,13 @@ hl_forest <- function(data, study = "study", estimate = "estimate", low = "low",
     ratio <- converted$ratio
     pooled <- pooled %||% converted$pooled
     heterogeneity <- heterogeneity %||% converted$heterogeneity
+  }
+  if (is.character(pooled)) {
+    found <- pooled_by_model(data, study, estimate, low, high, weight, pooled, ratio)
+    data <- found$data
+    weight <- found$weight
+    pooled <- found$pooled
+    heterogeneity <- heterogeneity %||% found$heterogeneity
   }
   spec <- forest_spec(data, study, estimate, low, high, weight, columns, pooled, ratio, favours,
                       colour = lone_colour(), ...)

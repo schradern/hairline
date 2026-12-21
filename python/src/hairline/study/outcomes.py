@@ -13,7 +13,7 @@ from hairline.charts.kaplan_meier import estimates_from, kaplan_meier
 from hairline.numbers import format_interval, format_number, format_p, word
 from hairline.stats.survival import km_median, median_digits
 from hairline.stats.tests import logrank
-from hairline.study.columns import is_missing, level_text
+from hairline.study.columns import is_missing, level_text, level_texts
 from hairline.study.describe import counted_rows, group_role
 from hairline.study.result import Result, figure_for
 from hairline.study.summaries import left_out_text, listed
@@ -28,7 +28,7 @@ def follow_up_rows(study: Study) -> pd.DataFrame:
     if not study.group:
         return data.assign(**{study.group_key: study.overall})
     data = data[~is_missing(data[study.group])]
-    return data.assign(**{study.group_key: data[study.group].map(level_text)})
+    return data.assign(**{study.group_key: level_texts(data[study.group])})
 
 
 def survival_rows(estimates: list, overall: str) -> tuple[list[list[str]], dict]:

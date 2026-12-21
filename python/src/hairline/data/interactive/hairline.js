@@ -6,6 +6,10 @@
   var data = JSON.parse(root.querySelector("script.hairline-targets").textContent);
   var overlay = root.querySelector("svg.hairline-overlay");
   var tip = root.querySelector(".hairline-tip");
+  // The figure's label describes it and the series below read their values: the drawing's own texts (every tick
+  // label) are left out of the accessibility tree.
+  var drawing = root.querySelector("svg:not(.hairline-overlay)");
+  if (drawing) { drawing.setAttribute("aria-hidden", "true"); }
   var NS = "http://www.w3.org/2000/svg";
 
   function element(name, attributes, parent) {
@@ -58,18 +62,33 @@
   var focus = element("g", { "class": "hairline-veil" }, overlay);
   var hits = element("g", {}, overlay);
 
+  // Screen readers hear the tip as it changes; the figure's own label names the chart.
+  tip.setAttribute("role", "status");
+  tip.setAttribute("aria-live", "polite");
+
+  // The tip sits centred above its point, moved sideways to stay inside the figure and below the point where the
+  // figure's top edge would cut it off.
   function place(at, text) {
     var scale = root.clientWidth / data.width;
     tip.textContent = text;
     tip.style.fontSize = (data.style.size * scale) + "px";
-    tip.style.left = (at[0] / data.width * 100) + "%";
-    tip.style.top = (at[1] / data.height * 100) + "%";
     tip.style.display = "block";
+    var half = tip.offsetWidth / 2, x = at[0] * scale;
+    var gap = 0.6 * data.style.size * scale, y = at[1] * scale;
+    tip.style.left = Math.max(half, Math.min(root.clientWidth - half, x)) + "px";
+    tip.style.top = y + "px";
+    tip.classList.toggle("hairline-tip-below", y - tip.offsetHeight - gap < 0);
   }
 
+  // The series drawn in `focus`: moving along one series moves its tip only, without drawing its marks again.
+  var focused = null;
+
   function highlight(series, at, text) {
-    while (focus.firstChild) { focus.removeChild(focus.firstChild); }
-    draw(series, focus, false);
+    if (series !== focused) {
+      while (focus.firstChild) { focus.removeChild(focus.firstChild); }
+      draw(series, focus, false);
+      focused = series;
+    }
     // A series hovered only (a box under its own text) shows its tip without fading the others.
     var drawn = series.marks.some(function (mark) { return !mark.hit; });
     veil.style.display = drawn ? "block" : "none";
@@ -84,9 +103,13 @@
   // charts, so the two together are the same group; a name alone could be a chart's own title.
   function linkKey(series) { return series.name + "\n" + String(series.color).toLowerCase().slice(0, 7); }
   var byKey = {}, linked = window.hairlineFigures = window.hairlineFigures || [];
+  // A click holds a series, and the value clicked, in view: its tip can then be read, selected and copied. The next
+  // click on it, a click beside the marks or Escape lets go.
+  var pinned = null;
+  function rest() { if (pinned) { highlight(pinned.series, pinned.at, pinned.text); } else { hide(); } }
   var self = {
-    echo: function (key) { var series = byKey[key]; if (series) { highlight(series, null, null); } else { hide(); } },
-    clear: hide
+    echo: function (key) { var series = byKey[key]; if (series) { highlight(series, null, null); } else { rest(); } },
+    clear: rest
   };
   linked.push(self);
 
@@ -98,7 +121,25 @@
     others(function (figure) { figure.echo(key); });
   }
 
-  function leave() { hide(); others(function (figure) { figure.clear(); }); }
+  function leave() {
+    if (pinned) { show(pinned.series, pinned.at, pinned.text); return; }
+    hide();
+    others(function (figure) { figure.clear(); });
+  }
+
+  function release() {
+    pinned = null;
+    tip.classList.remove("hairline-tip-pinned");
+    leave();
+  }
+
+  function pin(series, found) {
+    var held = { series: series, at: found ? found.at : null, text: found ? found.text : null };
+    if (pinned && pinned.series === series && pinned.text === held.text) { release(); return; }
+    pinned = held;
+    tip.classList.add("hairline-tip-pinned");
+    show(series, held.at, held.text);
+  }
 
   function nearest(series, event) {
     var matrix = overlay.getScreenCTM();
@@ -125,21 +166,106 @@
       var target = nearest(series, event);
       show(series, target ? target.at : null, target ? target.text : null);
     });
-    group.addEventListener("pointerleave", leave);
-    group.addEventListener("focus", function () {
-      var first = series.tips[0];
-      show(series, first ? first.at : null, first ? first.text : series.name);
-    });
+    // A finger lifted leaves the tip up to be read; the next touch elsewhere takes it away (below).
+    group.addEventListener("pointerleave", function (event) { if (event.pointerType !== "touch") { leave(); } });
+    group.addEventListener("click", function (event) { pin(series, nearest(series, event)); });
+    // The keyboard reads a series value by value: the arrow keys step through its tips, Home and End jump to the
+    // first and last, Enter or the space bar holds the value (as a click does), Escape lets go and puts the tip away.
+    var step = 0;
+    function read() {
+      var found = series.tips[step];
+      show(series, found ? found.at : null, found ? found.text : null);
+    }
+    group.addEventListener("focus", read);
     group.addEventListener("blur", leave);
+    group.addEventListener("keydown", function (event) {
+      var last = series.tips.length - 1;
+      var next = { ArrowRight: step + 1, ArrowDown: step + 1, ArrowLeft: step - 1, ArrowUp: step - 1, Home: 0,
+        End: last }[event.key];
+      if (event.key === "Escape") { release(); }
+      else if (event.key === "Enter" || event.key === " ") { pin(series, series.tips[step]); }
+      else if (next === undefined || last < 0) { return; }
+      else { step = Math.max(0, Math.min(last, next)); read(); }
+      event.preventDefault();
+    });
+  });
+  document.addEventListener("pointerdown", function (event) {
+    var hit = event.target instanceof Element && event.target.closest(".hairline-hit");
+    if ((hit && root.contains(hit)) || tip.contains(event.target)) { return; }
+    if (pinned) { release(); } else if (event.pointerType === "touch") { leave(); }
   });
   data.legend.forEach(function (entry) {
     var series = byName[entry.name];
     if (!series) { return; }
     var box = element("rect", { x: entry.box[0], y: entry.box[1], width: entry.box[2], height: entry.box[3],
-      fill: "transparent", "class": "hairline-hit" }, hits);
+      fill: "transparent", "class": "hairline-hit", tabindex: 0, role: "img", "aria-label": entry.name }, hits);
     box.addEventListener("pointerenter", function () { show(series, null, null); });
     box.addEventListener("pointerleave", leave);
+    box.addEventListener("focus", function () { show(series, null, null); });
+    box.addEventListener("blur", leave);
+    box.addEventListener("click", function () { pin(series, null); });
+    box.addEventListener("keydown", function (event) {
+      if (event.key === "Escape") { release(); }
+      else if (event.key === "Enter" || event.key === " ") { pin(series, null); }
+      else { return; }
+      event.preventDefault();
+    });
   });
+
+  // The values the tips show, as a CSV file: a row per tip, its series first, then its values under the axis titles
+  // where every series gives them, else as the tip writes them. A cell a spreadsheet would run as a formula gets a
+  // leading apostrophe; the byte order mark lets spreadsheets read the file as UTF-8.
+  function csvCell(value) {
+    var cell = String(value);
+    if (/^[=+\-@\t\r]/.test(cell)) { cell = "'" + cell; }
+    return /[",;\n\r]/.test(cell) || cell !== cell.trim() ? "\"" + cell.replace(/"/g, "\"\"") + "\"" : cell;
+  }
+
+  // A tip's text after its series name; empty where the tip only repeats the name (a box under its own text).
+  function tipValue(series, found) {
+    var prefix = series.name + ": ";
+    if (found.text === series.name) { return ""; }
+    return series.name && found.text.indexOf(prefix) === 0 ? found.text.slice(prefix.length) : found.text;
+  }
+
+  function csvText() {
+    var options = data.csv, columns = null, uniform = true;
+    data.series.forEach(function (series) {
+      if (!series.tips.length) { return; }
+      var given = series.columns && series.tips.every(function (found) { return found.values; });
+      if (!given || (columns && columns.join("\n") !== series.columns.join("\n"))) { uniform = false; }
+      columns = columns || (given ? series.columns : null);
+    });
+    uniform = uniform && columns !== null;
+    var rows = [[options.series].concat(uniform ? columns : [options.value])];
+    data.series.forEach(function (series) {
+      series.tips.forEach(function (found) {
+        rows.push([series.name].concat(uniform ? found.values : [tipValue(series, found)]));
+      });
+    });
+    return "\ufeff" + rows.map(function (row) { return row.map(csvCell).join(options.separator); }).join("\r\n") +
+      "\r\n";
+  }
+
+  function download() {
+    var link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([csvText()], { type: "text/csv;charset=utf-8" }));
+    link.download = data.csv.file;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(function () { URL.revokeObjectURL(link.href); }, 0);
+  }
+
+  if (data.csv && data.series.some(function (series) { return series.tips.length; })) {
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = "hairline-download";
+    button.textContent = data.csv.download;
+    button.addEventListener("click", download);
+    root.appendChild(button);
+    root.hairlineCsv = csvText;
+  }
 
   // Surfaces turn: dragging or the arrow keys draw the scene again from another angle (hairline-scene.js), Home or a
   // double click returns to the printed view, and a pointer on the surface reads its nearest grid point.

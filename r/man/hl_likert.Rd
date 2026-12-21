@@ -50,7 +50,7 @@ hl_likert(
 
 \item{stats}{Key numbers beside each row: any of \code{"median"}, \code{"iqr"}, \code{"n"}.}
 
-\item{axis_title}{Title under the axis (default: the locale's "\% of respondents").}
+\item{axis_title}{Old name of \code{x_title}; it works until hairline 0.7, with a warning.}
 
 \item{key_title}{Title of the binned key.}
 

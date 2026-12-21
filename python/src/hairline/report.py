@@ -11,7 +11,6 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from hairline.charts.common import titled
 from hairline.figure import HairlineFigure
 from hairline.numbers import word
 from hairline.settings import current_locale
@@ -46,15 +45,21 @@ class Report:
             found.append((figure, label, caption or figure.title))
         return found
 
-    def write(self, path: str | os.PathLike) -> Path:
-        """Write `path` as Markdown (.md, figures as PNG at `dpi`) or HTML (.html, figures as interactive SVG):
-        everything embedded, so the file stands alone."""
+    def locale(self) -> str:
+        """The report's language: its first item's, as its figures write their numbers and words in it; the
+        session's for an empty report."""
+        return self.items[0][0].settings.locale if self.items else current_locale()
+
+    def write(self, path: str | os.PathLike, download: bool = True) -> Path:
+        """Write `path` as Markdown (.md, figures as PNG at `dpi`) or HTML (.html, figures as interactive SVG, each
+        with a "Download data (CSV)" link unless `download=False`): everything embedded, so the file stands
+        alone."""
         target = Path(path)
         kind = target.suffix.lower()
         if kind not in (".md", ".html"):
             raise ValueError(f"hairline: report: write() makes .md or .html files; got {target.name!r}")
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(self.markdown() if kind == ".md" else self.html(), encoding="utf-8")
+        target.write_text(self.markdown() if kind == ".md" else self.html(download), encoding="utf-8")
         return target
 
     def image(self, figure: HairlineFigure) -> str:
@@ -69,7 +74,7 @@ class Report:
                       f"**{label}.** {caption}", ""]
         return "\n".join(lines)
 
-    def html(self) -> str:
+    def html(self, download: bool = True) -> str:
         """Tables as real <table>s; figures interactive, sharing one copy of the fonts, styles and scripts."""
         from hairline.charts.table import table_html
         from hairline.export import interactive_figure
@@ -81,12 +86,13 @@ class Report:
             if figure.table_data is not None:
                 parts.append(f'<section class="hl-item">{caption_html}{table_html(figure)}</section>')
             else:
-                parts.append(f'<figure class="hl-item">{interactive_figure(figure, assets=False)}{caption_html}'
-                             f'</figure>')
+                shown = interactive_figure(figure, assets=False, download=download)
+                parts.append(f'<figure class="hl-item">{shown}{caption_html}</figure>')
         assets = shared_assets([figure.settings.font for figure in figures],
                                any(figure.scenes for figure in figures)) if figures else ""
-        title = escaped(self.title or titled("report"))
-        return (f'<!doctype html>\n<html lang="{current_locale()}"><head><meta charset="utf-8"><title>{title}</title>'
+        locale = self.locale()
+        title = escaped(self.title or word("title_report", locale))
+        return (f'<!doctype html>\n<html lang="{locale}"><head><meta charset="utf-8"><title>{title}</title>'
                 f'<style>body{{margin:0 auto;max-width:760px;padding:24px;font-family:sans-serif}}'
                 f'.hl-item{{margin:0 0 32px}}figcaption{{font-size:0.9em;margin-top:6px}}</style>{assets}</head>'
                 f'<body>{"".join(parts)}</body></html>\n')

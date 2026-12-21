@@ -6,5 +6,5 @@ from common import finish
 
 hl.use(brand=False)
 figure = hl.swatches(subtitle="Palettes and purpose sets for groups, ramps for amounts",
-                     caption="hl.palettes() lists them; hl.use(palette=...) makes one the default.")
+                     caption="hl.palettes() lists them; hl.use(palette='calm') makes one the default.")
 finish(figure, "colour_sets")

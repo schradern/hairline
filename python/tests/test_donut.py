@@ -102,3 +102,13 @@ def test_folded_other_slice_uses_the_scheme_context_grey():
     other = donut_rings(data, "unit", "patients", None)[0][-1]
     hl.use(brand=False)
     assert other["name"] == "Other" and other["color"] == load_tokens()["focus"]["context_dark"]
+
+
+def test_leader_keeps_its_corner_off_the_ring():
+    from hairline.charts.donut_geometry import clear_of_ring, leader_points
+    entry = {"anchor": [-5.0, -102.0], "knee": [-6.0, -110.0]}
+    direct = leader_points(entry, -108.0, (0.0, 0.0), 100.0, -130.0, -110.0)
+    assert direct == [[-5.0, -102.0], [-6.0, -108.0], [-130.0, -108.0]]
+    pushed = leader_points(entry, -60.0, (0.0, 0.0), 100.0, -130.0, -110.0)
+    assert pushed == [[-5.0, -102.0], [-6.0, -110.0], [-110.0, -110.0], [-110.0, -60.0], [-130.0, -60.0]]
+    assert clear_of_ring(pushed, (0.0, 0.0), 100.0)

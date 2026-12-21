@@ -35,11 +35,12 @@ class Result:
         from hairline.notebook import result_html
         return {"text/html": result_html(self), "text/plain": repr(self)}
 
-    def save(self, name: str | os.PathLike, formats: Sequence[str] = ("pdf", "png"), table: bool = True,
-             dpi: int | None = None, background: str | None = None) -> list[Path]:
-        """The figure as `name.<format>` for each format and, with `table`, the table as `name.csv` (formatted
-        values, as printed); returns the paths. A result without a figure writes its table only."""
-        paths = self.figure.save(name, formats, dpi, background) if self.figure is not None else []
+    def save(self, name: str | os.PathLike, formats: Sequence[str] | None = None, table: bool = True,
+             dpi: int | None = None, background: str | None = None, download: bool = True) -> list[Path]:
+        """The figure as `name.<format>` for each format (as hairline.save() picks them) and, with `table`, the
+        table as `name.csv` (formatted values, as printed); returns the paths. A result without a figure writes its
+        table only."""
+        paths = self.figure.save(name, formats, dpi, background, download) if self.figure is not None else []
         if table:
             from hairline.export import strip_known_extension
             base = strip_known_extension(Path(name))

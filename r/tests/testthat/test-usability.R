@@ -46,8 +46,8 @@ test_that("Kaplan-Meier adds the log-rank test, also from a formula", {
 test_that("the raincloud computes its comparisons, also from a formula", {
   hl_use(brand = FALSE)
   plot <- hl_raincloud(stays(), length_of_stay ~ unit, comparisons = "all")
-  geoms <- vapply(plot@layers, function(layer) class(layer$geom)[1], character(1))
-  labels <- unlist(lapply(plot@layers[geoms == "GeomText"], function(layer) layer$aes_params$label))
+  texts <- Filter(function(layer) inherits(layer$geom, "GeomOffsetText"), plot@layers)
+  labels <- unlist(lapply(texts, function(layer) as.character(layer$data$label)))
   expect_length(labels, 3)
   expect_true(all(startsWith(labels, "p ")))
 })

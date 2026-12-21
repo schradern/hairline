@@ -1,6 +1,6 @@
 # The description of a Likert chart for its alt text: the items with the highest and lowest share of ratings on the
-# high side of the split, those levels named as the key names them. Mirrors the Python package's
-# charts/likert_alt.py.
+# high side of the split, those levels named as the key names them.
+# It mirrors charts/likert_alt.py in the Python package.
 
 # The words alt_extremes() writes for the items: both ends, one item alone, every item the same; the levels as a
 # field.

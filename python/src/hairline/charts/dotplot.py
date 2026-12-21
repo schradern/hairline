@@ -13,6 +13,7 @@ from hairline.charts.common import (
     check_labels,
     check_numeric,
     drop_small,
+    errors_named,
     humanise,
     joined,
     labels_with_n,
@@ -36,7 +37,7 @@ from hairline.charts.summaries import LEGEND_WORDS, check_paired, check_summary,
 from hairline.drawing import fit_height
 from hairline.figure import HairlineFigure, figure
 from hairline.marks import context_color, lone_color
-from hairline.numbers import auto_digits, format_number, is_whole, word
+from hairline.numbers import auto_digits, format_number, is_whole, listed, word
 from hairline.settings import current_settings
 
 SUMMARY_LOW, SUMMARY_HIGH, SUMMARY_N = "_hairline_low", "_hairline_high", "_hairline_n"
@@ -87,6 +88,8 @@ def dotplot(data: pd.DataFrame, label: str, estimate: str, low: str | None = Non
         data, low, high, n, heading = summarised(data, label, estimate, (low, high, n), facet, summary)
         x_title = x_title or (f"{humanise(estimate)} (%)" if percent else humanise(estimate))
     interval = low is not None and high is not None
+    data, missing = rows_with_values(data, label, [estimate, low, high])
+    order, highlight = without_names(order, missing), without_names(highlight, missing)
     data, small = rows_with_min_n(data, label, n, min_n)
     rows, blocks = faceted_rows(data, label, estimate, sort, order, facet)
     names = [str(name) for name in rows[label]]
@@ -104,11 +107,12 @@ def dotplot(data: pd.DataFrame, label: str, estimate: str, low: str | None = Non
         low, high = "_low", "_high"
     name = f"{humanise(estimate)} (%)" if percent else humanise(estimate)
     heading = heading or (word("interval", name=name) if interval else name)
-    spec = forest_spec(rows, label, estimate, low, high, ratio=ratio, color=lone_color(),
-                       study_heading=humanise(label), effect_heading=heading, digits=digits, marker="dot",
-                       columns=columns, numbers=check_numbers(numbers, "dotplot"),
-                       interval=interval, null=None, references=references(drawn_references, "dotplot"),
-                       axis_title=x_title)
+    with errors_named("dotplot", "forest"):
+        spec = forest_spec(rows, label, estimate, low, high, ratio=ratio, color=lone_color(),
+                           study_heading=humanise(label), effect_heading=heading, digits=digits, marker="dot",
+                           columns=columns, numbers=check_numbers(numbers, "dotplot"),
+                           interval=interval, null=None, references=references(drawn_references, "dotplot"),
+                           axis_title=x_title)
     spec["chart"] = "dotplot"
     centre = check_paired(check_summary(summary, "dotplot"), "dotplot")[0] if summary is not None else None
     described = dotplot_description(names, blocks, rows[estimate].tolist(),
@@ -121,7 +125,7 @@ def dotplot(data: pd.DataFrame, label: str, estimate: str, low: str | None = Non
     if blocks:
         spec["rows"] = with_headings(spec["rows"], blocks)
     result = figure(title or titled("by", value=humanise(estimate), group=joined([label])), subtitle=subtitle,
-                    caption=with_caption(caption, small, compared), size=size)
+                    caption=with_caption(caption, missing_note(missing), small, compared), size=size)
     result.description = described
     result.draw(0, lambda box, measure, style: forest_drawing(spec, box, measure, style))
     add_reference_legend(result, legend_labels)
@@ -183,6 +187,30 @@ def summarised(data: pd.DataFrame, label: str, estimate: str, given: tuple, face
     found = pd.DataFrame(rows, columns=[*([facet] if facet else []), label, estimate, SUMMARY_LOW, SUMMARY_HIGH,
                                         SUMMARY_N])
     return found, (SUMMARY_LOW if interval else None), (SUMMARY_HIGH if interval else None), SUMMARY_N, heading
+
+
+def rows_with_values(data: pd.DataFrame, label: str, columns: Sequence[str | None]) -> tuple[pd.DataFrame,
+                                                                                         list[str]]:
+    """Rows with a value in every one of `columns` (the estimate and its limits), and the labels of the others: a
+    row without one has no place on the axis, so it is left out and named in the caption. No row with values is an
+    error."""
+    present = data[[column for column in columns if column]].notna().all(axis=1).to_numpy()
+    if not present.any():
+        raise ValueError(f"hairline: dotplot: no values to draw; every row misses its {columns[0]!r} or a limit")
+    return data[present], [str(name) for name in data.loc[~present, label]]
+
+
+def without_names(names: Sequence[str] | str | None, left_out: list[str]) -> Sequence[str] | str | None:
+    """`order` or `highlight` without the rows left out for a missing value; they name real rows, so a typo is still
+    refused."""
+    if names is None or not left_out:
+        return names
+    kept = [name for name in ([names] if isinstance(names, str) else names) if str(name) not in left_out]
+    return kept or None
+
+
+def missing_note(names: list[str]) -> str | None:
+    return word("not_shown_missing", items=listed(names)) if names else None
 
 
 def rows_with_min_n(data: pd.DataFrame, label: str, n: str | None, min_n: int | None) -> tuple[pd.DataFrame,

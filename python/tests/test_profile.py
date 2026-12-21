@@ -120,13 +120,13 @@ def test_profile_by_keeps_rows_without_a_group_as_missing_in_grey():
     data = operations().assign(sex=lambda frame: frame["sex"].where(frame.index >= 3))
     result = cohort_study(data).profile(by="sex")
     assert [item.label for item in result.figure.legend_items][-1] == "Missing"
-    assert result.text.split(". ")[1] == "3 without a sex are in Overall only"
+    assert result.text.split(". ")[1] == "3 with no sex are in Overall only"
     assert result.table.iloc[0, -1] == "120"
 
 
 def test_profile_by_counts_one_row_without_a_group_in_the_singular():
     data = operations().assign(sex=lambda frame: frame["sex"].where(frame.index >= 1))
-    assert "1 without a sex is in Overall only." in cohort_study(data).profile(by="sex").text
+    assert "1 with no sex is in Overall only." in cohort_study(data).profile(by="sex").text
 
 
 def test_profile_writes_every_text_in_a_german_figure():

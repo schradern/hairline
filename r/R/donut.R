@@ -79,13 +79,15 @@ donut_rings <- function(data, label, value, levels = NULL, chart = "donut", colo
     stop(sprintf("hairline: %s: %d levels given (%s); at most 3 levels fit", chart, length(levels),
                  paste(levels, collapse = ", ")), call. = FALSE)
   }
-  rings <- list(top_ring(data, levels[1], value, fold = length(levels) == 1, colors = colors, order = order))
+  rings <- list(errors_named(chart, "donut", top_ring(data, levels[1], value, fold = length(levels) == 1,
+                                                      colors = colors, order = order)))
   if (!length(rings[[1]])) {
     stop(sprintf("hairline: %s: no values above zero to draw in '%s'", chart, value), call. = FALSE)
   }
   total <- sum(vapply(rings[[1]], `[[`, numeric(1), "value"))
   for (depth in seq_along(levels)[-1]) {
-    rings[[depth]] <- child_ring(data, levels[seq_len(depth)], value, rings[[depth - 1]], total)
+    ring <- child_ring(data, levels[seq_len(depth)], value, rings[[depth - 1]], total)
+    rings[[depth]] <- errors_named(chart, "donut", ring)
   }
   rings
 }

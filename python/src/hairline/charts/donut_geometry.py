@@ -147,11 +147,37 @@ def outside_labels(ring: list[dict], cx: float, cy: float, radius: float, box: B
                                 [len(entry["lines"]) * line for entry in group], box.y, box.y + box.height)
         for entry, centre, lift in zip(group, centres, lifts, strict=True):
             y, end_x = centre - lift, cx + direction * reach
-            primitives.append({"kind": "line", "points": [entry["anchor"], [entry["knee"][0], y], [end_x, y]],
+            turn_x = cx + direction * (radius + rules["leader_elbow"] * base)
+            primitives.append({"kind": "line", "points": leader_points(entry, y, (cx, cy), radius, end_x, turn_x),
                                "color": style["neutral"]["axis"], "width": style["leader_width"]})
             primitives += label_pair(entry["segment"], end_x + direction * rules["label_gap"] * base, y, side,
                                      measure, style, rules, entry["lines"])
     return primitives
+
+
+def leader_points(entry: dict, y: float, centre: tuple[float, float], radius: float, end_x: float,
+                  turn_x: float) -> list[list[float]]:
+    """From the segment to its label's line: across to the label's height at the knee, then along it. A label
+    pushed past its segment's height (labels spread apart near the top or bottom) would draw that across the
+    ring; such a leader runs out at the knee's height and turns beyond the ring's widest point instead."""
+    direct = [entry["anchor"], [entry["knee"][0], y], [end_x, y]]
+    if clear_of_ring(direct, centre, radius):
+        return direct
+    knee = entry["knee"]
+    return [entry["anchor"], knee, [turn_x, knee[1]], [turn_x, y], [end_x, y]]
+
+
+LEADER_STEPS = 16
+
+
+def clear_of_ring(points: list[list[float]], centre: tuple[float, float], radius: float) -> bool:
+    """Every point along the polyline at least `radius` from the centre."""
+    for (x1, y1), (x2, y2) in zip(points, points[1:], strict=False):
+        for step in range(LEADER_STEPS + 1):
+            t = step / LEADER_STEPS
+            if math.hypot(x1 + (x2 - x1) * t - centre[0], y1 + (y2 - y1) * t - centre[1]) < radius - TOLERANCE:
+                return False
+    return True
 
 
 def total_lines(label: str, hole: float, measure: Measure, style: dict) -> list[str]:

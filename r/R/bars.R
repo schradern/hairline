@@ -1,14 +1,14 @@
 # Bar chart, mirroring the Python bars(): counts or sums per category, side by side or stacked, vertical or
 # horizontal, values at the bar ends.
 
-bar_table <- function(data, category, value, by, order, sort, groups = NULL) {
+bar_table <- function(data, category, value, by, order, sort, groups = NULL, known = NULL) {
   if (!sort %in% c("value", "given")) {
     stop(sprintf("hairline: bars: sort '%s' must be 'value' or 'given'", sort), call. = FALSE)
   }
   check_labels(data, c(category, by), "bars")
   check_present(data, value, "bars")
   check_numeric(data, value, "bars")
-  names <- ordered_names(data[[category]], order, "bars", category)
+  names <- ordered_names(data[[category]], order, "bars", category, known = known)
   groups <- groups %||% if (is.null(by)) "" else group_names(data[[by]])
   keys <- if (is.null(by)) as.character(data[[category]]) else
     combination_key(data[[category]], data[[by]])
@@ -68,10 +68,17 @@ category_n <- function(parts, category) {
 # Per facet: its table (the smallest categories folded into `other`), category order, labels and total.
 facet_panels <- function(data, category, value, by, facet, order, sort, groups, options) {
   facets <- if (is.null(facet)) "" else group_names(data[[facet]])
+  # `order` may name a category one facet lacks: it is checked against the categories of all of them.
+  known <- group_names(data[[category]])
   lapply(facets, function(name) {
     rows <- if (is.null(facet)) data else data[as.character(data[[facet]]) == name, , drop = FALSE]
-    parts <- fold_top(bar_table(rows, category, value, by, order, sort, groups), options$top, options$other, category,
-                      by)
+    table <- bar_table(rows, category, value, by, order, sort, groups, known)
+    if (!length(table$names)) {
+      stop(sprintf("hairline: bars: order leaves no '%s' to draw in the panel '%s'; name one of its own (%s) %s",
+                   category, name, paste(group_names(rows[[category]]), collapse = ", "), "or leave its rows out"),
+           call. = FALSE)
+    }
+    parts <- fold_top(table, options$top, options$other, category, by)
     # An answer outside the ranking (an exclusive "none") goes last.
     if (identical(sort, "value")) parts$names <- c(setdiff(parts$names, options$context),
                                                    intersect(parts$names, options$context))
@@ -175,8 +182,43 @@ bar_text <- function(mapping, frame, position, colour, settings, ...) {
                      size = role_size(settings, "label") / ggplot2::.pt, ...)
 }
 
+# A bar's value past its end, set off by the bars' label gap in pt as in Python (an offset in points, not a share of
+# the label's own size, which moved long labels further out): above a column with the bottom of its line (the
+# font's descender below the baseline) the gap above the end, right of a bar with its line centred on the bar.
+bar_value_text <- function(mapping, frame, position, horizontal, settings, ...) {
+  size <- role_size(settings, "label")
+  line <- line_extent(settings$font)
+  gap <- hl_tokens()$bars$label_gap * size
+  offset <- if (horizontal) c(gap, -size * (line$ascent - line$descent) / 2) else c(0, gap + size * line$descent)
+  ggplot2::layer(geom = offset_text_geom, stat = "identity", position = position, data = frame, mapping = mapping,
+                 inherit.aes = FALSE, show.legend = FALSE,
+                 params = list(colour = settings$neutral$muted, family = settings$font, size = size / ggplot2::.pt,
+                               hjust = if (horizontal) 0 else 0.5, vjust = 0, offset_pt = offset, ...))
+}
+
+# Text moved by a fixed distance in pt (x, y) from where its data puts it, like matplotlib's "offset points".
+offset_text_geom <- ggplot2::ggproto("GeomOffsetText", ggplot2::GeomText,
+  parameters = function(self, extra = FALSE) c(ggplot2::GeomText$parameters(extra), "offset_pt"),
+  draw_panel = function(self, data, panel_params, coord, ..., offset_pt = c(0, 0)) {
+    grob <- ggplot2::ggproto_parent(ggplot2::GeomText, self)$draw_panel(data, panel_params, coord, ...)
+    grob$x <- grob$x + grid::unit(offset_pt[1], "bigpts")
+    grob$y <- grob$y + grid::unit(offset_pt[2], "bigpts")
+    grob
+  }
+)
+
+# A line's reach above and below the baseline in em, as matplotlib lays out a line of text: the family's ascender
+# and descender, read from its own font.
+line_extent <- function(family) {
+  known <- hairline_state$line_extents[[family]]
+  if (!is.null(known)) return(known)
+  font <- systemfonts::font_info(family, size = 1000)
+  extent <- list(ascent = font$max_ascend[1] / 1000, descent = -font$max_descend[1] / 1000)
+  hairline_state$line_extents[[family]] <- extent
+  extent
+}
+
 stacked_text_layers <- function(frame, colours, horizontal, percent) {
-  rules <- hl_tokens()$bars
   settings <- hl_settings()
   # The segments' own values are inside labels (stacked_inside()), shown where their segment holds them.
   layers <- list()
@@ -190,9 +232,7 @@ stacked_text_layers <- function(frame, colours, horizontal, percent) {
                                     label = vapply((ups + downs)[present], format_compact, character(1),
                                                    digits = attr(frame, "digits") %||% 0, unit = attr(frame, "unit"))),
                          frame)
-    gap <- rules$label_gap
-    layers[[2]] <- bar_text(bar_value_mapping(horizontal), totals, "identity", settings$neutral$muted, settings,
-                            hjust = if (horizontal) -gap else 0.5, vjust = if (horizontal) 0.5 else -gap)
+    layers[[2]] <- bar_value_text(bar_value_mapping(horizontal), totals, "identity", horizontal, settings)
   }
   layers
 }
@@ -265,12 +305,9 @@ bar_layers <- function(frames, colours, horizontal, stacked, labels, percent, se
     })
     return(c(layers, unlist(texts, recursive = FALSE)))
   }
-  gap <- rules$label_gap
   c(layers, unlist(lapply(frames, bar_headroom, horizontal = horizontal, percent = percent, stacked = FALSE,
                           cap = cap), recursive = FALSE),
-    list(bar_text(bar_value_mapping(horizontal), frame, bar_dodge(horizontal),
-                  settings$neutral$muted, settings, hjust = if (horizontal) -gap else 0.5,
-                  vjust = if (horizontal) 0.5 else -gap)))
+    list(bar_value_text(bar_value_mapping(horizontal), frame, bar_dodge(horizontal), horizontal, settings)))
 }
 
 # "Count by unit", or "Count by unit and sex" when bars are split by a second column.
@@ -353,7 +390,8 @@ bar_colours <- function(data, by, groups, color_by, colors, dimension) {
 #' @param facet Column to draw one panel per value of, each with its own value axis (`scales = "free"`) or one
 #'   shared axis (`scales = "shared"`), the facet's name and total in its panel header.
 #' @param scales `"free"` or `"shared"` value axes across facets.
-#' @param columns Panel columns for facets (default: up to 2).
+#' @param panel_columns Panel columns for facets (default: up to 2).
+#' @param columns Old name of `panel_columns`; it works until hairline 0.7, with a warning.
 #' @param top Keep the `top` largest categories per panel and fold the rest into one bar named `other`.
 #' @param other Name of the folded bar (default: the locale's "Other").
 #' @param partial Incomplete periods and what they hold, e.g. `c("2021" = "2 months")`: drawn lighter and named in
@@ -389,7 +427,9 @@ hl_bars <- function(data, category, value = NULL, by = NULL, title = NULL, subti
                     other = NULL, partial = NULL, show_n = FALSE, normalize = FALSE, color_by = NULL,
                     dimension = NULL, context = NULL, header = "total", inside = NULL, respondents = NULL,
                     min_n = NULL, x_title = NULL, y_title = NULL, reference = NULL, highlight = NULL,
-                    key_title = NULL, reference_legend = FALSE) {
+                    key_title = NULL, reference_legend = FALSE,
+                    panel_columns = NULL) {
+  columns <- renamed_argument("bars", "columns", "panel_columns", columns, panel_columns)
   if (!is.null(size)) check_size_preset(size)
   kept <- without_small_categories(data, category, min_n, "bars")
   data <- kept$data

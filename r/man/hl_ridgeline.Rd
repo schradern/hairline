@@ -14,7 +14,7 @@ hl_ridgeline(
   order = NULL,
   medians = TRUE,
   colors = NULL,
-  show_n = FALSE,
+  show_n = NULL,
   min_n = NULL,
   clip = NULL,
   clip_stats = FALSE,
@@ -31,7 +31,8 @@ hl_ridgeline(
   summary = NULL,
   stats = character(),
   compare = NULL,
-  reference_legend = FALSE
+  reference_legend = FALSE,
+  panel_columns = NULL
 )
 }
 \arguments{
@@ -49,7 +50,8 @@ hl_ridgeline(
 for the number of groups and are not remembered for other charts.
 A ramp name such as \code{"blues"} colours ordered groups light to dark, in the chart's order.}
 
-\item{show_n}{Write each group's n after its name, in the locale; with \code{facet}, each panel's n in its header.}
+\item{show_n}{Write each group's n after its name, in the locale; with \code{facet}, each panel's n in its header.
+Not given, it is left out with a warning that from hairline 0.7 it is written by default.}
 
 \item{min_n, clip, clip_stats, color_by, dimension}{As in \code{\link[=hl_spread]{hl_spread()}}: groups too small and values clipped off are
 named in the caption.}
@@ -69,7 +71,7 @@ lines, e.g. \code{c(Target = 0.9)}.}
 
 \item{facet}{Column whose values each get a panel.}
 
-\item{columns}{Panels per row with \code{facet} (two by default).}
+\item{columns}{Old name of \code{panel_columns}; it works until hairline 0.7, with a warning.}
 
 \item{summary}{The marks on each ridge: \code{"median"} (a line up to the ridge) and \code{"mean"} (an open diamond on its
 outline); by default the median, or nothing with \code{medians = FALSE}. A summary you give is named in the
@@ -84,6 +86,8 @@ and p, to that column (within each panel); the caption names the test, which fol
 
 \item{reference_legend}{Name the labelled reference in the legend row, as a dashed entry, instead of at its
 line; one labelled reference at most.}
+
+\item{panel_columns}{Panels per row with \code{facet} (two by default).}
 }
 \value{
 A ggplot with the hairline frame.

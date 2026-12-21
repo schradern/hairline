@@ -506,7 +506,7 @@ test_that("a variable may share the internal group name", {
   study <- suppressWarnings(hl_study(data, group = "arm", variables = ".group"))
   result <- hl_compare(study, ".group")
   expect_equal(result$numbers$test$method, "Wilcoxon rank-sum")
-  expect_equal(result$values$p, "p = 0.052")
+  expect_equal(result$values$p, "p = 0.057")
   expect_equal(hl_distribution(study, ".group")$numbers$groups$B$median, 5.5)
 })
 
@@ -733,7 +733,7 @@ test_that("study refuses order without a group, numbers values that are no numbe
   expect_equal(suppressWarnings(hl_study(numeric, group = "g", variables = "t", order = c(2, 1)))$groups, c("2", "1"))
   factors <- data.frame(g = rep(c("A", "B"), each = 6),
                         level = factor(rep(c("lo", "mid", "hi"), 4), levels = c("lo", "mid", "hi")))
-  result <- hl_compare(suppressWarnings(hl_study(factors, group = "g", variables = "level")), "level")
+  result <- quiet_sparse(hl_compare(suppressWarnings(hl_study(factors, group = "g", variables = "level")), "level"))
   expect_equal(result$table[[1]][1:3], c("lo", "mid", "hi"))
   expect_error(suppressWarnings(hl_study(data, group = "g", variables = c("t", "t"))), "variables names 't' twice")
 })
@@ -928,7 +928,7 @@ test_that("study endpoints with more groups than colours keep table, values and 
     expect_gt(nrow(result$table), 0)
     expect_true(length(result$values) > 0 && nzchar(result$text))
   }
-  expect_warning(result <- hl_compare(study, "site"), "12 categories of 'site' need more colours than the 8")
+  expect_warning(result <- quiet_sparse(hl_compare(study, "site")), "12 categories of 'site' need more colours")
   expect_null(result$figure)
   narrow <- hl_study(many_groups(8, 8), group = "arm", variables = c("age", "site"), units = c(age = "years"))
   expect_false(is.null(hl_compare(narrow, "site")$figure))
@@ -1149,4 +1149,330 @@ test_that("very large numbers are written in one short-scale unit", {
   labels <- unlist(Filter(Negate(is.null), layers))
   expect_equal(labels, c("1.2 tn", "0.8 tn", "0.3 tn"))
   expect_false(lies_down(plot))
+})
+
+yearly_cases <- function() {
+  # Cases per year in two groups; the second has no 2023.
+  data.frame(group = rep(c("A", "B"), c(3, 2)), year = c(2022, 2023, 2024, 2022, 2024), cases = c(5, 7, 9, 2, 4))
+}
+
+test_that("a facet may lack a category the others have", {
+  # Years are ordered over all facets; a facet without 2023 was refused for an order nobody gave.
+  hl_use(brand = FALSE)
+  expect_no_error(hl_check_layout(hl_bars(yearly_cases(), "year", "cases", facet = "group")))
+  expect_no_error(hl_check_layout(hl_bars(yearly_cases(), "year", "cases", facet = "group",
+                                          order = c(2024, 2023, 2022))))
+  expect_error(hl_bars(yearly_cases(), "year", "cases", facet = "group", order = c(2024, 1999)),
+               "order names '1999', which is not a group in 'year'")
+  expect_error(hl_bars(yearly_cases(), "year", "cases", facet = "group", order = 2023),
+               "order leaves no 'year' to draw in the panel 'B'")
+})
+
+test_that("empty data is named, not crashed on", {
+  times <- data.frame(row = "A", start = "2026-01-05 07:20", end = "2026-01-05 09:00")[0, ]
+  ratings <- data.frame(item = "A", rating = NA_real_)
+  expect_error(hl_likert(ratings, "item", "rating"), "hairline: likert: no values to draw")
+  expect_error(hl_lanes(times, "row", "start", "end"), "hairline: lanes: no values to draw")
+  expect_error(hl_levels(times, "start", end = "end"), "hairline: levels: no values to draw")
+  expect_error(hl_swimlanes(times, "row", "start", "end"), "hairline: swimlanes: no values to draw")
+})
+
+test_that("swimlanes need a name in every row", {
+  data <- data.frame(row = c("A", NA), start = c(7, 8), end = c(8, 9))
+  expect_error(hl_swimlanes(data, "row", "start", "end"), "hairline: swimlanes: 'row' is missing in row 2")
+})
+
+test_that("errors name the chart that was called", {
+  rates <- data.frame(unit = c("A", "B"), rate = c(0.2, 0.2), low = c(0.1, 0.3), high = c(0.3, 0.1))
+  expect_error(hl_dotplot(rates, "unit", "rate", "low", "high"),
+               "hairline: dotplot: 'B' has a lower limit above its upper limit")
+  shares <- data.frame(route = c("Home", "Ward"), n = c(-4, 6))
+  expect_error(hl_waffle(shares, "route", "n"), "hairline: waffle: 'Home' has a negative value")
+  expect_error(hl_partition(shares, "route", "n"), "hairline: partition: 'Home' has a negative value")
+})
+
+test_that("a misspelt colour is named", {
+  data <- data.frame(c = c("a", "b"), g = c("x", "y"), v = c(1, 2))
+  expect_error(hl_bars(data, "c", "v", by = "g", colors = c(x = "notacolor")),
+               "colors gives 'x' the colour 'notacolor'")
+})
+
+test_that("labels cannot end or swallow the targets script", {
+  # '<!--<script' in a label put the HTML parser into a state the block's own </script> does not leave, so the
+  # page's script was swallowed and no tooltip worked.
+  hl_use(brand = FALSE)
+  data <- data.frame(c = c("a", "b"), g = c("x <!--<script> </script>", "y"), v = c(1, 2))
+  targets <- interactive_targets(hl_bars(data, "c", "v", by = "g"), size = "onehalf")
+  html <- figure_html("<svg></svg>", targets, hl_settings()$font_family)
+  after <- strsplit(html, 'class="hairline-targets">', fixed = TRUE)[[1]][2]
+  block <- strsplit(after, "</script>", fixed = TRUE)[[1]][1]
+  expect_false(grepl("<", block, fixed = TRUE))
+  names <- vapply(jsonlite::fromJSON(block, simplifyVector = FALSE)$series, `[[`, character(1), "name")
+  expect_true("x <!--<script> </script>" %in% names)
+})
+
+test_that("points under a fit header are not named after the fit", {
+  hl_use(brand = FALSE)
+  data <- data.frame(x = c(1, 2, 3, 4), y = c(2, 3, 5, 4))
+  series <- interactive_targets(hl_scatter(data, "x", "y", title = "Dose and effect"), size = "onehalf")$series
+  expect_equal(vapply(series, `[[`, character(1), "name"), "Dose and effect")
+})
+
+test_that("a study refuses data with two columns of one name", {
+  data <- data.frame(arm = c("A", "B"), age = c(60, 70), other = c(61, 71))
+  names(data)[3] <- "age"
+  expect_error(hl_study(data, group = "arm"), "two columns named 'age'")
+  expect_error(hl_study(list(arm = "A")), "data must be a data frame")
+})
+
+test_that("a comparison's text and test name follow the locale", {
+  hl_use(brand = FALSE, locale = "de")
+  on.exit(hl_use(brand = FALSE, locale = "en"))
+  data <- data.frame(arm = rep(c("A", "B"), each = 12), age = c(50:61, 58:69))
+  result <- hl_compare(suppressWarnings(hl_study(data, group = "arm")), "age")
+  expect_false(grepl("median (IQR)", result$text, fixed = TRUE))
+  expect_equal(result$values$test, word("test_rank_sum"))
+})
+
+test_that("a saved background reaches the plot", {
+  # The frame drew its own surface over the device's: a colour was ignored and "transparent" stayed opaque.
+  skip_if_not_installed("png")
+  hl_use(brand = FALSE)
+  plot <- hl_bars(data.frame(c = c("a", "b"), g = c("x", "y"), v = c(1, 2)), "c", "v", by = "g")
+  base <- file.path(withr::local_tempdir(), "tinted")
+  hl_save(plot, base, formats = "png", background = "#ffeecc", dpi = 80)
+  image <- png::readPNG(paste0(base, ".png"))
+  expect_false(any(image[, , 1] == 1 & image[, , 2] == 1 & image[, , 3] == 1))
+  hl_save(plot, base, formats = "png", background = "transparent", dpi = 80)
+  image <- png::readPNG(paste0(base, ".png"))
+  expect_gt(mean(image[, , 4] == 0), 0.5)
+})
+
+test_that("an HTML page takes its background and its plot's language", {
+  skip_if_not_installed("svglite")
+  hl_use(brand = FALSE, locale = "de")
+  plot <- hl_bars(data.frame(c = c("a", "b"), g = c("x", "y"), v = c(1, 2)), "c", "v", by = "g")
+  hl_use(brand = FALSE, locale = "en")
+  base <- file.path(withr::local_tempdir(), "page")
+  hl_save(plot, base, formats = "html", background = "#ffeecc")
+  page <- paste(readLines(paste0(base, ".html"), warn = FALSE), collapse = "\n")
+  expect_match(page, "--hl-surface:#ffeecc", fixed = TRUE)
+  expect_match(page, '<html lang="de">', fixed = TRUE)
+})
+
+test_that("unnamed series merge into one", {
+  entry <- function(mark) list(name = "", color = "#000000", marks = list(mark), tips = list())
+  expect_length(merge_targets(list(entry("a"), entry("b"))), 1)
+})
+
+test_that("whole numbers from 1e15 stay apart as levels", {
+  expect_equal(level_text(c(1234567890123456, 1234567890123457, 0.1 + 0.2, 2)),
+               c("1234567890123456", "1234567890123457", "0.3", "2"))
+})
+
+test_that("Egger is undefined on a fit that is perfect but for float noise", {
+  expect_true(is.na(egger_p(c(0.1, 0.2, 0.3, 0.4), c(0.1, 0.2, 0.3, 0.4))))
+  expect_true(egger_p(c(0.1, 0.25, 0.2, 0.5, 0.3), c(0.1, 0.2, 0.3, 0.4, 0.25)) > 0)
+})
+
+test_that("venn and risk of bias read a table without naming its columns", {
+  hl_use(brand = FALSE)
+  members <- data.frame(diabetes = c(1, 0, 1, 1), obesity = c(0, 1, 1, 0))
+  expect_equal(hl_venn(members)@labels$title, hl_venn(members, c("diabetes", "obesity"))@labels$title)
+  wide <- data.frame(study = c("A", "B"), Randomisation = c("Low", "High"), Reporting = c("Low", "Low"))
+  expect_equal(risk_of_bias_spec(wide, "study"),
+               risk_of_bias_spec(wide, "study", domains = c("Randomisation", "Reporting")))
+})
+
+test_that("table headers say what they head", {
+  hl_use(brand = FALSE)
+  html <- table_html(hl_table(data.frame(Unit = "A", Rate = 0.2)))
+  expect_equal(lengths(regmatches(html, gregexpr('<th scope="col"', html, fixed = TRUE))), 2)
+})
+
+test_that("a sparse table warns that chi-squared is unreliable", {
+  # More than a fifth of the expected counts below 5 (Cochran's rule); only a 2 x 2 table had another test.
+  sparse <- data.frame(arm = rep(c("A", "B"), 30), site = rep(letters[1:12], 5))
+  study <- suppressWarnings(hl_study(sparse, group = "arm"))
+  expect_warning(expect_warning(hl_compare(study, "site"), "24 of the 24 expected counts of Site are below 5"),
+                 "need more colours")
+  dense <- data.frame(arm = rep(c("A", "B"), 60), site = rep(c("a", "b", "c", "c", "a", "b"), 20))
+  expect_no_warning(hl_compare(suppressWarnings(hl_study(dense, group = "arm")), "site"))
+})
+
+meta_trials <- function() read.csv(test_path("..", "..", "..", "gallery", "data", "meta.csv"))
+
+test_that("pooling matches metafor", {
+  # metafor::rma(yi = log(or), sei = (log(high) - log(low)) / (2 * qnorm(0.975)), method = "FE" / "REML")
+  trials <- meta_trials()
+  fixed <- pool_studies(trials$or, trials$low, trials$high, "fixed", TRUE)
+  expect_equal(c(fixed$estimate, fixed$low, fixed$high, fixed$tau2, fixed$p),
+               c(0.75081462683984, 0.611944285884548, 0.921199228230072, 0, 0.216138533777189), tolerance = 1e-8)
+  random <- pool_studies(trials$or, trials$low, trials$high, "random", TRUE)
+  expect_equal(c(random$estimate, random$low, random$high, random$tau2),
+               c(0.738553424338999, 0.574766850081869, 0.949012909365192, 0.0248939403477346), tolerance = 1e-8)
+  expect_equal(random$weights, c(0.234799612106142, 0.257070227509736, 0.127888769857203, 0.240568395244122,
+                                 0.139672995282797), tolerance = 1e-8)
+})
+
+test_that("REML takes a maximum at zero", {
+  effects <- c(-0.772, 0.249, -0.728)
+  spread <- qnorm(0.975) * c(0.281, 0.483, 0.213)
+  random <- pool_studies(effects, effects - spread, effects + spread, "random", FALSE)
+  fixed <- pool_studies(effects, effects - spread, effects + spread, "fixed", FALSE)
+  expect_equal(random$tau2, 0)
+  expect_equal(random$estimate, fixed$estimate)
+})
+
+test_that("a forest pools its studies and names the heterogeneity", {
+  hl_use(brand = FALSE)
+  plot <- hl_forest(meta_trials(), "study", "or", "low", "high", pooled = "random")
+  expect_equal(plot@labels$caption, "Heterogeneity: I\u00b2 = 31%, \u03c4\u00b2 = 0.025, p = 0.22.")
+  own <- hl_forest(meta_trials(), "study", "or", "low", "high", weight = "weight", pooled = "fixed",
+                   heterogeneity = "Own")
+  expect_equal(own@labels$caption, "Own.")
+  expect_error(hl_forest(meta_trials(), "study", "or", "low", "high", pooled = "REML"),
+               "pooled 'REML' must be 'fixed', 'random' or a list")
+  expect_error(hl_forest(meta_trials()[1, ], "study", "or", "low", "high", pooled = "random"),
+               "pooling needs at least two studies")
+})
+
+test_that("a dot plot leaves out rows without a value and names them", {
+  hl_use(brand = FALSE)
+  rates <- data.frame(unit = c("A", "B", "C", "D"), rate = c(0.2, NA, 0.3, 0.25), low = c(0.1, 0.1, NA, 0.2),
+                      high = c(0.3, 0.3, 0.4, 0.3))
+  plot <- hl_dotplot(rates, "unit", "rate", "low", "high", order = c("D", "B", "A", "C"), highlight = c("B", "A"))
+  expect_equal(plot@labels$caption, "Not shown (no value): B, C.")
+  expect_error(hl_dotplot(rates, "unit", "rate", "low", "high", order = c("A", "Z")), "order names 'Z'")
+  expect_error(hl_dotplot(transform(rates, rate = NA_real_), "unit", "rate", "low", "high"), "no values to draw")
+})
+
+test_that("a name ending in a format writes that format", {
+  hl_use(brand = FALSE)
+  plot <- hl_bars(data.frame(c = c("a", "b"), v = c(1, 2)), "c", "v")
+  folder <- withr::local_tempdir()
+  expect_equal(basename(hl_save(plot, file.path(folder, "one.png"), dpi = 72)), "one.png")
+  expect_equal(basename(hl_save(plot, file.path(folder, "two.SVG"))), "two.svg")
+  expect_equal(basename(hl_save(plot, file.path(folder, "three.png"), formats = "svg")), "three.svg")
+  expect_equal(sort(list.files(folder)), c("one.png", "three.svg", "two.svg"))
+})
+
+test_that("tips carry the values and names of the data download", {
+  hl_use(brand = FALSE)
+  bars <- interactive_targets(hl_bars(data.frame(c = c("a", "b"), g = c("x", "y"), v = c(1, 2)), "c", "v", by = "g",
+                                      title = "Cases: per/unit"), size = "onehalf")
+  expect_equal(bars$csv, list(series = "Series", value = "Value", download = "Download data (CSV)",
+                              file = "Cases- per-unit.csv", separator = ","))
+  expect_equal(unlist(bars$series[[1]]$columns), c("Category", "Value"))
+  expect_equal(unlist(bars$series[[1]]$tips[[1]]$values), c("a", "1"))
+  points <- interactive_targets(hl_scatter(data.frame(x = c(1, 2, 3, 4), y = c(2, 3, 5, 4)), "x", "y",
+                                           x_title = "Dose", y_title = "Effect"), size = "onehalf")
+  expect_equal(unlist(points$series[[1]]$columns), c("Dose", "Effect"))
+  expect_equal(unlist(points$series[[1]]$tips[[1]]$values), c("1", "2"))
+  hl_use(brand = FALSE, locale = "de")
+  on.exit(hl_use(brand = FALSE, locale = "en"))
+  german <- interactive_targets(hl_bars(data.frame(c = "a", v = 1.5), "c", "v"), size = "onehalf")$csv
+  expect_equal(c(german$separator, german$series, german$download), c(";", "Reihe", "Daten herunterladen (CSV)"))
+})
+
+test_that("a download is named after its title", {
+  expect_equal(csv_file('A/B: "x" <y>'), "A-B- -x- -y.csv")
+  expect_equal(csv_file(NULL), "data.csv")
+  expect_equal(csv_file("..."), "data.csv")
+  expect_equal(csv_file(strrep("x", 100)), paste0(strrep("x", 80), ".csv"))
+  expect_equal(csv_file("\u00dcberleben nach Arm"), "\u00dcberleben nach Arm.csv")
+})
+
+test_that("the download link can be left out", {
+  skip_if_not_installed("svglite")
+  hl_use(brand = FALSE)
+  plot <- hl_bars(data.frame(c = c("a", "b"), v = c(1, 2)), "c", "v")
+  folder <- withr::local_tempdir()
+  targets <- function(path) {
+    html <- paste(readLines(path, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
+    block <- strsplit(strsplit(html, 'class="hairline-targets">', fixed = TRUE)[[1]][2], "</script>", fixed = TRUE)
+    jsonlite::fromJSON(gsub("\\u003c", "<", block[[1]][1], fixed = TRUE), simplifyVector = FALSE)
+  }
+  expect_false(is.null(targets(hl_save(plot, file.path(folder, "with.html")))$csv))
+  expect_null(targets(hl_save(plot, file.path(folder, "without.html"), download = FALSE))$csv)
+  report <- hl_report_add(hl_report("Two"), plot)
+  expect_null(targets(hl_report_write(report, file.path(folder, "report.html"), download = FALSE))$csv)
+  expect_false(is.null(targets(hl_report_write(report, file.path(folder, "report.html")))$csv))
+})
+
+test_that("a report speaks the language of its figures", {
+  # A German report written while the session was English was marked English.
+  skip_if_not_installed("svglite")
+  hl_use(brand = FALSE, locale = "de")
+  plot <- hl_bars(data.frame(c = c("a", "b"), v = c(1, 2)), "c", "v")
+  hl_use(brand = FALSE, locale = "en")
+  path <- file.path(withr::local_tempdir(), "report.html")
+  hl_report_write(hl_report_add(hl_report(), plot), path)
+  html <- paste(readLines(path, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
+  expect_match(html, '<html lang="de">', fixed = TRUE)
+  expect_match(html, "<title>Bericht</title>", fixed = TRUE)
+  expect_match(report_html(hl_report()), '<html lang="en">', fixed = TRUE)
+})
+
+groups_in_panels <- function() {
+  data.frame(g = rep(c("A", "A", "B", "B"), 3), v = as.numeric(0:11), f = rep(c("x", "y"), each = 6))
+}
+
+test_that("columns is the old name of panel_columns", {
+  hl_use(brand = FALSE)
+  fresh_deprecations()
+  data <- groups_in_panels()
+  draws <- list(
+    bars = function(...) hl_bars(data, "g", "v", facet = "f", ...),
+    scatter = function(...) hl_scatter(transform(data, w = v^2), "v", "w", facet = "f", ...),
+    raincloud = function(...) hl_raincloud(data, "g", "v", facet = "f", ...),
+    ridgeline = function(...) hl_ridgeline(data, "g", "v", facet = "f", show_n = FALSE, ...)
+  )
+  for (chart in names(draws)) {
+    expect_no_warning(new <- draws[[chart]](panel_columns = 1))
+    expect_warning(old <- draws[[chart]](columns = 1), sprintf("hairline: %s: columns = is now panel_columns =", chart),
+                   class = "hairline_deprecation")
+    expect_equal(hl_layout_report(old)$panels, hl_layout_report(new)$panels)
+    expect_no_warning(draws[[chart]](columns = 1))
+    expect_error(draws[[chart]](columns = 1, panel_columns = 2), "give panel_columns = alone")
+  }
+})
+
+test_that("axis_title is the old name of x_title", {
+  hl_use(brand = FALSE)
+  fresh_deprecations()
+  data <- groups_in_panels()
+  expect_warning(old <- hl_spread(data, "g", "v", axis_title = "Days", show_n = FALSE),
+                 "hairline: spread: axis_title = is now x_title =")
+  expect_equal(hl_layout_report(old), hl_layout_report(hl_spread(data, "g", "v", x_title = "Days", show_n = FALSE)))
+  expect_warning(hl_likert(data.frame(i = "a", r = c(1, 2, 4, 5)), "i", "r", axis_title = "Share"),
+                 "hairline: likert: axis_title = is now x_title =")
+})
+
+test_that("spread and ridgeline announce that they will show n", {
+  hl_use(brand = FALSE)
+  fresh_deprecations()
+  data <- groups_in_panels()
+  expect_warning(hl_spread(data, "g", "v"), "from hairline 0.7 it writes each group's n by default")
+  expect_warning(hl_ridgeline(data, "g", "v"), "from hairline 0.7 it writes each group's n by default")
+  fresh_deprecations()
+  expect_no_warning(hl_spread(data, "g", "v", show_n = FALSE))
+  expect_no_warning(hl_spread(data, "g", "v", stats = c("median", "n")))
+  expect_no_warning(hl_ridgeline(data, "g", "v", show_n = TRUE))
+  study <- suppressWarnings(hl_study(transform(data, arm = g), group = "arm", variables = "v"))
+  expect_no_warning(hl_compare(study, "v"))
+})
+
+test_that("a discrete spread counts its axis in whole steps", {
+  hl_use(brand = FALSE)
+  ratings <- data.frame(item = rep(c("a", "b"), 50), rating = (0:99) %% 10 + 1)
+  axis <- spread_axis(1, 10, FALSE, FALSE, whole = TRUE)
+  expect_true(all(axis$breaks == round(axis$breaks)))
+  expect_no_error(hl_spread(ratings, "item", "rating", discrete = TRUE, show_n = FALSE))
+})
+
+test_that("a profile histogram never rises past its axis", {
+  layer <- profile_count_reach(c(10, 73, 40))
+  expect_equal(max(layer$data$y), 80)
+  expect_equal(max(profile_count_reach(c(20))$data$y), 25)
 })

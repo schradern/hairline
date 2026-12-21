@@ -5,7 +5,7 @@ source(file.path("r", "common.R"))
 
 hl_use(brand = FALSE)
 plot <- hl_spread(gallery_data("doses"), "procedure", "dose_mg", stats = c("median", "levels", "n"), min_n = 10,
-                  clip = 0.99, discrete = TRUE, axis_title = "Single dose (mg)", title = "Doses by procedure",
+                  clip = 0.99, discrete = TRUE, x_title = "Single dose (mg)", title = "Doses by procedure",
                   subtitle = "Range, interquartile range and median; the two most frequent doses",
                   caption = "Synthetic data.")
 finish(plot, "spread_doses", "double")

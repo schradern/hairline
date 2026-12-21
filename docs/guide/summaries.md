@@ -59,6 +59,10 @@ The test follows the chart's centre, and the caption names it:
 | Median (the default) | Hodges–Lehmann shift, distribution-free 95 % CI | Wilcoxon rank-sum test |
 | Mean alone (`summary=("mean", ...)`) | Difference in means, Welch's 95 % CI | Welch's t-test |
 
+The rank-sum test and the shift's interval are exact for two groups of fewer than 50 values each, with or without
+ties, as `wilcox.test()` computes them in R 4.6; a larger group takes the normal approximation with tie and
+continuity correction. Two groups too small for a 95 % interval (2 and 2 values) show the shift without one.
+
 With more than one comparison, the caption adds that p values are not adjusted for multiple comparisons.
 `compare="all"` is refused because no row can hold a number for every pair. Raincloud's `comparisons=` brackets show
 all pairs.

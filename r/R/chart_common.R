@@ -79,9 +79,21 @@ group_names <- function(values) {
   present
 }
 
+# A chart built from another's parts (a dot plot from the forest's rows) reports their input errors under its own
+# name, the one the caller typed.
+errors_named <- function(chart, part, code) {
+  prefix <- sprintf("hairline: %s:", part)
+  tryCatch(code, error = function(error) {
+    message <- conditionMessage(error)
+    if (identical(chart, part) || !startsWith(message, prefix)) stop(error)
+    stop(paste0("hairline: ", chart, ":", substring(message, nchar(prefix) + 1)), call. = FALSE)
+  })
+}
+
 # The groups in `order`, which may only name groups in the data; with `complete`, the groups it leaves out follow in
-# data order (flows need every node), otherwise they are left out.
-ordered_names <- function(values, order, chart, column, complete = FALSE) {
+# data order (flows need every node), otherwise they are left out. `known` gives the groups of the whole data when
+# `values` are one facet's: a group the facet lacks is then skipped there rather than refused.
+ordered_names <- function(values, order, chart, column, complete = FALSE, known = NULL) {
   names <- group_names(values)
   if (!length(order)) return(names)
   wanted <- as.character(order)
@@ -90,11 +102,13 @@ ordered_names <- function(values, order, chart, column, complete = FALSE) {
     stop(sprintf("hairline: %s: order names '%s' more than once; each group is drawn once", chart, repeated[1]),
          call. = FALSE)
   }
-  unknown <- setdiff(wanted, names)
+  valid <- known %||% names
+  unknown <- setdiff(wanted, valid)
   if (length(unknown)) {
     stop(sprintf("hairline: %s: order names '%s', which is not a group in '%s'; groups: %s", chart, unknown[1],
-                 column, paste(names, collapse = ", ")), call. = FALSE)
+                 column, paste(valid, collapse = ", ")), call. = FALSE)
   }
+  wanted <- intersect(wanted, names)
   if (complete) c(wanted, setdiff(names, wanted)) else wanted
 }
 
@@ -120,7 +134,7 @@ flow_rows <- function(data, source, target, value, chart, order) {
   }
   selves <- which(as.character(rows[[source]]) == as.character(rows[[target]]) & rows[[value]] > 0)
   if (length(selves)) {
-    stop(sprintf(paste("hairline: %s: %s \u2192 %s flows to itself; a %s diagram draws flows between different",
+    stop(sprintf(paste("hairline: %s: %s \u2192 %s flows to itself; %s draws flows between different",
                        "groups, so leave those rows out"), chart, rows[[source]][selves[1]], rows[[source]][selves[1]],
                  chart), call. = FALSE)
   }

@@ -12,7 +12,8 @@ import numpy as np
 
 from hairline.charts.summaries import DASH, Numbers
 from hairline.numbers import format_p, word
-from hairline.stats.distributions import t_cdf, t_quantile
+from hairline.stats.distributions import t_quantile, t_two_sided
+from hairline.stats.rank_sum import exact_applies, rank_sum_interval_rank, tied, tied_interval
 from hairline.stats.tests import rank_sum
 
 ADJACENT = "adjacent"
@@ -54,13 +55,15 @@ def welch(first: np.ndarray, second: np.ndarray) -> dict:
         return {"estimate": difference, "low": math.nan, "high": math.nan, "p": math.nan}
     freedom = (share_x + share_y) ** 2 / (share_x ** 2 / (count_x - 1) + share_y ** 2 / (count_y - 1))
     half = t_quantile(0.975, freedom) * error
-    p = 2 * (1 - t_cdf(abs(difference) / error, freedom))
+    p = t_two_sided(difference / error, freedom)
     return {"estimate": difference, "low": difference - half, "high": difference + half, "p": min(1.0, p)}
 
 
 def shift(first: np.ndarray, second: np.ndarray) -> dict:
     """Hodges–Lehmann shift (first minus second): the median of every pairwise difference, its distribution-free 95 %
-    CI from the order statistics of those differences (normal approximation, as Bauer 1972), and the rank-sum p."""
+    CI between two of those differences (Bauer 1972) and the rank-sum p. As R's wilcox.test, the interval is exact
+    for two samples below 50, else from the normal approximation; samples too small for a 95 % interval have
+    none."""
     count_x, count_y = len(first), len(second)
     pairs = count_x * count_y
     p = rank_sum(first, second)
@@ -69,7 +72,12 @@ def shift(first: np.ndarray, second: np.ndarray) -> dict:
         return {"estimate": estimate, "low": math.nan, "high": math.nan, "p": p}
     differences = np.sort(np.subtract.outer(first, second).ravel())
     estimate = float(np.median(differences))
-    rank = math.floor(pairs / 2 - Z_975 * math.sqrt(pairs * (count_x + count_y + 1) / 12))
+    exact = exact_applies(count_x, count_y)
+    if exact and tied(first.tolist(), second.tolist()):
+        low, high = tied_interval(first, second, differences)
+        return {"estimate": estimate, "low": low, "high": high, "p": p}
+    rank = rank_sum_interval_rank(count_x, count_y) if exact else math.floor(
+        pairs / 2 - Z_975 * math.sqrt(pairs * (count_x + count_y + 1) / 12))
     if rank < 1:
         return {"estimate": estimate, "low": math.nan, "high": math.nan, "p": p}
     return {"estimate": estimate, "low": float(differences[rank - 1]), "high": float(differences[pairs - rank]),

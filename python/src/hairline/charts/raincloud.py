@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 from matplotlib.patches import Polygon, Rectangle
 
+from hairline import deprecations
 from hairline.charts.common import (
     check_columns,
     check_numeric,
@@ -238,7 +239,7 @@ def raincloud(data: pd.DataFrame, group: str, value: str, *, title: str | None =
               percent: bool = False, show_n: bool = True, x_title: str | None = None, reference: Reference = None,
               reference_legend: bool = False,
               highlight: Sequence[str] | str | None = None, key_title: str | None = None, facet: str | None = None,
-              columns: int | None = None, summary: str | Sequence[str] | None = None,
+              columns: int | None = None, panel_columns: int | None = None, summary: str | Sequence[str] | None = None,
               stats: str | Sequence[str] = (), compare: str | None = None) -> HairlineFigure:
     """Distributions per group. `comparisons`: "all" or "adjacent" pairs, (group, group) pairs, or
     (group, group, text) with your own result; pairs without a text get a Wilcoxon rank-sum p. Missing values are left
@@ -254,7 +255,10 @@ def raincloud(data: pd.DataFrame, group: str, value: str, *, title: str | None =
     default is ("median", "iqr"); a summary you give is named in the legend. `stats` writes the same measures as
     rows of numbers under the groups ("median", "mean", "iqr", "range", "sd", "ci"). `compare` adds rows with each
     group's difference against one group or the group to its left ("adjacent"), its 95 % CI and p; the caption
-    names the test, which follows the centre as in spread()."""
+    names the test, which follows the centre as in spread().
+
+    `columns` is the old name of `panel_columns`; it still works until hairline 0.7, with a warning."""
+    columns = deprecations.renamed("raincloud", "columns", "panel_columns", columns, panel_columns)
     check_columns(data, [group, value, color_by, facet])
     marks = DEFAULT_SUMMARY if summary is None else check_summary(summary, "raincloud")
     stats = check_raincloud_stats(stats, facet)
@@ -265,6 +269,7 @@ def raincloud(data: pd.DataFrame, group: str, value: str, *, title: str | None =
     groups = groups_of(data, group, order, "raincloud")
     kept, small = drop_small([(name, rows[value].to_numpy(dtype=float)) for name, rows in groups], min_n,
                              "raincloud", locale)
+    unsorted = [name for name, _ in kept]
     groups = sorted_groups([(name, rows) for name, rows in groups if name in dict(kept)], sort, "raincloud",
                            lambda rows: rows[value].to_numpy(dtype=float))
     every = data[value].to_numpy(dtype=float)
@@ -281,7 +286,8 @@ def raincloud(data: pd.DataFrame, group: str, value: str, *, title: str | None =
     result = figure(title, subtitle=subtitle, caption=with_caption(caption, *notes), size=size, panels=len(panels),
                     layout="grid" if facet else "rows", columns=columns or (min(len(panels), 2) if facet else 1),
                     sharey=bool(facet))
-    palette, coarse = series_colors(names, data, group, color_by, colors, dimension, "raincloud", highlight,
+    # Colours follow the groups' own order, not the sort: a unit keeps its colour however the clouds run.
+    palette, coarse = series_colors(unsorted, data, group, color_by, colors, dimension, "raincloud", highlight,
                                     named=True)
     levels, described = 0, []
     for index, (panel, _) in enumerate(panels):

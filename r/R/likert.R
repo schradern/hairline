@@ -167,6 +167,7 @@ likert_spec <- function(data, item, rating, levels = NULL, split = NULL, bins = 
   check_columns(data, c(item, rating, group))
   check_labels(data, item, "likert")
   check_numeric(data, rating, "likert")
+  check_present(data, rating, "likert")
   names <- ordered_names(data[[item]], order, "likert", item)
   likert_check_options(stats, sort, reverse, names)
   values <- as.numeric(data[[rating]])
@@ -205,7 +206,7 @@ likert_spec <- function(data, item, rating, levels = NULL, split = NULL, bins = 
 #' @param order Item order.
 #' @param sort `"balance"` orders a block by agreement less disagreement; `NULL` keeps the order.
 #' @param stats Key numbers beside each row: any of `"median"`, `"iqr"`, `"n"`.
-#' @param axis_title Title under the axis (default: the locale's "% of respondents").
+#' @param axis_title Old name of `x_title`; it works until hairline 0.7, with a warning.
 #' @param key_title Title of the binned key.
 #' @param ramp A diverging ramp's name; the high half takes its first pole.
 #' @param title,subtitle,caption Frame texts.
@@ -225,6 +226,8 @@ hl_likert <- function(data, item, rating, levels = NULL, split = NULL, bins = NU
                       reverse = character(), order = NULL, sort = NULL, stats = likert_stats, axis_title = NULL,
                       key_title = NULL, ramp = NULL, title = NULL, subtitle = NULL, caption = NULL, size = "double",
                       min_n = NULL, x_title = NULL, facet = NULL, show_n = TRUE) {
+  x_title <- renamed_argument("likert", "axis_title", "x_title", axis_title, x_title)
+  axis_title <- NULL
   check_size_preset(size)
   check_columns(data, c(item, rating))
   title <- title %||% titled("by", value = humanise(rating), group = joined(item))

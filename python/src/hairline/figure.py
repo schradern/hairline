@@ -303,11 +303,11 @@ class HairlineFigure:
         """Frame positions in pt from the top-left corner, as of the last draw."""
         return dict(self.report)
 
-    def save(self, name: str | os.PathLike, formats: Sequence[str] = ("pdf", "png"), dpi: int | None = None,
-             background: str | None = None) -> list[Path]:
+    def save(self, name: str | os.PathLike, formats: Sequence[str] | None = None, dpi: int | None = None,
+             background: str | None = None, download: bool = True) -> list[Path]:
         """Write `name.<format>` for each format, as hl.save(figure, ...) does; returns the paths."""
         from hairline.export import save
-        return save(self, name, formats, dpi, background)
+        return save(self, name, formats, dpi, background, download)
 
     def __repr__(self) -> str:
         width, height = (value * MM_PER_INCH for value in self.figure.get_size_inches())
@@ -325,7 +325,7 @@ RASTER_FORMATS = ("png", "tif", "tiff", "jpg", "jpeg", "webp", "raw", "rgba")
 
 def exact_places(value: float) -> int:
     """The fewest decimals that write `value` exactly (0.5, 25), up to MAX_AXIS_DIGITS."""
-    return next((places for places in range(MAX_AXIS_DIGITS) if math.isclose(round(value, places), value,
+    return next((places for places in range(MAX_AXIS_DIGITS) if math.isclose(round(value, places), value, rel_tol=0,
                                                                              abs_tol=1e-12)), MAX_AXIS_DIGITS)
 
 
@@ -369,8 +369,9 @@ class HostFigure(Figure):
 
 def size_settings(size: str, width_mm: float | None, height_mm: float | None) -> tuple[float, float, Settings]:
     presets = load_tokens()["sizes"]
-    if size not in presets:
-        raise ValueError(f"hairline: unknown size {size!r}; use one of {', '.join(sorted(presets))}")
+    if not isinstance(size, str) or size not in presets:
+        raise ValueError(f"hairline: unknown size {size!r}; use one of {', '.join(sorted(presets))}, and "
+                         f".resize(width_mm, height_mm) on the figure for measures of your own")
     for value, name in ((width_mm, "width_mm"), (height_mm, "height_mm")):
         if value is not None:
             check_positive(value, name)

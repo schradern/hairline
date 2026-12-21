@@ -146,14 +146,16 @@ least_plot_height <- function(parts) {
 
 # The plot height at which no two y labels of a panel meet: each label's lines (cap height and descender, with the
 # line gap between lines) and `ticks.label_rows_gap` between labels, at the closest pair of labels, for every row of
-# panels. As Python's label_rows_height().
+# panels. As Python's label_rows_height(), which sees every panel of a figure: plots stacked or set in a grid
+# (hl_rows(), a cohort profile's tiles) count with each of their own panels.
 label_rows_height <- function(parts) {
-  if (isTRUE(parts$bare) || is.null(parts$built)) return(0)
+  builds <- parts$member_builds %||% list(parts$built)
+  if (isTRUE(parts$bare) || !length(builds) || is.null(builds[[1]])) return(0)
   tokens <- hl_tokens()
   metrics <- font_metrics()
   size <- role_style(parts$settings, "label")$size
   need <- 0
-  for (params in parts$built@layout$panel_params) {
+  for (params in unlist(lapply(builds, function(built) built@layout$panel_params), recursive = FALSE)) {
     scale <- params$y
     if (is.null(scale) || is.null(scale$breaks)) next
     labels <- tryCatch(as.character(scale$get_labels()), error = function(error) character())

@@ -5,10 +5,11 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 
+import numpy as np
 import pandas as pd
 from matplotlib.patches import Rectangle
 
-from hairline import entities
+from hairline import deprecations, entities
 from hairline.charts.bars_alt import bars_description
 from hairline.charts.common import (
     check_columns,
@@ -47,15 +48,18 @@ INSIDE = (None, "name")
 
 
 def bar_table(data: pd.DataFrame, category: str, value: str, by: str | None, order: Sequence[str] | None,
-              sort: str, groups: list[str] | None = None) -> tuple[pd.DataFrame, list[str], list[str]]:
+              sort: str, groups: list[str] | None = None,
+              known: Sequence[str] | None = None) -> tuple[pd.DataFrame, list[str], list[str]]:
     """Sums per category (and group), the category order and the group order (`groups` given: the order of every
-    facet). A cell whose values are all missing stays missing (no bar, label or tooltip); for sorting and percent
-    totals it counts as zero."""
+    facet; `known`: the categories of every facet, so `order` may name one this facet lacks). A cell whose values
+    are all missing stays missing (no bar, label or tooltip); for sorting and percent totals it counts as zero."""
     columns = list(dict.fromkeys([category] + ([by] if by else [])))
     check_labels(data, columns, "bars")
     check_present(data, value, "bars")
     check_numeric(data, [value], "bars")
-    names = ordered_names(data[category], order or None, "bars", category)
+    # Nullable columns (Float64, Int64) carry pd.NA, which no sum or float() takes: missing is NaN from here on.
+    data = data.assign(**{value: data[value].to_numpy(dtype=float, na_value=np.nan)})
+    names = ordered_names(data[category], order or None, "bars", category, known=known)
     groups = groups if groups is not None else group_names(data[by]) if by else [""]
     table = data.groupby(columns, sort=False, observed=True)[value].sum(min_count=1).reset_index()
     table[category] = table[category].astype(str)
@@ -325,8 +329,12 @@ def facet_panels(frames: list[tuple[str, pd.DataFrame]], options: dict, order: S
     """Per facet: its table (the smallest categories folded into `other`), category order and n per category."""
     category, value, by = options["category"], options["value"], options["by"]
     panels = []
+    known = group_names(pd.concat([rows[category] for _, rows in frames]))
     for name, rows in frames:
-        table, names, _ = bar_table(rows, category, value, by, order, sort, groups)
+        table, names, _ = bar_table(rows, category, value, by, order, sort, groups, known)
+        if not names:
+            raise ValueError(f"hairline: bars: order leaves no '{category}' to draw in the panel {name!r}; name one "
+                             f"of its own ({', '.join(group_names(rows[category]))}) or leave its rows out")
         table, names = fold_top(table, names, options["top"], options["other"], category, value, by)
         if sort == "value":
             # An answer outside the ranking (an exclusive "none") goes last.
@@ -375,6 +383,7 @@ def bars(data: pd.DataFrame, category: str, value: str | None = None, by: str | 
          percent: bool = False, horizontal: bool | None = None, sort: str | None = None,
          order: Sequence[str] | None = None, labels: bool = True, colors: Mapping[str, str] | None = None,
          size: str = "onehalf", facet: str | None = None, scales: str = "free", columns: int | None = None,
+         panel_columns: int | None = None,
          top: int | None = None, other: str | None = None, partial: Mapping[str, str] | None = None,
          show_n: bool | str = False, normalize: bool = False, color_by: str | None = None,
          dimension: str | None = None, context: Sequence[str] | None = None, header: str = "total",
@@ -404,7 +413,10 @@ def bars(data: pd.DataFrame, category: str, value: str | None = None, by: str | 
     Shared with the other charts: `min_n` leaves out categories with fewer rows and names them in the caption;
     `x_title` and `y_title` title the axes; `reference` draws lines on the value axis (0.9, (0.9, "Target") or
     {"Target": 0.9}), and `reference_legend` names its label in the legend row instead of at the line; `highlight`
-    keeps these groups of `by` in colour; `key_title` titles the legend row."""
+    keeps these groups of `by` in colour; `key_title` titles the legend row.
+
+    `columns` is the old name of `panel_columns`; it still works until hairline 0.7, with a warning."""
+    columns = deprecations.renamed("bars", "columns", "panel_columns", columns, panel_columns)
     value_given = value is not None
     context = [str(name) for name in (context or ())]
     respondent_n: dict[str, int] = {}

@@ -198,9 +198,15 @@ raincloud_bracket_layers <- function(comparisons, names, values, rules) {
                                linewidth = pt_to_linewidth(hl_tokens()$reference$width * settings$base_size))
     path$hairline_secondary <- TRUE
     path$hairline_fixed <- TRUE
-    label <- ggplot2::annotate("text", x = mean(span), y = y, label = comparisons[[index]][3], vjust = -0.35,
-                               colour = colour, family = settings$font, size = role_size(settings, "label") /
-                                 ggplot2::.pt)
+    # The bottom of the label's line sits the label pad above the bracket, in pt as in Python.
+    size <- role_size(settings, "label")
+    rise <- size * (rules$label_pad + line_extent(settings$font)$descent)
+    label <- ggplot2::layer(geom = offset_text_geom, stat = "identity", position = "identity",
+                            data = data.frame(x = mean(span), y = y, label = comparisons[[index]][3]),
+                            mapping = ggplot2::aes(.data$x, .data$y, label = .data$label), inherit.aes = FALSE,
+                            show.legend = FALSE,
+                            params = list(colour = colour, family = settings$font, size = size / ggplot2::.pt,
+                                          hjust = 0.5, vjust = 0, offset_pt = c(0, rise)))
     headroom <- ggplot2::geom_blank(data = data.frame(x = span[1], y = y + spread * rules$bracket_step *
                                                         bracket_headroom),
                                     ggplot2::aes(.data$x, .data$y), inherit.aes = FALSE)
@@ -251,7 +257,8 @@ resolve_comparisons <- function(comparisons, data, group, value, names) {
 #' @param min_n,clip,clip_stats,color_by,dimension As in [hl_spread()]: groups too small and values clipped off are
 #'   named in the caption; "n = …" counts the values the statistics use.
 #' @param show_n Write "n = …" under each group.
-#' @param columns Panels per row with `facet` (two by default).
+#' @param panel_columns Panels per row with `facet` (two by default).
+#' @param columns Old name of `panel_columns`; it works until hairline 0.7, with a warning.
 #' @param summary The marks at the box's place: any of `"median"` (a tick), `"mean"` (an open diamond), `"iqr"`
 #'   (the box), `"range"` (a thin line), `"sd"` and `"ci"` (the mean's SD or 95% CI as a slim bar); one bar at
 #'   most. The default is `c("median", "iqr")`; a summary you give is named in the legend.
@@ -272,7 +279,8 @@ hl_raincloud <- function(data, group, value = NULL, title = NULL, subtitle = NUL
                          clip_stats = FALSE, color_by = NULL, dimension = NULL, sort = NULL, percent = FALSE,
                          show_n = TRUE, x_title = NULL, reference = NULL, highlight = NULL, key_title = NULL,
                          facet = NULL, columns = NULL, summary = NULL, stats = character(), compare = NULL,
-                         reference_legend = FALSE) {
+                         reference_legend = FALSE, panel_columns = NULL) {
+  columns <- renamed_argument("raincloud", "columns", "panel_columns", columns, panel_columns)
   if (inherits(group, "formula")) {
     sides <- formula_sides(group)
     value <- deparse(sides$left)
@@ -294,8 +302,10 @@ hl_raincloud <- function(data, group, value = NULL, title = NULL, subtitle = NUL
   drawn <- lapply(groups, within_limits, limits = limits)
   counted <- if (clip_stats) drawn else groups
   title <- title %||% titled("by", value = humanise(value), group = joined(group))
-  coloured <- series_colours(names, data, group, color_by, colors, dimension, "raincloud", highlight,
-                             named = TRUE)
+  # Colours follow the groups' own order, not the sort: a unit keeps its colour however the clouds run.
+  coloured <- series_colours(intersect(chart_groups(data, group, order, "raincloud"), names), data, group, color_by,
+                             colors, dimension, "raincloud", highlight, named = TRUE)
+  coloured <- lapply(coloured, function(item) item[names])
   panels <- if (is.null(facet)) "" else chart_groups(data, facet, NULL, "raincloud")
   plot <- ggplot2::ggplot()
   levels <- 0
@@ -311,8 +321,8 @@ hl_raincloud <- function(data, group, value = NULL, title = NULL, subtitle = NUL
                                     marks)
     plot <- plot + if (is.null(facet)) built$layers else in_facet(built$layers, panel, panels)
     levels <- max(levels, built$levels)
-    described[[length(described) + 1]] <- list(name = if (!is.null(facet)) panel,
-                                                groups = stats::setNames(if (clip_stats) shown else values, names))
+    groups <- stats::setNames(if (clip_stats) shown else values, names)
+    described[[length(described) + 1]] <- list(name = if (!is.null(facet)) panel, groups = groups)
     tips <- raincloud_group_tips(stats::setNames(if (clip_stats) shown else values, names), every_counted, marks,
                                  stats, compared$pairs, percent)
     targets <- c(targets, raincloud_targets(match(panel, panels), built$groups, tips, coloured$palette))

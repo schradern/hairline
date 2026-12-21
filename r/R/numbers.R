@@ -197,3 +197,57 @@ exact_places <- function(value) {
   for (places in seq(0, max_axis_digits - 1)) if (abs(round(value, places) - value) <= 1e-12) return(places)
   max_axis_digits
 }
+
+# fixed_text() for many magnitudes at once: the same digits, from one sprintf() over all of them.
+fixed_texts <- function(magnitudes, digits) {
+  scientific <- sprintf("%.*e", significant_digits - 1L, magnitudes)
+  mantissas <- sub(".", "", sub("e.*$", "", scientific), fixed = TRUE)
+  keep <- as.integer(sub("^.*e", "", scientific)) + 1L + digits
+  units <- character(length(magnitudes))
+  long <- keep >= significant_digits
+  units[long] <- paste0(mantissas[long], strrep("0", keep[long] - significant_digits))
+  units[keep < 0] <- "0"
+  middle <- !long & keep >= 0
+  if (any(middle)) {
+    kept <- ifelse(keep[middle] > 0, suppressWarnings(as.numeric(substr(mantissas[middle], 1, keep[middle]))), 0)
+    up <- as.integer(substr(mantissas[middle], keep[middle] + 1L, keep[middle] + 1L)) >= 5
+    units[middle] <- sprintf("%.0f", kept + up)
+  }
+  units <- sub("^0+(?=[0-9])", "", units, perl = TRUE)
+  if (digits == 0) return(units)
+  units <- paste0(strrep("0", pmax(0, digits + 1 - nchar(units))), units)
+  paste0(substr(units, 1, nchar(units) - digits), ".", substring(units, nchar(units) - digits + 1))
+}
+
+# group_thousands() for many integer parts at once.
+group_thousands_all <- function(integer_parts, separator) {
+  if (!length(integer_parts)) return(character())
+  vapply(integer_parts, group_thousands, character(1), separator = separator, USE.NAMES = FALSE)
+}
+
+# hl_format_number() for a vector: the same text for each value, written in one pass. Thousands are grouped per
+# value only where a value has them.
+format_numbers <- function(values, digits = 1, locale = NULL) {
+  symbols <- locale_symbols(locale)
+  texts <- rep(missing_text, length(values))
+  infinite <- !is.na(values) & is.infinite(values)
+  texts[infinite] <- paste0(ifelse(values[infinite] < 0, symbols$minus, ""), "\u221e")
+  finite <- !is.na(values) & !infinite
+  if (!any(finite)) return(texts)
+  text <- fixed_texts(abs(values[finite]), as.integer(digits))
+  point <- regexpr(".", text, fixed = TRUE)
+  whole <- ifelse(point > 0, substr(text, 1, point - 1L), text)
+  wide <- nchar(whole) > 3
+  whole[wide] <- group_thousands_all(whole[wide], symbols$thousands)
+  body <- ifelse(point > 0, paste0(whole, symbols$decimal, substring(text, point + 1L)), whole)
+  negative <- values[finite] < 0 & grepl("[1-9]", text)
+  texts[finite] <- paste0(ifelse(negative, symbols$minus, ""), body)
+  texts
+}
+
+# hl_format_percent() for a vector of shares.
+format_percents <- function(shares, digits = 1, locale = NULL) {
+  texts <- paste0(format_numbers(shares * 100, digits, locale), locale_symbols(locale)$percent_space, "%")
+  texts[is.na(shares)] <- missing_text
+  texts
+}

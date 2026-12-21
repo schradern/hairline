@@ -1,7 +1,8 @@
 """Sankey geometry in pt: nodes stacked on one scale, later columns ordered by the barycentre of their sources,
-links ordered at both ends by the node at the other end, labels outside the outer columns and above the middle
-nodes on a surface halo. Labels wrap when the links would keep less than `min_plot`; the gap between nodes holds the
-tallest label, and a column with more nodes than the panel holds runs on below it. Pure, like the donut geometry."""
+links ordered at both ends by the node at the other end, labels outside the outer columns and around the middle
+nodes where they cover the least of the links, on a surface halo where a link runs behind them. Labels wrap when
+the links would keep less than `min_plot`; the gap between nodes holds the tallest label, and a column with more
+nodes than the panel holds runs on below it. Pure, like the donut geometry."""
 
 from __future__ import annotations
 
@@ -133,8 +134,8 @@ def outer_rooms(left: float, right: float, room: float) -> tuple[float, float]:
 
 def middle_label(node: dict, lines: list[str], top: float, centre: float, measure: Measure, style: dict,
                  rules: dict) -> list[dict]:
-    """Name and value centred above the node, on a surface halo so links behind stay quiet; a wrapped name stacks
-    its lines upwards from the node, the value after the last."""
+    """Name and value centred above the node, on a surface halo (kept where links run behind the text); a wrapped
+    name stacks its lines upwards from the node, the value after the last."""
     size, base, neutral, line = style["sizes"]["label"], style["base"], style["neutral"], line_height(style, "label")
     space, value = label_space(style), measure(node["value_text"], "label")
     widths = [measure(content, "label") for content in lines]
@@ -152,21 +153,93 @@ def middle_label(node: dict, lines: list[str], top: float, centre: float, measur
 
 
 def label_shapes(ordered: list[list[dict]], positions: list[dict], xs: list[float], width: float, measure: Measure,
-                 style: dict, rules: dict, lines: list[dict[str, list[str]]]) -> list[dict]:
+                 style: dict, rules: dict, lines: list[dict[str, list[str]]], links: list[dict],
+                 floor: float) -> list[dict]:
     shapes, gap, donut = [], rules["label_gap"] * style["base"], load_tokens()["donut"]
     line = line_height(style, "label")
     for index, (nodes, places, x) in enumerate(zip(ordered, positions, xs, strict=True)):
+        if 0 < index < len(ordered) - 1:
+            shapes += middle_labels(nodes, places, (x, width, floor), lines[index], links, measure, style, rules)
+            continue
         for node in nodes:
             top, bottom = places[node["name"]]
             name = lines[index][node["name"]]
             first = (top + bottom) / 2 - (len(name) - 1) * line / 2
             if index == 0:
                 shapes += label_pair(as_segment(node), x - gap, first, "left", measure, style, donut, name)
-            elif index == len(ordered) - 1:
-                shapes += label_pair(as_segment(node), x + width + gap, first, "right", measure, style, donut, name)
             else:
-                shapes += middle_label(node, name, top, x + width / 2, measure, style, rules)
+                shapes += label_pair(as_segment(node), x + width + gap, first, "right", measure, style, donut, name)
     return shapes
+
+
+def middle_labels(nodes: list[dict], places: dict, column: tuple[float, float, float], lines: dict[str, list[str]],
+                  links: list[dict], measure: Measure, style: dict, rules: dict) -> list[dict]:
+    """A middle column's labels, each at the place around its node that covers the least of the links: above or
+    below it, centred on it or ending at either edge. A gap between two nodes holds one label, so a label below a
+    node keeps the next one's above. The surface halo is drawn only where a link runs behind the text; elsewhere it
+    would only notch the links. Same in R."""
+    x, width, floor = column
+    shapes, below = [], False
+    for index, node in enumerate(nodes):
+        top, bottom = places[node["name"]]
+        block = middle_label(node, lines[node["name"]], top, x + width / 2, measure, style, rules)
+        limit = places[nodes[index + 1]["name"]][0] if index + 1 < len(nodes) else floor
+        moves = label_moves(block[0]["points"], (top, bottom), (x, width), limit, not below)
+        dx, dy = min(moves, key=lambda move: coverage(shifted_box(block[0]["points"], move), links))
+        text_box = inset(shifted_box(block[0]["points"], (dx, dy)), rules["halo_pad"] * style["base"])
+        kept = block if coverage(text_box, links, rim=False) else block[1:]
+        shapes += [moved(shape, dx, dy) for shape in kept]
+        below = dy > 0
+    return shapes
+
+
+def inset(box: tuple[float, float, float, float], pad: float) -> tuple[float, float, float, float]:
+    return box[0] + pad, box[1] + pad, box[2] - pad, box[3] - pad
+
+
+def label_moves(halo: list[list[float]], span: tuple[float, float], node: tuple[float, float], limit: float,
+                above: bool) -> list[tuple[float, float]]:
+    """Shifts of the label (made above the node, centred) to each place it may take, in order of preference: below
+    keeps the clearance it has above, and must keep it from the next node (or the panel's end) too."""
+    left, right, upper, lower = halo[0][0], halo[1][0], halo[0][1], halo[2][1]
+    clearance = span[0] - lower
+    across = [0.0, node[0] + node[1] - right, node[0] - left]
+    down = span[1] + clearance - upper
+    rows = ([0.0] if above else []) + ([down] if lower + down + clearance <= limit else [])
+    return [(dx, dy) for dy in rows for dx in across] or [(0.0, 0.0)]
+
+
+def shifted_box(halo: list[list[float]], move: tuple[float, float]) -> tuple[float, float, float, float]:
+    return halo[0][0] + move[0], halo[0][1] + move[1], halo[1][0] + move[0], halo[2][1] + move[1]
+
+
+COVERAGE_STEPS = (24, 8)
+
+
+def coverage(box: tuple[float, float, float, float], links: list[dict], rim: bool = True) -> int:
+    """How many points of a grid over the box lie on a link: with `rim` its edges included (a link touching the
+    halo's rim notches it too), else the centres of its cells."""
+    left, top, right, bottom = box
+    across, down = COVERAGE_STEPS
+    shift = 0.0 if rim else 0.5
+    points = [(left + (right - left) * (column + shift) / across, top + (bottom - top) * (row + shift) / down)
+              for column in range(across + rim) for row in range(down + rim)]
+    return sum(any(inside_polygon(point, link["points"]) for link in links) for point in points)
+
+
+def inside_polygon(point: tuple[float, float], outline: list[list[float]]) -> bool:
+    """Even-odd rule: a ray to the right crosses the outline an odd number of times."""
+    x, y, inside = point[0], point[1], False
+    for (x1, y1), (x2, y2) in zip(outline, outline[1:] + outline[:1], strict=True):
+        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+            inside = not inside
+    return inside
+
+
+def moved(shape: dict, dx: float, dy: float) -> dict:
+    if shape["kind"] == "polygon":
+        return {**shape, "points": [[x + dx, y + dy] for x, y in shape["points"]]}
+    return {**shape, "x": shape["x"] + dx, "y": shape["y"] + dy}
 
 
 def heading_shapes(headings: list[str], xs: list[float], width: float, baseline: float, style: dict) -> list[dict]:
@@ -211,6 +284,7 @@ def sankey_drawing(spec: dict, box: Box, measure: Measure, style: dict) -> list[
     most = max(len(column) for column in spec["nodes"])
     height = max(box.y + box.height - top, (most - 1) * gap + most * line)
     ordered, positions, scale = place_nodes(spec, top, height, gap)
-    return (link_shapes(spec, positions, xs, width, scale, rules) + node_shapes(ordered, positions, xs, width)
-            + label_shapes(ordered, positions, xs, width, measure, style, rules, lines)
+    links = link_shapes(spec, positions, xs, width, scale, rules)
+    return (links + node_shapes(ordered, positions, xs, width)
+            + label_shapes(ordered, positions, xs, width, measure, style, rules, lines, links, top + height)
             + heading_shapes(spec["headings"], xs, width, baseline_for(box.y + line / 2, style, "label"), style))

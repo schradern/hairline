@@ -1,5 +1,6 @@
 import pandas as pd
 import pytest
+from matplotlib.collections import PolyCollection
 from matplotlib.patches import Polygon
 from test_donut import STYLE, fake_measure
 
@@ -103,7 +104,8 @@ def test_swatches_figure_shows_every_set_by_default():
     assert figure.title == "Colour sets"
     figure.figure.canvas.draw()
     drawn = [artist for artist in figure.figure.findobj(Polygon) if artist.get_gid() != "hairline-frame"]
-    assert len(drawn) >= sum(int(slots) for slots in hl.palettes()["slots"])
+    batched = sum(len(artist.get_paths()) for artist in figure.figure.findobj(PolyCollection))
+    assert len(drawn) + batched >= sum(int(slots) for slots in hl.palettes()["slots"])
 
 
 def test_swatches_too_narrow_is_named():

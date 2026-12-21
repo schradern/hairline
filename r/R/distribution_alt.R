@@ -1,6 +1,6 @@
 # The description of a distribution chart (spread, raincloud, ridgeline) for its alt text: the groups whose centre is
-# highest and lowest, the centre the chart draws, written as its numbers write it. Mirrors the Python package's
-# charts/distribution_alt.py.
+# highest and lowest, the centre the chart draws, written as its numbers write it.
+# It mirrors charts/distribution_alt.py in the Python package.
 
 # The centre the chart draws: the mean where it draws the mean and no median, else the median.
 distribution_centre <- function(marks) if ("mean" %in% marks && !"median" %in% marks) "mean" else "median"

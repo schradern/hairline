@@ -29,6 +29,10 @@ def judgement_of(value: object, study: object, domain: object) -> str:
 
 def long_table(data: pd.DataFrame, study: str, domain: str | None, judgement: str | None,
                domains: Sequence[str] | None) -> pd.DataFrame:
+    if domains is None and domain is None and judgement is None:
+        # A wide table by default: every column but the study's is a domain (a table of studies alone has none).
+        check_columns(data, [study])
+        domains = [column for column in data.columns if column != study] or None
     if domains is not None:
         check_columns(data, [study, *domains])
         check_labels(data, [study], "risk of bias")
@@ -74,7 +78,8 @@ def risk_of_bias_spec(data: pd.DataFrame, study: str, domain: str | None = None,
 def risk_of_bias(data: pd.DataFrame, study: str, domain: str | None = None, judgement: str | None = None, *,
                  domains: Sequence[str] | None = None, overall: str | bool | None = True, title: str | None = None,
                  subtitle: str | None = None, caption: str | None = None, size: str = "onehalf") -> HairlineFigure:
-    """From a long table (study, domain, judgement) or a wide one (`domains` as columns)."""
+    """From a long table (study, domain, judgement) or a wide one (`domains` as columns; with neither given, every
+    column but `study`)."""
     spec = risk_of_bias_spec(data, study, domain, judgement, domains=domains, overall=overall)
     result = figure(title or titled("risk_of_bias"), subtitle=subtitle, caption=caption, size=size)
     result.description = risk_of_bias_description(spec, current_settings().locale)

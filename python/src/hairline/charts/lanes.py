@@ -11,7 +11,7 @@ import pandas as pd
 from matplotlib.collections import LineCollection, PolyCollection
 
 from hairline import entities
-from hairline.charts.common import check_columns, check_labels, humanise, ordered_names, titled
+from hairline.charts.common import check_columns, check_labels, check_present, humanise, ordered_names, titled
 from hairline.charts.swimlanes_alt import lanes_description
 from hairline.charts.time_of_day import (
     MINUTES,
@@ -168,6 +168,7 @@ def lanes(data: pd.DataFrame, row: str, start: str, end: str | None = None, *, g
     if value not in VALUES:
         raise ValueError(f"hairline: lanes: value {value!r} must be one of {', '.join(VALUES)}")
     check_columns(data, [row, start, end, group, amount])
+    check_present(data, start, "lanes")
     if end is None and amount is None:
         raise ValueError("hairline: lanes: give end= (intervals) or amount= (a precomputed share per cell)")
     bin_minutes, steps = check_bin(bin or load_tokens()["lanes"]["bin"], "lanes"), check_steps(steps, "lanes")

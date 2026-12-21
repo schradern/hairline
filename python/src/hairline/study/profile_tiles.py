@@ -18,7 +18,7 @@ from hairline.numbers import format_number, is_whole, word
 from hairline.settings import current_locale
 from hairline.stats.density import quantiles
 from hairline.stats.histogram import bin_edges, counts_in
-from hairline.study.columns import is_missing, level_text, levels, numbers
+from hairline.study.columns import is_missing, level_texts, levels, numbers
 from hairline.study.profile_strata import Stratum, fill, stack
 from hairline.study.summaries import (
     count_share,
@@ -28,6 +28,7 @@ from hairline.study.summaries import (
     summary_numbers,
     summary_text,
 )
+from hairline.ticks import nice_breaks
 from hairline.tokens import load_tokens
 
 if TYPE_CHECKING:
@@ -55,8 +56,13 @@ def bin_text(left: float, width: float, whole: bool, digits: int, locale: str) -
 
 
 def count_limits(result: HairlineFigure, index: int, totals) -> None:
-    """Counts from zero to a little above the tallest bar, so its top never touches the panel's edge."""
-    result.axes[index].set_ylim(0, max(max(totals), 1) * (1 + load_tokens()["profile"]["count_headroom"]))
+    """Counts from zero to the round tick above the tallest bar, a step higher when the bar would touch it: a bar
+    never rises past the last number on its axis, nor reaches the panel's edge."""
+    tallest = max(max(totals), 1)
+    breaks = nice_breaks(0, tallest * (1 + load_tokens()["profile"]["count_headroom"]), whole=True)
+    step = breaks[1] - breaks[0] if len(breaks) > 1 else tallest
+    top = math.ceil(tallest / step) * step
+    result.axes[index].set_ylim(0, top + step if top <= tallest else top)
 
 
 def numeric_tile(result: HairlineFigure, index: int, study: Study, name: str, groups: tuple) -> None:
@@ -96,7 +102,7 @@ def categorical_tile(result: HairlineFigure, index: int, study: Study, name: str
     thin bars."""
     rules = load_tokens()["profile"]
     column, label, (strata, colors) = study.data[name], study.label(name), groups
-    present = column.map(level_text).where(~is_missing(column))
+    present = level_texts(column).where(~is_missing(column))
     names = levels(column)
     result.panel_header(index, label, missing_note(column, result.settings.locale))
     result.percent_axis(index, "x")

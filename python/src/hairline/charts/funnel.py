@@ -71,6 +71,8 @@ def funnel_spec(data: pd.DataFrame, estimate: str, se: str, *, ratio: bool = Tru
     check_columns(data, [estimate, se])
     check_numeric(data, [estimate, se], "funnel")
     check_funnel_inputs(data[estimate].to_numpy(dtype=float), data[se].to_numpy(dtype=float), estimate, se, ratio)
+    if pooled is not None and not math.isfinite(pooled):
+        raise ValueError(f"hairline: funnel: pooled {pooled} is not a number to centre the funnel on")
     if pooled is not None and ratio and not pooled > 0:
         raise ValueError(f"hairline: funnel: pooled {pooled} is not a ratio above zero; pass ratio=False for "
                          f"differences")

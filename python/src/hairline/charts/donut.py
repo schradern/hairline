@@ -11,6 +11,7 @@ from hairline.charts.common import (
     check_columns,
     check_labels,
     check_numeric,
+    errors_named,
     fold_other,
     humanise,
     joined,
@@ -93,12 +94,13 @@ def donut_rings(data: pd.DataFrame, label: str | None, value: str, levels: Seque
     check_numeric(data, [value], chart)
     if len(levels) > load_tokens()["donut"]["max_levels"]:
         raise ValueError(f"hairline: {chart}: {len(levels)} levels given ({', '.join(levels)}); at most 3 levels fit")
-    rings = [top_ring(data, levels[0], value, fold=len(levels) == 1, colors=colors, order=order)]
-    if not rings[0]:
-        raise ValueError(f"hairline: {chart}: no values above zero to draw in '{value}'")
-    total = sum(item["value"] for item in rings[0])
-    for depth in range(1, len(levels)):
-        rings.append(child_ring(data, levels[:depth + 1], value, rings[-1], total))
+    with errors_named(chart, "donut"):
+        rings = [top_ring(data, levels[0], value, fold=len(levels) == 1, colors=colors, order=order)]
+        if not rings[0]:
+            raise ValueError(f"hairline: {chart}: no values above zero to draw in '{value}'")
+        total = sum(item["value"] for item in rings[0])
+        for depth in range(1, len(levels)):
+            rings.append(child_ring(data, levels[:depth + 1], value, rings[-1], total))
     return rings
 
 

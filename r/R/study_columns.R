@@ -14,6 +14,9 @@ level_text <- function(values) {
     # 15 significant digits, never in scientific notation, and -0 is 0: the same text in both languages.
     values[!is.na(values) & values == 0] <- 0
     text <- trimws(formatC(values, digits = 15, format = "fg"))
+    # From 1e15, whole numbers such as ids need 17 digits to stay apart.
+    large <- !is.na(values) & is.finite(values) & abs(values) >= 1e15
+    text[large] <- trimws(formatC(values[large], digits = 17, format = "fg"))
     text[is.na(values)] <- NA
     return(text)
   }

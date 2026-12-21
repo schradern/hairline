@@ -90,6 +90,8 @@ hl_swimlanes <- function(data, row, start, end, label = NULL, color_by = NULL, i
   }
   columns <- c(start, end, inner)
   check_columns(data, c(row, label, color_by, group, columns))
+  check_present(data, start, "swimlanes")
+  check_labels(data, row, "swimlanes")
   hours_of <- day_hours(data, columns, inner %||% character())
   backwards <- which(hours_of[[end]] < hours_of[[start]])
   if (length(backwards)) stop(sprintf("hairline: swimlanes: row %d ends before it starts", backwards[1]), call. = FALSE)

@@ -9,10 +9,12 @@ from collections.abc import Mapping, Sequence
 import numpy as np
 import pandas as pd
 
+from hairline import deprecations
 from hairline.charts.common import (
     check_columns,
     check_labels,
     check_numeric,
+    check_present,
     coarse_groups,
     humanise,
     joined,
@@ -193,6 +195,7 @@ def likert_spec(data: pd.DataFrame, item: str, rating: str, *, levels: Sequence[
     check_columns(data, [item, rating, group])
     check_labels(data, [item], "likert")
     check_numeric(data, [rating], "likert")
+    check_present(data, rating, "likert")
     names = ordered_names(data[item], order, "likert", item)
     check_options(stats, sort, reverse, names)
     scale = {"levels": scale_levels(data[rating].dropna().to_numpy(dtype=float), levels), "stats": list(stats),
@@ -224,7 +227,11 @@ def likert(data: pd.DataFrame, item: str, rating: str, *, levels: Sequence[float
     (`show_n=False` leaves n out); the binned key sits in the legend row. `ramp` names a diverging ramp; the high half
     takes its first pole. Shared with the other charts: `min_n` leaves out items with fewer ratings and names them;
     `x_title` is the same as `axis_title`; `facet` draws a block of items per value of that column, under its name (as
-    `group` does for sections), so the same items can be compared across blocks."""
+    `group` does for sections), so the same items can be compared across blocks.
+
+    `axis_title` is the old name of `x_title`; it still works until hairline 0.7, with a warning."""
+    x_title = deprecations.renamed("likert", "axis_title", "x_title", axis_title, x_title)
+    axis_title = None
     check_columns(data, [item, rating])
     title = title or titled("by", value=humanise(rating), group=joined([item]))
     if facet is not None:

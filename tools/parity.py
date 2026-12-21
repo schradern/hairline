@@ -65,8 +65,8 @@ def tip_key(tip: dict) -> tuple:
 
 
 def compare_targets(name: str) -> list[tuple[str, str, str, str]]:
-    """Interactive targets: the same alt text, series and legend entries, the same tooltip texts, positions within
-    1 pt."""
+    """Interactive targets: the same alt text, series and legend entries, the same tooltip texts and the values the
+    data download writes, positions within 1 pt."""
     python = json.loads((GALLERY / "out" / "python" / f"{name}.targets.json").read_text())
     r = json.loads((GALLERY / "out" / "r" / f"{name}.targets.json").read_text())
     left, right = {s["name"]: s for s in python["series"]}, {s["name"]: s for s in r["series"]}
@@ -78,12 +78,20 @@ def compare_targets(name: str) -> list[tuple[str, str, str, str]]:
     legends = [[entry["name"] for entry in targets["legend"]] for targets in (python, r)]
     if legends[0] != legends[1]:
         problems.append((name, "target legend", str(legends[0]), str(legends[1])))
+    if python.get("csv") != r.get("csv"):
+        problems.append((name, "data download", str(python.get("csv")), str(r.get("csv"))))
     for key in sorted(set(left) & set(right)):
         ours, theirs = sorted(left[key]["tips"], key=tip_key), sorted(right[key]["tips"], key=tip_key)
         if [tip["text"] for tip in ours] != [tip["text"] for tip in theirs]:
             problems.append((name, f"tips of {key}", str([t["text"] for t in ours][:3]),
                              str([t["text"] for t in theirs][:3])))
             continue
+        if left[key].get("columns") != right[key].get("columns"):
+            problems.append((name, f"download columns of {key}", str(left[key].get("columns")),
+                             str(right[key].get("columns"))))
+        if [tip.get("values") for tip in ours] != [tip.get("values") for tip in theirs]:
+            problems.append((name, f"download values of {key}", str([t.get("values") for t in ours][:3]),
+                             str([t.get("values") for t in theirs][:3])))
         worst = max((abs(a - b) for one, two in zip(ours, theirs, strict=True)
                      for a, b in zip(one["at"], two["at"], strict=True)), default=0.0)
         if worst > TOLERANCE_PT:

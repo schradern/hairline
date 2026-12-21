@@ -64,6 +64,10 @@ hl_dotplot <- function(data, label, estimate, low = NULL, high = NULL, title = N
     x_title <- x_title %||% if (isTRUE(percent)) paste0(humanise(estimate), " (%)") else humanise(estimate)
   }
   interval <- !is.null(low) && !is.null(high)
+  valued <- dotplot_with_values(data, label, c(estimate, low, high))
+  data <- valued$data
+  order <- without_names(order, valued$missing)
+  highlight <- without_names(highlight, valued$missing)
   kept <- dotplot_min_n(data, label, n, min_n)
   arranged <- dotplot_faceted(kept$data, label, estimate, sort, order, facet)
   data <- arranged$data
@@ -85,11 +89,12 @@ hl_dotplot <- function(data, label, estimate, low = NULL, high = NULL, title = N
   }
   name <- if (isTRUE(percent)) paste0(humanise(estimate), " (%)") else humanise(estimate)
   heading <- heading %||% if (interval) word("interval", name = name) else name
-  spec <- forest_spec(data, label, estimate, low, high, ratio = ratio, colour = lone_colour(),
-                      study_heading = humanise(label), effect_heading = heading, digits = digits, marker = "dot",
-                      interval = interval, null = NULL, references = option_references(references$reference, "dotplot"),
-                      axis_title = x_title, columns = compared$columns,
-                      numbers = check_numbers(numbers, "dotplot"))
+  spec <- errors_named("dotplot", "forest", forest_spec(
+    data, label, estimate, low, high, ratio = ratio, colour = lone_colour(), study_heading = humanise(label),
+    effect_heading = heading, digits = digits, marker = "dot", interval = interval, null = NULL,
+    references = option_references(references$reference, "dotplot"), axis_title = x_title,
+    columns = compared$columns, numbers = check_numbers(numbers, "dotplot")
+  ))
   spec$chart <- "dotplot"
   centre <- if (!is.null(summary)) check_paired(check_summary(summary, "dotplot"), "dotplot")$centre
   described <- dotplot_description(names, arranged$blocks, as.numeric(data[[estimate]]),
@@ -102,8 +107,8 @@ hl_dotplot <- function(data, label, estimate, low = NULL, high = NULL, title = N
   if (length(arranged$blocks)) spec$rows <- dotplot_headings(spec$rows, arranged$blocks)
   plot <- ggplot2::ggplot() + ggplot2::geom_blank() +
     ggplot2::labs(title = title %||% titled("by", value = humanise(estimate), group = joined(label)),
-                  subtitle = subtitle, caption = with_caption(caption, c(kept$note, compared$note)), x = NULL,
-                  y = NULL) +
+                  subtitle = subtitle, caption = with_caption(caption, c(valued$note, kept$note, compared$note)),
+                  x = NULL, y = NULL) +
     theme_hairline(axes = FALSE)
   plot@meta$hairline_drawing <- function(box, measure, style) forest_drawing(spec, box, measure, style)
   plot@meta$hairline_fit_height <- TRUE
@@ -176,6 +181,28 @@ dotplot_summarised <- function(data, label, estimate, given, facet, summary) {
 
 # Rows whose `n` reaches `min_n`, and the caption note naming the others; `min_n` needs the n column. As Python's
 # rows_with_min_n().
+# Rows with a value in every one of `columns` (the estimate and its limits), the labels of the others and the caption
+# note naming them: a row without one has no place on the axis. No row with values is an error. As Python's
+# rows_with_values().
+dotplot_with_values <- function(data, label, columns) {
+  present <- stats::complete.cases(data[, columns, drop = FALSE])
+  if (!any(present)) {
+    stop(sprintf("hairline: dotplot: no values to draw; every row misses its '%s' or a limit", columns[1]),
+         call. = FALSE)
+  }
+  missing <- as.character(data[[label]][!present])
+  list(data = data[present, , drop = FALSE], missing = missing,
+       note = if (length(missing)) word("not_shown_missing", items = listed(missing)))
+}
+
+# `order` or `highlight` without the rows left out for a missing value; they name real rows, so a typo is still
+# refused.
+without_names <- function(names, left_out) {
+  if (is.null(names) || !length(left_out)) return(names)
+  kept <- names[!as.character(names) %in% left_out]
+  if (length(kept)) kept else NULL
+}
+
 dotplot_min_n <- function(data, label, n, min_n) {
   if (is.null(min_n)) return(list(data = data, note = NULL))
   if (is.null(n)) stop("hairline: dotplot: min_n needs n =, the column holding each row's n", call. = FALSE)

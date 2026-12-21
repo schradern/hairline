@@ -168,7 +168,14 @@ A figure saves itself too, `figure.save("figures/cohort")`, and a study result w
   figure's number format. A group's summary marks (a raincloud's box, a ridge, a spread row) read the numbers
   written beside them, and a flow diagram's boxes their counts. Every chart has tooltips; only a table, exported
   as a real `<table>`, has none.
-- **Legend:** hovering an entry brings its series forward. **Keyboard:** Tab moves through the series.
+- **Pin:** a click holds a series and the value clicked in view, so its tooltip can be selected and copied; a click
+  beside the marks or Escape lets go.
+- **Legend:** hovering or focusing an entry brings its series forward. **Keyboard:** Tab moves through the series,
+  the arrow keys through a series' values, Enter pins one.
+- **Download data (CSV):** the link under the figure writes the values its tooltips show, a row each, with the
+  series and the axis titles as columns (a chart without axes, such as a Sankey or PRISMA diagram, writes each
+  tooltip's text). Numbers are as the figure writes them; a German figure's file is separated by semicolons.
+  `download=False` on `save()` or a report's `write()` leaves the link out.
 - **Turn a surface:** drag a 3D surface, or use the arrow keys, to see it from another angle; Home or a double
   click returns to the printed view, and the pointer reads the nearest grid point's values. Beside its heatmap,
   pointing at either marks the same grid point in both.

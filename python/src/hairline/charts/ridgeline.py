@@ -8,6 +8,7 @@ from collections.abc import Mapping, Sequence
 import numpy as np
 import pandas as pd
 
+from hairline import deprecations
 from hairline.charts.common import (
     check_columns,
     check_numeric,
@@ -118,13 +119,13 @@ def ridge_tips(panels: list[list], stats: Sequence[str], every: np.ndarray, perc
 
 def ridgeline(data: pd.DataFrame, group: str, value: str, *, title: str | None = None, subtitle: str | None = None,
               caption: str | None = None, order: Sequence[str] | None = None, medians: bool = True,
-              colors: Mapping[str, str] | None = None, size: str = "onehalf", show_n: bool = False,
+              colors: Mapping[str, str] | None = None, size: str = "onehalf", show_n: bool | None = None,
               min_n: int | None = None, clip: float | tuple[float | None, float | None] | None = None,
               clip_stats: bool = False, color_by: str | None = None,
               dimension: str | None = None, sort: str | None = None, percent: bool = False,
               x_title: str | None = None, reference: Reference = None, reference_legend: bool = False,
               highlight: Sequence[str] | str | None = None, key_title: str | None = None, facet: str | None = None,
-              columns: int | None = None, summary: str | Sequence[str] | None = None,
+              columns: int | None = None, panel_columns: int | None = None, summary: str | Sequence[str] | None = None,
               stats: str | Sequence[str] = (), compare: str | None = None) -> HairlineFigure:
     """Distributions per group as overlapping ridges, the first group on top; all ridges share one height scale.
     `show_n` writes each group's n after its name; `min_n`, `clip`, `color_by` and `dimension` work as in `spread()`:
@@ -138,7 +139,12 @@ def ridgeline(data: pd.DataFrame, group: str, value: str, *, title: str | None =
     legend. A ridge shows its own spread, so intervals belong to raincloud() or spread(). `stats` writes measures
     beside each ridge, in a column right of the plot: any of "median", "mean", "iqr", "range", "sd", "ci", "n".
     `compare` adds each ridge's difference against one group or the ridge above ("adjacent"), with its 95 % CI and
-    p, to that column (within each panel); the caption names the test, which follows the centre as in spread()."""
+    p, to that column (within each panel); the caption names the test, which follows the centre as in spread().
+
+    `columns` is the old name of `panel_columns`; it still works until hairline 0.7, with a warning. Without
+    `show_n`, it warns that from 0.7 the n is written by default."""
+    columns = deprecations.renamed("ridgeline", "columns", "panel_columns", columns, panel_columns)
+    show_n = deprecations.default_show_n("ridgeline", show_n)
     check_columns(data, [group, value, color_by, facet])
     check_present(data, value, "ridgeline")
     check_numeric(data, [value], "ridgeline")
@@ -169,7 +175,9 @@ def ridgeline(data: pd.DataFrame, group: str, value: str, *, title: str | None =
     result = figure(title or titled("by", value=humanise(value), group=joined([group])), subtitle=subtitle,
                     caption=with_caption(caption, *notes), size=size, panels=len(panels),
                     layout="grid" if facet else "rows", columns=columns or (min(len(panels), 2) if facet else 1))
-    palette, coarse = series_colors(names, data, group, color_by, colors, dimension, "ridgeline", highlight,
+    # Colours follow the groups' own order, not the sort: a diagnosis keeps its colour however the ridges run.
+    unsorted = [name for name, _ in framed if name in set(names)]
+    palette, coarse = series_colors(unsorted, data, group, color_by, colors, dimension, "ridgeline", highlight,
                                     named=True)
     labels = labels_with_n(names, {name: len(values) for name, values in groups}, locale) \
         if show_n and not facet else names

@@ -425,10 +425,12 @@ def correlation_cases() -> list[dict]:
                          "age": generator.normal(64, 12, 60).round(),
                          "length_of_stay": (2 + 0.5 * sofa + generator.gamma(2, 1.5, 60)).round(1)})
     cases = []
-    for method in ("pearson", "spearman"):
+    # The last box is too short for cells that hold a value: the cells keep that size and reach past it.
+    boxes = (("pearson", [20, 60, 440, 240]), ("spearman", [20, 60, 440, 240]), ("pearson", [20, 60, 440, 60]))
+    for method, box in boxes:
         spec = correlation_spec(data, None, method)
-        cases.append({"data": data.to_dict(orient="list"), "method": method, "spec": spec, "box": [20, 60, 440, 240],
-                      "shapes": correlation_drawing(spec, Box(20, 60, 440, 240), fake_measure, DRAWING_STYLE)})
+        cases.append({"data": data.to_dict(orient="list"), "method": method, "spec": spec, "box": box,
+                      "shapes": correlation_drawing(spec, Box(*box), fake_measure, DRAWING_STYLE)})
     return cases
 
 

@@ -75,6 +75,12 @@ def t_cdf(value: float, df: float) -> float:
     return 1 - tail if value > 0 else tail
 
 
+def t_two_sided(statistic: float, df: float) -> float:
+    """The two-sided p of a t statistic, from the tail itself: 2 * (1 - t_cdf) loses it to rounding once the
+    tail is below 1e-16 and returned exactly 0."""
+    return beta_regularised(df / 2, 0.5, df / (df + statistic * statistic))
+
+
 MAX_BRACKET = 1e300
 
 

@@ -12,7 +12,7 @@ test_that("Welch matches t.test and the shift its rank interval", {
   test <- stats::t.test(c(1, 2, 3, 4, 5), c(2, 4, 6, 8, 10))
   expect_equal(c(found$low, found$high, found$p), c(test$conf.int, test$p.value))
   found <- shift_difference(c(4.1, 5.3, 6.0, 6.2, 7.7, 8.4, 9.1, 10.5), c(2.2, 3.1, 3.9, 4.4, 5.0, 5.8, 6.6))
-  expect_equal(c(found$estimate, found$low, found$high, found$p), c(2.65, 0.3, 5.2, 0.0240277), tolerance = 1e-6)
+  expect_equal(c(found$estimate, found$low, found$high, found$p), c(2.65, 0.3, 5.2, 0.0205128205), tolerance = 1e-8)
 })
 
 test_that("compare names a group or adjacent", {

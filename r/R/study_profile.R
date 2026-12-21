@@ -57,7 +57,7 @@ profile_date_rows <- function(study, name, dates, parts, locale) {
        numbers = found)
 }
 
-# '412 patients.', or by group: '412 patients; by sex, 181 Female and 231 Male. 3 without a sex are in Overall
+# '412 patients.', or by group: '412 patients; by sex, 181 Female and 231 Male. 3 with no sex are in Overall
 # only.'
 profile_counts_text <- function(study, strata, by, locale) {
   total <- counted_text(nrow(study$data), study_nouns_in(study, locale))
@@ -73,7 +73,9 @@ profile_counts_text <- function(study, strata, by, locale) {
   } else if (rest > 1) {
     word("profile_overall_only_many", locale, n = hl_format_number(rest, 0, locale), by = within,
          overall = study_overall(study, locale))
-  } else ""
+  } else {
+    ""
+  }
   paste0(word("profile_counts_by", locale, total = total, by = within, counts = listed_text(counts, locale)), left)
 }
 

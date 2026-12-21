@@ -7,7 +7,7 @@ from common import data, finish
 
 hl.use(brand=False)
 figure = hl.spread(data("doses"), "procedure", "dose_mg", stats=("median", "levels", "n"), min_n=10, clip=0.99,
-                   discrete=True, axis_title="Single dose (mg)", title="Doses by procedure",
+                   discrete=True, x_title="Single dose (mg)", title="Doses by procedure",
                    subtitle="Range, interquartile range and median; the two most frequent doses",
                    caption="Synthetic data.", size="double")
 finish(figure, "spread_doses")

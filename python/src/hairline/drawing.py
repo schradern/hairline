@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from matplotlib.collections import PolyCollection
 from matplotlib.lines import Line2D
 from matplotlib.patches import Polygon
 
@@ -72,7 +73,46 @@ def run_drawings(figure: HairlineFigure) -> list:
         box = figure.plot_boxes[index]
         shapes += draw(box, measure, {**style, "data_width": style["data_width"] * line_scale(box.width)})
     figure.shapes = shapes
-    return [render_shape(figure, shape) for shape in shapes]
+    return render_shapes(figure, shapes)
+
+
+# Runs of filled outlines at least this long are drawn as one collection: a heatmap's 22,500 cells then cost one
+# artist instead of one each, and draw the same.
+BATCH_FROM = 64
+
+
+def render_shapes(figure: HairlineFigure, shapes: list[dict]) -> list:
+    """The artists of the shapes in their order, each long run of polygons as one collection."""
+    artists, run = [], []
+
+    def flush() -> None:
+        if len(run) >= BATCH_FROM:
+            artists.append(polygon_collection(figure, run))
+        else:
+            artists.extend(render_shape(figure, shape) for shape in run)
+        run.clear()
+    for shape in shapes:
+        if shape["kind"] == "polygon":
+            run.append(shape)
+            continue
+        flush()
+        artists.append(render_shape(figure, shape))
+    flush()
+    return artists
+
+
+def polygon_collection(figure: HairlineFigure, shapes: list[dict]) -> PolyCollection:
+    """Polygons as render_shape() draws them one by one, in one collection: the same fills, outlines and alpha."""
+    from matplotlib.colors import to_rgba
+    fig = figure.figure
+    faces = [to_rgba(shape["fill"], shape.get("alpha", 1.0)) for shape in shapes]
+    edges = [to_rgba(shape.get("edge", "none"), shape.get("alpha", 1.0)) for shape in shapes]
+    artist = PolyCollection([shape["points"] for shape in shapes], closed=True, transform=pt_transform(fig),
+                            facecolors=faces, edgecolors=edges,
+                            linewidths=[shape.get("edge_width", 0) for shape in shapes], joinstyle="miter")
+    artist.set_figure(fig)
+    artist.set_in_layout(False)
+    return artist
 
 
 def text_positions(figure: HairlineFigure) -> list[list[float]]:

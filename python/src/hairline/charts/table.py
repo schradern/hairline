@@ -128,7 +128,8 @@ def table_html(owner: HairlineFigure) -> str:
         level, stripped = len(content) - len(content.lstrip(" ")), content.lstrip(" ")
         indent = f"padding-left:{level // 2 * settings.base_size:g}pt;" if level >= 2 and align == "left" else ""
         weight = f"font-weight:{rules['header_weight']};" if bold else ""
-        return f'<{tag} style="text-align:{align};{indent}{weight}">{escaped(stripped)}</{tag}>'
+        scope = ' scope="col"' if tag == "th" else ""
+        return f'<{tag}{scope} style="text-align:{align};{indent}{weight}">{escaped(stripped)}</{tag}>'
     head = "".join(cell("th", content, align, True) for content, align in zip(spec["header"], spec["align"],
                                                                                 strict=True))
     body = "".join("<tr>" + "".join(cell("td", content, align, index in spec["bold"])

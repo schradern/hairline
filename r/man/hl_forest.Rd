@@ -33,7 +33,11 @@ object.}
 
 \item{columns}{Named character vector of extra text columns, \code{c("Events / n" = "events")}.}
 
-\item{pooled}{\code{list(estimate = , low = , high = , label = )} for the pooled row.}
+\item{pooled}{The pooled row: \code{list(estimate = , low = , high = , label = )} computed elsewhere, or \code{"fixed"} or
+\code{"random"} for hairline to pool the studies by inverse variance from their 95\% intervals (log scale for
+ratios; random effects with tau^2 by REML, as \code{metafor::rma()}). Then the squares take the model's weights
+unless \code{weight} is given, and the caption starts with the heterogeneity (I^2, tau^2, the p of Cochran's Q)
+unless \code{heterogeneity} is.}
 
 \item{ratio}{Effects are ratios (log axis, null line at 1); \code{FALSE} for differences.}
 

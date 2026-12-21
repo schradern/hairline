@@ -26,8 +26,9 @@ process_section_steps <- function(rows, columns, lanes, where) {
   }
   lapply(seq_along(names), function(index) {
     list(name = names[index], lane = match(as.character(rows[[columns$lane]][index]), lanes) - 1,
-         status = if (!is.null(columns$status)) process_status(rows[[columns$status]][index],
-                                                                sprintf("step '%s'", names[index])),
+         status = if (!is.null(columns$status)) {
+           process_status(rows[[columns$status]][index], sprintf("step '%s'", names[index]))
+         },
          note_text = if (!is.null(columns$note)) process_text(rows[[columns$note]][index]) else "",
          stage = if (!is.null(columns$stage)) rows[[columns$stage]][index])
   })
@@ -54,11 +55,12 @@ process_section_flows <- function(rows, steps, columns, where) {
            call. = FALSE)
     }
     seen <- c(seen, key)
-    flows[[length(flows) + 1]] <- list(
-      source = match(ends[1], names) - 1, target = match(ends[2], names) - 1,
-      label = if (!is.null(columns$label)) process_text(rows[[columns$label]][index]) else "",
-      status = if (!is.null(columns$flow_status)) process_status(rows[[columns$flow_status]][index],
-                                                                 sprintf("the flow from '%s'", ends[1])))
+    label <- if (!is.null(columns$label)) process_text(rows[[columns$label]][index]) else ""
+    status <- if (!is.null(columns$flow_status)) {
+      process_status(rows[[columns$flow_status]][index], sprintf("the flow from '%s'", ends[1]))
+    }
+    flows[[length(flows) + 1]] <- list(source = match(ends[1], names) - 1, target = match(ends[2], names) - 1,
+                                       label = label, status = status)
   }
   flows
 }
@@ -89,8 +91,8 @@ process_derived_stages <- function(count, flows, where) {
 # given_stages().
 process_given_stages <- function(sections, column) {
   values <- unlist(lapply(sections, function(section) lapply(section$steps, `[[`, "stage")))
-  if (!is.numeric(values) || length(values) != sum(vapply(sections, function(s) length(s$steps), 0)) ||
-      anyNA(values)) {
+  counts <- vapply(sections, function(section) length(section$steps), 0)
+  if (!is.numeric(values) || length(values) != sum(counts) || anyNA(values)) {
     stop(sprintf("hairline: process: '%s' needs a number for every step (1, 2, 3, ... from left to right)", column),
          call. = FALSE)
   }

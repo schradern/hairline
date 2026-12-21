@@ -4,12 +4,26 @@ from __future__ import annotations
 
 import math
 import numbers
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 
 import numpy as np
 import pandas as pd
 
 from hairline.numbers import locale_symbols, word
+
+
+@contextmanager
+def errors_named(chart: str, part: str) -> Iterator[None]:
+    """A chart built from another's parts (a dot plot from the forest's rows) reports their input errors under
+    its own name, the one the caller typed."""
+    try:
+        yield
+    except ValueError as error:
+        prefix = f"hairline: {part}:"
+        if chart == part or type(error) is not ValueError or not str(error).startswith(prefix):
+            raise
+        raise ValueError(f"hairline: {chart}:{str(error)[len(prefix):]}") from error
 
 
 def check_columns(data: pd.DataFrame, columns: Sequence[str | None]) -> None:
@@ -34,11 +48,24 @@ def check_labels(data: pd.DataFrame, columns: Sequence[str | None], chart: str) 
 def check_distinct_text(values: pd.Series, column: str, chart: str) -> None:
     """Groups are named by their text, so two values that read the same (1 and "1") would merge into one."""
     seen: dict[str, object] = {}
-    for value in dict.fromkeys(values):
+    for value in distinct(values):
         other = seen.setdefault(str(value), value)
         if other is not value and other != value:
             raise ValueError(f"hairline: {chart}: '{column}' holds {other!r} and {value!r}, which read the same; "
                              f"give the column one type")
+
+
+def distinct(values: pd.Series) -> list:
+    """The distinct values in order of first appearance, as dict.fromkeys() gives them, at the speed of pandas on a
+    column of one kind of value; a mixed column (where True and 1 must stay one key, as in a dict) goes value by
+    value."""
+    from hairline.study.columns import ONE_KIND
+    if pd.api.types.infer_dtype(values, skipna=False) in ONE_KIND and not isinstance(values.dtype, pd.CategoricalDtype):
+        try:
+            return values.drop_duplicates().tolist()
+        except TypeError:
+            pass
+    return list(dict.fromkeys(values))
 
 
 def check_numeric(data: pd.DataFrame, columns: Sequence[str], chart: str) -> None:
@@ -71,13 +98,15 @@ def group_names(values: pd.Series) -> list[str]:
     if isinstance(values.dtype, pd.CategoricalDtype):
         present = {str(value) for value in values.dropna()}
         return [str(name) for name in values.cat.categories if str(name) in present]
-    return [str(name) for name in dict.fromkeys(values.dropna())]
+    return [str(name) for name in distinct(values.dropna())]
 
 
 def ordered_names(values: pd.Series, order: Sequence | None, chart: str, column: str,
-                  complete: bool = False) -> list[str]:
+                  complete: bool = False, known: Sequence[str] | None = None) -> list[str]:
     """The groups in `order`, which may only name groups in the data; with `complete`, the groups it leaves out
-    follow in data order (flows need every node), otherwise they are left out. An empty `order` is no order."""
+    follow in data order (flows need every node), otherwise they are left out. An empty `order` is no order.
+    `known` gives the groups of the whole data when `values` are one facet's: a group the facet lacks is then
+    skipped there rather than refused."""
     names = group_names(values)
     if order is None or len(order) == 0:
         return names
@@ -85,10 +114,12 @@ def ordered_names(values: pd.Series, order: Sequence | None, chart: str, column:
     repeated = [name for name in dict.fromkeys(wanted) if wanted.count(name) > 1]
     if repeated:
         raise ValueError(f"hairline: {chart}: order names {repeated[0]!r} more than once; each group is drawn once")
-    unknown = [name for name in wanted if name not in names]
+    valid = names if known is None else list(known)
+    unknown = [name for name in wanted if name not in valid]
     if unknown:
         raise ValueError(f"hairline: {chart}: order names {unknown[0]!r}, which is not a group in '{column}'; "
-                         f"groups: {', '.join(names)}")
+                         f"groups: {', '.join(valid)}")
+    wanted = [name for name in wanted if name in names]
     return wanted + [name for name in names if name not in wanted] if complete else wanted
 
 
@@ -108,7 +139,7 @@ def flow_rows(data: pd.DataFrame, source: str, target: str, value: str, chart: s
     selves = rows[(rows[source].astype(str) == rows[target].astype(str)) & (rows[value] > 0)]
     if len(selves):
         raise ValueError(f"hairline: {chart}: {selves.iloc[0][source]} → {selves.iloc[0][source]} flows to itself; "
-                         f"a {chart} diagram draws flows between different groups, so leave those rows out")
+                         f"{chart} draws flows between different groups, so leave those rows out")
     if not (rows[value] > 0).any():
         raise ValueError(f"hairline: {chart}: no flows above zero to draw in '{value}'")
     pairs = pd.Series([name for pair in zip(data[source], data[target], strict=True) for name in pair])

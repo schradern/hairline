@@ -87,6 +87,15 @@ def ordered_colors(names: Sequence[str], ramp_name: str) -> dict[str, str]:
     return dict(zip(names, ramp(ramp_name, len(names) + 2)[2:], strict=True))
 
 
+def check_colors(colors: Mapping[str, str]) -> None:
+    """A chart's own colours are ones matplotlib can draw; a misspelt one is named here, not deep in a drawing."""
+    from matplotlib.colors import is_color_like
+    for name, value in colors.items():
+        if not is_color_like(value):
+            raise ValueError(f"hairline: colors gives {name!r} the colour {value!r}, which is not a colour; use a "
+                             f"hex code such as '#0a6ddd' or a colour name")
+
+
 @contextmanager
 def chart(names: Sequence[str], colors: Mapping[str, str] | str | None = None,
           dimension: str | None = None) -> Iterator[dict[str, str]]:
@@ -97,6 +106,7 @@ def chart(names: Sequence[str], colors: Mapping[str, str] | str | None = None,
     from hairline.settings import current_settings
     colors = ordered_colors(names, colors) if isinstance(colors, str) else colors
     settings, override = current_settings(), {name: str(value).lower() for name, value in (colors or {}).items()}
+    check_colors(override)
     dimension = dimension if dimension is not None else current_dimension()
     mapping = chart_colors(settings.palette, settings.palette_label, _state["fixed"], _state["auto"], override,
                            [str(name) for name in names], reserved_colors(dimension), dimension)

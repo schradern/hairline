@@ -8,7 +8,8 @@ import math
 import numbers
 import os
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 
 from matplotlib.figure import Figure
@@ -23,6 +24,17 @@ METADATA = {
     "svg": {"Date": None, "Creator": None},
     "png": {"Software": None},
 }
+
+
+DEFAULT_FORMATS = ("pdf", "png")
+
+
+def formats_for(name: str | os.PathLike, formats: Sequence[str] | None) -> Sequence[str]:
+    """The formats to write: those given, else the one the name ends in ('fig.png'), else PDF and PNG."""
+    if formats is not None:
+        return formats
+    suffix = Path(name).suffix.lower().lstrip(".")
+    return (suffix,) if suffix in load_tokens()["export"]["valid_formats"] else DEFAULT_FORMATS
 
 
 def validated_formats(formats: Sequence[str] | None) -> list[str]:
@@ -111,15 +123,29 @@ def write_tiff(fig: Figure, path: Path, dpi: int, options: dict) -> None:
         image.save(path, format="TIFF", compression="tiff_lzw", dpi=(dpi, dpi), tiffinfo=tiff_tags(figure_name(fig)))
 
 
-def interactive_figure(owner: HairlineFigure, options: dict | None = None, assets: bool = True) -> str:
-    """The figure as HTML: its SVG with tooltips and series highlighting (see interactive.figure_html())."""
+def interactive_figure(owner: HairlineFigure, options: dict | None = None, assets: bool = True,
+                       download: bool = True) -> str:
+    """The figure as HTML: its SVG with tooltips and series highlighting (see interactive.figure_html()); with
+    `download`, the link that writes its values as CSV."""
     from hairline.interactive import figure_html, figure_targets
     buffer = io.StringIO()
     owner.figure.savefig(buffer, format="svg", metadata=METADATA["svg"], **(options or {}))
-    return figure_html(buffer.getvalue(), figure_targets(owner), owner.settings.font, figure_alt(owner), assets)
+    targets = figure_targets(owner)
+    # The veil over the other series and the tooltip sit on the background the figure was saved with.
+    targets["style"]["surface"] = page_surface(owner, options)
+    if not download:
+        targets.pop("csv", None)
+    return figure_html(buffer.getvalue(), targets, owner.settings.font, figure_alt(owner), assets)
 
 
-def write_html(fig: Figure, path: Path, options: dict) -> None:
+def page_surface(owner: HairlineFigure, options: dict | None) -> str:
+    """The colour behind a saved figure: the `background` it was saved with, else its own surface."""
+    from matplotlib.colors import to_hex
+    given = (options or {}).get("facecolor")
+    return to_hex(given) if given is not None else owner.settings.neutral["surface"]
+
+
+def write_html(fig: Figure, path: Path, options: dict, download: bool = True) -> None:
     """The static SVG with tooltips and series highlighting."""
     from hairline.interactive import page
     owner = getattr(fig, "hairline_figure", None)
@@ -130,13 +156,14 @@ def write_html(fig: Figure, path: Path, options: dict) -> None:
         from hairline.charts.table import table_html
         path.write_text(page(owner.title, table_html(owner), surface, owner.settings.locale), encoding="utf-8")
         return
-    html = page(owner.title, interactive_figure(owner, options), surface, owner.settings.locale)
+    html = page(owner.title, interactive_figure(owner, options, download=download), page_surface(owner, options),
+                owner.settings.locale)
     path.write_text(html, encoding="utf-8")
 
 
-def write_one(fig: Figure, path: Path, name: str, dpi: int, options: dict) -> None:
+def write_one(fig: Figure, path: Path, name: str, dpi: int, options: dict, download: bool = True) -> None:
     if name == "html":
-        write_html(fig, path, options)
+        write_html(fig, path, options, download)
     elif name == "tiff":
         write_tiff(fig, path, dpi, options)
     else:
@@ -147,11 +174,27 @@ def write_one(fig: Figure, path: Path, name: str, dpi: int, options: dict) -> No
             name_svg(path, naming)
 
 
-def save(figure: HairlineFigure | Figure, name: str | os.PathLike, formats: Sequence[str] = ("pdf", "png"),
-         dpi: int | None = None, background: str | None = None) -> list[Path]:
-    """Write `name.<format>` for each format; returns the paths. Parent folders are created. `background` is None
-    for the figure's surface, "transparent", or any colour. Nothing is replaced until every format is written."""
-    requested = validated_formats(formats)
+@contextmanager
+def plot_backgrounds(fig: Figure, options: dict) -> Iterator[None]:
+    """While a figure is written on a `background` colour, its plot areas take that colour too: the figure's
+    own patch alone left each plot a rectangle of the old surface. They get their own colour back afterwards."""
+    before = [(ax, ax.get_facecolor()) for ax in fig.axes] if "facecolor" in options else []
+    for ax, _ in before:
+        ax.set_facecolor(options["facecolor"])
+    try:
+        yield
+    finally:
+        for ax, color in before:
+            ax.set_facecolor(color)
+
+
+def save(figure: HairlineFigure | Figure, name: str | os.PathLike, formats: Sequence[str] | None = None,
+         dpi: int | None = None, background: str | None = None, download: bool = True) -> list[Path]:
+    """Write `name.<format>` for each format; returns the paths. Without `formats`, a name ending in a format
+    ('fig.png') writes that format alone, any other name PDF and PNG. Parent folders are created. `background` is
+    None for the figure's surface, "transparent", or any colour. `download=False` leaves the "Download data (CSV)"
+    link out of the HTML. Nothing is replaced until every format is written."""
+    requested = validated_formats(formats_for(name, formats) if isinstance(name, str | os.PathLike) else formats)
     if not isinstance(name, str | os.PathLike) or not str(name).strip() or Path(name).name in ("", ".", ".."):
         raise ValueError(f"hairline: save: name must be a file path; got {name!r}")
     fig = figure.figure if isinstance(figure, HairlineFigure) else figure
@@ -168,13 +211,14 @@ def save(figure: HairlineFigure | Figure, name: str | os.PathLike, formats: Sequ
     destinations = [path.resolve() if path.is_symlink() else path for path in paths]
     partials = [hidden_path(path, "partial") for path in destinations]
     try:
-        for format_name, path, partial in zip(requested, paths, partials, strict=True):
-            try:
-                write_one(fig, partial, format_name, dpi, options)
-            except HairlineLayoutError:
-                raise
-            except Exception as error:
-                raise RuntimeError(f"hairline: writing {path} failed: {type(error).__name__}: {error}") from error
+        with plot_backgrounds(fig, options):
+            for format_name, path, partial in zip(requested, paths, partials, strict=True):
+                try:
+                    write_one(fig, partial, format_name, dpi, options, download)
+                except HairlineLayoutError:
+                    raise
+                except Exception as error:
+                    raise RuntimeError(f"hairline: writing {path} failed: {type(error).__name__}: {error}") from error
         move_into_place(partials, destinations)
     finally:
         for partial in partials:

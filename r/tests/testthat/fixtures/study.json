@@ -976,7 +976,7 @@
    [
     "Test",
     "",
-    "Wilcoxon rank-sum, p = 0.80"
+    "Wilcoxon rank-sum, p = 0.79"
    ]
   ],
   "values": {
@@ -985,9 +985,9 @@
     "Early mobilisation": "5.7 (4.1–8.7)"
    },
    "test": "Wilcoxon rank-sum",
-   "p": "p = 0.80"
+   "p": "p = 0.79"
   },
-  "text": "Sofa, median (IQR): Standard care 5.8 (3.9–8.1) and Early mobilisation 5.7 (4.1–8.7) (Wilcoxon rank-sum, p = 0.80).",
+  "text": "Sofa, median (IQR): Standard care 5.8 (3.9–8.1) and Early mobilisation 5.7 (4.1–8.7) (Wilcoxon rank-sum, p = 0.79).",
   "numbers": {
    "rows": {
     "total": 40,
@@ -1017,7 +1017,7 @@
    "test": {
     "method": "Wilcoxon rank-sum",
     "statistic": 190.0,
-    "p": 0.7971322545115094
+    "p": 0.7941797385188593
    }
   }
  },
@@ -1781,7 +1781,7 @@
    "test": {
     "method": "Wilcoxon rank-sum",
     "statistic": 149.5,
-    "p": 0.2604502297421738
+    "p": 0.26074760549781106
    }
   }
  },

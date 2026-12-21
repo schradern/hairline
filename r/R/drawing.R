@@ -50,7 +50,38 @@ drawing_shapes <- function(parts, layout) {
   parts$drawing(box, measure_for(parts$settings), style)
 }
 
-drawing_grobs <- function(shapes, height, settings) lapply(shapes, shape_grob, height = height, settings = settings)
+# Runs of filled outlines at least this long are drawn as one grob: a heatmap's 22,500 cells then cost one grob
+# instead of one each, and draw the same. As Python's BATCH_FROM.
+batch_from <- 64
+
+drawing_grobs <- function(shapes, height, settings) {
+  if (!length(shapes)) return(list())
+  polygon <- vapply(shapes, function(shape) identical(shape$kind, "polygon"), logical(1))
+  runs <- rle(polygon)
+  ends <- cumsum(runs$lengths)
+  grobs <- list()
+  for (index in seq_along(ends)) {
+    members <- shapes[(ends[index] - runs$lengths[index] + 1):ends[index]]
+    grobs <- c(grobs, if (runs$values[index] && length(members) >= batch_from) {
+      list(polygons_grob(members, height))
+    } else {
+      lapply(members, shape_grob, height = height, settings = settings)
+    })
+  }
+  grobs
+}
+
+# Polygons as shape_grob() draws them one by one, in one grob: the same fills, outlines and alpha.
+polygons_grob <- function(shapes, height) {
+  points <- lapply(shapes, shape_points)
+  sizes <- vapply(points, nrow, integer(1))
+  all <- do.call(rbind, points)
+  value <- function(name, default) vapply(shapes, function(shape) shape[[name]] %||% default, default)
+  grid::polygonGrob(grid::unit(all[, 1], "pt"), grid::unit(height - all[, 2], "pt"),
+                    id = rep(seq_along(sizes), sizes),
+                    gp = grid::gpar(fill = value("fill", ""), col = value("edge", NA_character_),
+                                    alpha = value("alpha", 1), lwd = value("edge_width", 0) / 0.75, linejoin = "mitre"))
+}
 
 drawing_texts <- function(shapes) {
   lapply(Filter(function(shape) shape$kind == "text", shapes), function(shape) c(shape$x, shape$y))

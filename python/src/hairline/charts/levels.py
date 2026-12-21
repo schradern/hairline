@@ -12,7 +12,7 @@ import pandas as pd
 from matplotlib.collections import PolyCollection
 
 from hairline import entities
-from hairline.charts.common import check_columns, check_numeric, humanise, titled
+from hairline.charts.common import check_columns, check_numeric, check_present, humanise, titled
 from hairline.charts.time_of_day import (
     MINUTES,
     add_caption,
@@ -140,6 +140,7 @@ def levels(data: pd.DataFrame, time: str, count: str | None = None, *, end: str 
     their highest values ("Up to 3 · Typical 2"). `days`, `hours`, `spans`, `into` and `panel` work as in
     `lanes()`."""
     check_columns(data, [time, count, end, by])
+    check_present(data, time, "levels")
     if (count is None) == (end is None):
         raise ValueError("hairline: levels: give count= (counts at times) or end= (intervals), not both")
     if typical not in TYPICAL:

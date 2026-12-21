@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 
 from hairline.numbers import format_number, format_percent
-from hairline.study.columns import NUMBER, is_missing, is_text, level_text, row_numbers
+from hairline.study.columns import NUMBER, is_missing, is_text, level_texts, row_numbers
 from hairline.tokens import load_tokens
 
 
@@ -53,9 +53,10 @@ def spellings(data: pd.DataFrame, column: str, limit: int) -> list[Finding]:
     series = data[column]
     if not is_text(series):
         return []
-    values = series[~is_missing(series)].map(level_text)
+    values = level_texts(series[~is_missing(series)])
     variants: dict[str, list[str]] = {}
-    for value in values:
+    # Distinct values in order of first appearance give the same variants as every value in turn.
+    for value in pd.unique(values.to_numpy(dtype=object)):
         spelled = variants.setdefault(value.strip().lower(), [])
         if value not in spelled:
             spelled.append(value)
@@ -64,8 +65,10 @@ def spellings(data: pd.DataFrame, column: str, limit: int) -> list[Finding]:
         return []
     listed = "; ".join(" / ".join(f"'{value}'" for value in spelled) for spelled in clashes)
     first = {key: spelled[0] for key, spelled in variants.items()}
-    texts = series.map(level_text)
-    mask = ~is_missing(series) & texts.map(lambda value: value != first.get(value.strip().lower(), value))
+    texts = level_texts(series)
+    differs = {value: value != first.get(value.strip().lower(), value)
+               for value in pd.unique(texts.to_numpy(dtype=object))}
+    mask = ~is_missing(series) & texts.map(differs)
     return [Finding("warning", column, f"spellings that differ only in case or spaces: {listed}",
                     tuple(row_numbers(mask.astype(bool), limit)), "recode to one spelling before the study")]
 
@@ -75,7 +78,8 @@ def numbers_as_text(data: pd.DataFrame, column: str) -> list[Finding]:
     values = series[~is_missing(series)].map(str)
     if not is_text(series) or values.empty:
         return []
-    numeric = values.map(lambda value: bool(NUMBER.match(value))).mean()
+    matched = {value: bool(NUMBER.match(value)) for value in pd.unique(values.to_numpy(dtype=object))}
+    numeric = values.map(matched).mean()
     if numeric < share:
         return []
     return [Finding("warning", column, f"stored as text, but {format_percent(numeric, 0)} of the values are numbers",
