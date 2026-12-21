@@ -7,6 +7,35 @@ page's tooltips, and tooltips the keyboard and touch could not read. Three argum
 the old ones keep working until 0.7, with a warning. Existing calls keep their output, except where noted below
 (saving to a name that ends in a format, and small-sample p values).
 
+### Maps
+
+`hl.map()` draws regional maps for medical questions, identical to R's `hl_map()`
+([guide](../docs/guide/map.md)):
+
+* Boundaries: the bundled Natural Earth German states (public domain, about 70 KB; the caption credits
+  "Boundaries: Natural Earth."), your own GeoJSON file or dict, or a GeoDataFrame (any object with
+  `__geo_interface__`; other file types are read with geopandas when it is installed). Drawing never needs the
+  network.
+* Reach rings around a base (`center=`, `rings=[25, 50, 100]`), drawn geodesically and labelled on a halo; with
+  `speed=` (km/h) each ring and route adds its straight-line flight time ("50 km · 14 min").
+* Flight routes (`routes=`): great-circle lines from the base to each destination, labelled with distance and time.
+* Several bases (`bases=`): with `reach=` (km) and no `by=`, the land any base reaches in one colour (coverage, gaps
+  in grey); with `by=` a colour per group or per base (`by="name"`), each place going to its nearest base
+  (catchment areas, competition), cut to the reach or to the regions holding a base. Opaque tints, so areas never
+  mix and match their legend.
+* Grouped regions (`region_group=`): boundary features coloured by a property, e.g. each district's hospital from a
+  road-based routing analysis done outside hairline; the guide shows how with OSRM.
+* Driving times: isochrone polygons you supply (`isochrones=`, one feature per time with a `minutes` property),
+  nested and shaded light to dark. hairline itself never calls a routing service.
+* Charts on locations (`points=`): proportional circles (`value=`), small bars or small donuts per group
+  (`group=`, `kind="bars"` or `"donut"`), each labelled with its name, count and change (`previous=`, "+12%").
+  Labels never overlap: each tries eight places around its mark, then leader lines further out, and keeps clear of
+  rings and routes where it can.
+* Azimuthal equidistant projection around the base (or the map's middle): distances from the base are true. A
+  scale bar appears when no ring gives the distances.
+* Tooltips for rings, routes, isochrones and every mark in the HTML export; alt text names the largest location
+  and the rings.
+
 ### Faster on large data
 
 The same figures, files and texts, in a fraction of the time on large data (measured on an Apple M4 Pro):

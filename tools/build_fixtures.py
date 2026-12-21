@@ -16,6 +16,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from map_fixtures import map_cases
 from study_fixtures import spread_cases, study_cases
 
 from hairline.brand import brand_report, load_brand
@@ -1057,6 +1058,7 @@ def main() -> int:
     write("brand_ramps.json", brand_ramp_cases())
     write("weights.json", weight_cases())
     write("wrapping.json", wrapping_cases())
+    write("map.json", map_cases(DRAWING_STYLE, fake_measure))
     return 0
 
 
