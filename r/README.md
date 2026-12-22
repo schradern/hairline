@@ -11,8 +11,15 @@ pak::pak("schradern/hairline/r")
 
 That installs the development version from GitHub; the package is not on CRAN yet.
 
-R 4.3 or later with 'ggplot2' 4.0 or later. The bundled font, Hairline Sans, needs no installation for PNG,
-SVG and HTML; for PDF on macOS without XQuartz, run `hl_install_font()` once.
+R 4.3 or later with 'ggplot2' 4.0 or later. The bundled font, Hairline Sans, needs no installation, except
+for PDFs on macOS without XQuartz and on Windows. There R can only put an installed font into a PDF, so run this once:
+
+```r
+hl_install_font()
+```
+
+It copies six small font files into your own font folder; `?hl_install_font` says where, and how to remove them.
+Without it those PDFs use a substitute such as Helvetica, and `hl_save()` warns.
 
 ![ICU bed occupancy in small multiples, drawn with hairline](https://raw.githubusercontent.com/schradern/hairline/main/docs/images/hero.png)
 

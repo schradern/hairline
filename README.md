@@ -63,7 +63,17 @@ The development version of the Python package, with changes not yet released, in
 `pip install "hairline @ git+https://github.com/schradern/hairline#subdirectory=python"`.
 
 Python 3.11 or later with matplotlib 3.11 or later; R 4.3 or later with ggplot2 4.0 or later. The bundled
-font, Hairline Sans, needs no installation.
+font, Hairline Sans, needs no installation, except for PDFs from R on some computers:
+
+| PDFs from | Font |
+|---|---|
+| Python | nothing to do |
+| R on Linux, or on macOS with [XQuartz](https://www.xquartz.org) | nothing to do |
+| R on macOS without XQuartz, or on Windows | run `hl_install_font()` once |
+
+There R can only put an installed font into a PDF. Without it the PDF uses a substitute such as Helvetica, and
+`hl_save()` warns. `hl_install_font()` copies six small font files into your own font folder, without administrator
+rights; `?hl_install_font` says where, and how to remove them.
 
 ## From data to a result
 
@@ -139,10 +149,10 @@ hl_save(overview$figure, "figures/cohort", formats = c("pdf", "png", "svg", "tif
 
 | Format | For | What you get |
 |---|---|---|
-| `pdf` | journals, print | vector graphics with the font embedded; text stays selectable |
+| `pdf` | journals, print | vector graphics with the font embedded (in R, see [Install](#install)); text stays selectable |
 | `png` | slides, Word, the web | 600 dpi by default (`dpi=`) |
 | `tiff` | journals that ask for TIFF | 600 dpi, LZW-compressed |
-| `svg` | editing, the web | vector graphics with text kept as text |
+| `svg` | editing, the web | vector graphics with text kept as text; a computer without the font shows a substitute |
 | `html` | reports and web pages | an interactive figure in one self-contained file |
 
 **Sizes.** `size=` picks a preset, and the text size follows it: `"single"` (85 mm, a journal's single

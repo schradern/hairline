@@ -17,6 +17,22 @@ Copies the bundled 'Hairline Sans' files into your user font folder so that
 every PDF route (cairo, rsvg, Quartz) can embed it. Nothing is installed
 unless you call this function.
 }
+\section{When you need it}{
+
+Only for PDFs, and only where R can put nothing but an installed font into them: on macOS without XQuartz
+(R's cairo device does not load, so \code{\link[=hl_save]{hl_save()}} uses svglite + rsvg, which asks macOS for the font) and on
+Windows. There the PDF uses a substitute such as Helvetica and \code{\link[=hl_save]{hl_save()}} warns. On Linux, and on macOS with
+XQuartz, cairo reads the bundled files directly. PNG, TIFF and HTML never need it. An SVG only names the font,
+so a computer that opens one shows Hairline Sans if it is installed there.
+}
+
+\section{Where the files go}{
+
+\verb{~/Library/Fonts} on macOS, \verb{\%LOCALAPPDATA\%\\Microsoft\\Windows\\Fonts} on Windows and \verb{~/.local/share/fonts} on
+Linux; no administrator rights are needed. To undo it, delete the six files whose names start with
+\code{HairlineSans} there.
+}
+
 \examples{
 if (interactive()) hl_install_font()
 }

@@ -115,7 +115,8 @@ warn_missing_pdf_font <- function(path) {
   bytes <- readBin(path, "raw", file.size(path))
   if (!pdf_contains(bytes, "HairlineSans")) {
     warning(paste0("hairline: this R installation cannot reach the bundled font for PDF output, so the PDF uses a ",
-                   "substitute font. Run hl_install_font() once (copies the font to your user font folder), or ",
+                   "substitute font. Run hl_install_font() once (copies the font to your user font folder; see ",
+                   "?hl_install_font), or ",
                    "use formats = c(\"png\", \"svg\")."), call. = FALSE)
   }
 }
@@ -125,6 +126,18 @@ warn_missing_pdf_font <- function(path) {
 #' Copies the bundled 'Hairline Sans' files into your user font folder so that
 #' every PDF route (cairo, rsvg, Quartz) can embed it. Nothing is installed
 #' unless you call this function.
+#'
+#' @section When you need it:
+#' Only for PDFs, and only where R can put nothing but an installed font into them: on macOS without XQuartz
+#' (R's cairo device does not load, so [hl_save()] uses svglite + rsvg, which asks macOS for the font) and on
+#' Windows. There the PDF uses a substitute such as Helvetica and [hl_save()] warns. On Linux, and on macOS with
+#' XQuartz, cairo reads the bundled files directly. PNG, TIFF and HTML never need it. An SVG only names the font,
+#' so a computer that opens one shows Hairline Sans if it is installed there.
+#'
+#' @section Where the files go:
+#' `~/Library/Fonts` on macOS, `%LOCALAPPDATA%\Microsoft\Windows\Fonts` on Windows and `~/.local/share/fonts` on
+#' Linux; no administrator rights are needed. To undo it, delete the six files whose names start with
+#' `HairlineSans` there.
 #'
 #' @param confirm Ask before copying (default in interactive sessions).
 #' @return The installed file paths, invisibly.

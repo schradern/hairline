@@ -47,7 +47,7 @@ title, subtitle and what the data shows (\code{\link[=hl_description]{hl_descrip
 timestamp or producer banner. PDF uses cairo
 where it is available; otherwise svglite + rsvg. Both embed the bundled font
 once it can be found: cairo finds it on its own outside Windows, otherwise
-run \code{\link[=hl_install_font]{hl_install_font()}} once. PDFs are byte-identical across runs with
+(Windows, and macOS without XQuartz) run \code{\link[=hl_install_font]{hl_install_font()}} once. PDFs are byte-identical across runs with
 cairo before 1.17.6; later versions keep a creation date inside a
 compressed stream that no PDF reader shows.
 }
