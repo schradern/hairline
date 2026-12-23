@@ -67,6 +67,7 @@ write_pdf <- function(plot, path, width_in, height_in, background, naming = NULL
   if (route == "cairo") {
     draw_to_device(function() grDevices::cairo_pdf(path, width_in, height_in, bg = background), plot)
   } else {
+    if (font_files_in_user_folder()) wait_for_font_list(hl_tokens()$font$family, installed = TRUE)
     svg <- tempfile(fileext = ".svg")
     on.exit(unlink(svg))
     draw_to_device(function() svglite::svglite(svg, width_in, height_in, bg = background, fix_text_size = FALSE), plot)
@@ -111,33 +112,52 @@ pdf_contains <- function(bytes, text) {
 # cairo 1.17.6 and later write object streams, where the creation date cannot be blanked in place.
 pdf_has_object_streams <- function(bytes) length(grepRaw("/ObjStm", bytes, fixed = TRUE)) > 0
 
+user_font_folder <- function() {
+  switch(Sys.info()[["sysname"]],
+         Darwin = file.path(path.expand("~"), "Library", "Fonts"),
+         Windows = file.path(Sys.getenv("LOCALAPPDATA"), "Microsoft", "Windows", "Fonts"),
+         file.path(path.expand("~"), ".local", "share", "fonts"))
+}
+
+font_source_paths <- function() vapply(names(hl_tokens()$font$files), font_file, character(1))
+
+font_files_in_user_folder <- function() all(file.exists(file.path(user_font_folder(), basename(font_source_paths()))))
+
+# rsvg reads the installed fonts once per session, so a font installed after its first PDF needs a restart of R.
 warn_missing_pdf_font <- function(path) {
-  bytes <- readBin(path, "raw", file.size(path))
-  if (!pdf_contains(bytes, "HairlineSans")) {
-    warning(paste0("hairline: this R installation cannot reach the bundled font for PDF output, so the PDF uses a ",
-                   "substitute font. Run hl_install_font() once (copies the font to your user font folder; see ",
-                   "?hl_install_font), or ",
-                   "use formats = c(\"png\", \"svg\")."), call. = FALSE)
+  if (pdf_contains(readBin(path, "raw", file.size(path)), "HairlineSans")) return(invisible(path))
+  fix <- if (font_files_in_user_folder()) {
+    "The font is installed: restart R and save again."
+  } else {
+    "To fix it, run hl_install_font() once, restart R and save again (see ?hl_install_font)."
   }
+  warning("hairline: this PDF uses a substitute font, because R can only embed installed fonts here. ", fix,
+          " PNG and HTML files are not affected.", call. = FALSE)
 }
 
 #' Install the bundled font for PDF output
 #'
-#' Copies the bundled 'Hairline Sans' files into your user font folder so that
-#' every PDF route (cairo, rsvg, Quartz) can embed it. Nothing is installed
-#' unless you call this function.
+#' Run this once if [hl_save()] warns that a PDF uses a substitute font, then restart R. It copies the bundled
+#' 'Hairline Sans' files into your own font folder; nothing is installed unless you call it.
 #'
-#' @section When you need it:
-#' Only for PDFs, and only where R can put nothing but an installed font into them: on macOS without XQuartz
-#' (R's cairo device does not load, so [hl_save()] uses svglite + rsvg, which asks macOS for the font) and on
-#' Windows. There the PDF uses a substitute such as Helvetica and [hl_save()] warns. On Linux, and on macOS with
-#' XQuartz, cairo reads the bundled files directly. PNG, TIFF and HTML never need it. An SVG only names the font,
-#' so a computer that opens one shows Hairline Sans if it is installed there.
+#' @section Who needs it:
+#' \tabular{ll}{
+#'   \strong{PDFs from R on} \tab \strong{What to do} \cr
+#'   Linux \tab nothing \cr
+#'   macOS with XQuartz \tab nothing \cr
+#'   macOS without XQuartz \tab run `hl_install_font()` once \cr
+#'   Windows \tab run `hl_install_font()` once
+#' }
+#' On the last two R can only embed an installed font. PNG, TIFF and HTML files never need it. An SVG only names
+#' the font, so it shows Hairline Sans on computers that have it installed.
 #'
 #' @section Where the files go:
-#' `~/Library/Fonts` on macOS, `%LOCALAPPDATA%\Microsoft\Windows\Fonts` on Windows and `~/.local/share/fonts` on
-#' Linux; no administrator rights are needed. To undo it, delete the six files whose names start with
-#' `HairlineSans` there.
+#' \itemize{
+#'   \item macOS: `~/Library/Fonts`
+#'   \item Windows: `%LOCALAPPDATA%\Microsoft\Windows\Fonts`
+#'   \item Linux: `~/.local/share/fonts`
+#' }
+#' No administrator rights are needed. To undo it, delete the six files there whose names start with `HairlineSans`.
 #'
 #' @param confirm Ask before copying (default in interactive sessions).
 #' @return The installed file paths, invisibly.
@@ -145,19 +165,18 @@ warn_missing_pdf_font <- function(path) {
 #' if (interactive()) hl_install_font()
 #' @export
 hl_install_font <- function(confirm = interactive()) {
-  folder <- switch(Sys.info()[["sysname"]],
-                   Darwin = file.path(path.expand("~"), "Library", "Fonts"),
-                   Windows = file.path(Sys.getenv("LOCALAPPDATA"), "Microsoft", "Windows", "Fonts"),
-                   file.path(path.expand("~"), ".local", "share", "fonts"))
+  folder <- user_font_folder()
   if (confirm && !isTRUE(utils::askYesNo(sprintf("Copy the 'Hairline Sans' font files to %s?", folder)))) {
     return(invisible(character()))
   }
   dir.create(folder, recursive = TRUE, showWarnings = FALSE)
-  sources <- vapply(names(hl_tokens()$font$files), font_file, character(1))
+  sources <- font_source_paths()
   targets <- file.path(normalizePath(folder), basename(sources))
   if (!all(file.copy(sources, targets, overwrite = TRUE))) {
     stop(sprintf("hairline: could not copy the font files to %s", folder), call. = FALSE)
   }
-  message(sprintf("Installed 'Hairline Sans' (%d files) in %s", length(targets), folder))
+  wait_for_font_list(hl_tokens()$font$family, installed = TRUE)
+  message(sprintf("Installed 'Hairline Sans' (%d files) in %s. Restart R, then save your PDFs again.",
+                  length(targets), folder))
   invisible(unname(targets))
 }

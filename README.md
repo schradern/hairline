@@ -71,9 +71,8 @@ font, Hairline Sans, needs no installation, except for PDFs from R on some compu
 | R on Linux, or on macOS with [XQuartz](https://www.xquartz.org) | nothing to do |
 | R on macOS without XQuartz, or on Windows | run `hl_install_font()` once |
 
-There R can only put an installed font into a PDF. Without it the PDF uses a substitute such as Helvetica, and
-`hl_save()` warns. `hl_install_font()` copies six small font files into your own font folder, without administrator
-rights; `?hl_install_font` says where, and how to remove them.
+Restart R afterwards. If you skip this, `hl_save()` still writes the PDF, in a substitute font and with a warning
+that says how to fix it. `?hl_install_font` says which files are copied where, and how to remove them.
 
 ## From data to a result
 

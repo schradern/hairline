@@ -11,12 +11,31 @@ font_file <- function(key) {
 register_bundled_fonts <- function() {
   if (isTRUE(hairline_state$fonts_registered)) return(invisible(TRUE))
   family <- hl_tokens()$font$family
+  wait_for_font_list(family)
   register_font_family(family, plain = font_file("400"), bold = font_file("600"),
                        italic = font_file("400i"), bolditalic = font_file("600i"))
   register_font_family(paste(family, "Medium"), plain = font_file("500"), bold = font_file("600"),
                        italic = font_file("500i"), bolditalic = font_file("600i"))
   hairline_state$fonts_registered <- TRUE
   invisible(TRUE)
+}
+
+system_font_paths <- function(family) {
+  fonts <- systemfonts::system_fonts()
+  fonts$path[fonts$family %in% c(family, paste(family, "Medium"))]
+}
+
+# macOS updates its font list about a second after it is asked: a deleted font stays listed (drawing with it fails) and
+# a new one is missing. The list is read again until it matches the disk and, with `installed`, holds the family, for
+# at most `attempts` times `pause` seconds.
+wait_for_font_list <- function(family, installed = FALSE, attempts = 33, pause = 0.3) {
+  for (attempt in seq_len(attempts)) {
+    paths <- system_font_paths(family)
+    if (all(file.exists(paths)) && (length(paths) > 0 || !installed)) return(invisible(TRUE))
+    Sys.sleep(pause)
+    systemfonts::reset_font_cache()
+  }
+  invisible(FALSE)
 }
 
 # systemfonts refuses to register a family that is already a system font (installed, or seen through the bundled

@@ -8,7 +8,7 @@ as_colors <- function(values) vapply(values, identity, character(1))
 # installation, not on the code under test); every other warning still surfaces.
 without_pdf_font_warning <- function(expr) {
   withCallingHandlers(expr, warning = function(warning) {
-    if (grepl("hl_install_font", conditionMessage(warning), fixed = TRUE)) invokeRestart("muffleWarning")
+    if (grepl("this PDF uses a substitute font", conditionMessage(warning), fixed = TRUE)) invokeRestart("muffleWarning")
   })
 }
 

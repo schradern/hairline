@@ -49,6 +49,41 @@ test_that("a PDF without the bundled font warns and points to hl_install_font()"
                  "hl_install_font")
 })
 
+test_that("the font warning names the next step: install the font, or restart R once it is installed", {
+  home <- withr::local_tempdir()
+  withr::local_envvar(HOME = home, LOCALAPPDATA = home)
+  local_mocked_bindings(wait_for_font_list = function(...) TRUE)
+  path <- withr::local_tempfile(fileext = ".pdf")
+  writeLines("%PDF-1.5 /BaseFont /ABCDEF+Helvetica", path)
+  expect_warning(warn_missing_pdf_font(path), "run hl_install_font() once, restart R", fixed = TRUE)
+  expect_message(hl_install_font(confirm = FALSE), "Restart R", fixed = TRUE)
+  expect_warning(warn_missing_pdf_font(path), "The font is installed: restart R", fixed = TRUE)
+  writeLines("%PDF-1.5 /BaseFont /ABCDEF+HairlineSans-Regular", path)
+  expect_no_warning(warn_missing_pdf_font(path))
+})
+
+test_that("a new font is waited for until the system lists it", {
+  reads <- 0
+  local_mocked_bindings(system_font_paths = function(family) {
+    reads <<- reads + 1
+    if (reads < 3) character() else font_file("400")
+  })
+  expect_true(wait_for_font_list("Hairline Sans", installed = TRUE, pause = 0))
+  expect_equal(reads, 3)
+})
+
+test_that("a deleted font that the system still lists is waited for, not drawn with", {
+  reads <- 0
+  local_mocked_bindings(system_font_paths = function(family) {
+    reads <<- reads + 1
+    if (reads < 3) "/deleted/HairlineSans-Regular.ttf" else character()
+  })
+  expect_true(wait_for_font_list("Hairline Sans", pause = 0))
+  expect_equal(reads, 3)
+  local_mocked_bindings(system_font_paths = function(family) "/deleted/HairlineSans-Regular.ttf")
+  expect_false(wait_for_font_list("Hairline Sans", attempts = 2, pause = 0))
+})
+
 test_that("SVG keeps text as text and is byte-stable", {
   skip_if_not_installed("svglite")
   hl_use(brand = FALSE)
@@ -78,6 +113,7 @@ test_that("TIFF is LZW-compressed and the size preset sets the base size", {
 test_that("hl_install_font copies the bundled files into the user font folder", {
   home <- withr::local_tempdir()
   withr::local_envvar(HOME = home, LOCALAPPDATA = home)
+  local_mocked_bindings(wait_for_font_list = function(...) TRUE)
   paths <- hl_install_font(confirm = FALSE)
   expect_length(paths, 6)
   expect_true(all(file.exists(paths)))

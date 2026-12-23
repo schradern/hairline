@@ -13,24 +13,30 @@ hl_install_font(confirm = interactive())
 The installed file paths, invisibly.
 }
 \description{
-Copies the bundled 'Hairline Sans' files into your user font folder so that
-every PDF route (cairo, rsvg, Quartz) can embed it. Nothing is installed
-unless you call this function.
+Run this once if \code{\link[=hl_save]{hl_save()}} warns that a PDF uses a substitute font, then restart R. It copies the bundled
+'Hairline Sans' files into your own font folder; nothing is installed unless you call it.
 }
-\section{When you need it}{
+\section{Who needs it}{
 
-Only for PDFs, and only where R can put nothing but an installed font into them: on macOS without XQuartz
-(R's cairo device does not load, so \code{\link[=hl_save]{hl_save()}} uses svglite + rsvg, which asks macOS for the font) and on
-Windows. There the PDF uses a substitute such as Helvetica and \code{\link[=hl_save]{hl_save()}} warns. On Linux, and on macOS with
-XQuartz, cairo reads the bundled files directly. PNG, TIFF and HTML never need it. An SVG only names the font,
-so a computer that opens one shows Hairline Sans if it is installed there.
+\tabular{ll}{
+\strong{PDFs from R on} \tab \strong{What to do} \cr
+Linux \tab nothing \cr
+macOS with XQuartz \tab nothing \cr
+macOS without XQuartz \tab run \code{hl_install_font()} once \cr
+Windows \tab run \code{hl_install_font()} once
+}
+On the last two R can only embed an installed font. PNG, TIFF and HTML files never need it. An SVG only names
+the font, so it shows Hairline Sans on computers that have it installed.
 }
 
 \section{Where the files go}{
 
-\verb{~/Library/Fonts} on macOS, \verb{\%LOCALAPPDATA\%\\Microsoft\\Windows\\Fonts} on Windows and \verb{~/.local/share/fonts} on
-Linux; no administrator rights are needed. To undo it, delete the six files whose names start with
-\code{HairlineSans} there.
+\itemize{
+\item macOS: \verb{~/Library/Fonts}
+\item Windows: \verb{\%LOCALAPPDATA\%\\Microsoft\\Windows\\Fonts}
+\item Linux: \verb{~/.local/share/fonts}
+}
+No administrator rights are needed. To undo it, delete the six files there whose names start with \code{HairlineSans}.
 }
 
 \examples{

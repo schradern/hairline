@@ -66,7 +66,11 @@ one (once per session, as R repeats a warning on every call).
 ## Fixes
 
 * The README, `?hl_install_font`, `?hl_save` and the warning say when a PDF needs the bundled font installed (macOS
-  without XQuartz, and Windows), where the files go and how to remove them.
+  without XQuartz, and Windows), where the files go and how to remove them. Installing it takes effect after a
+  restart of R: `hl_install_font()` now says so, and so does the warning once the font is installed (it repeated the
+  advice to install it).
+* Drawing no longer fails in the first R session after the installed font was deleted on macOS, which lists it a moment
+  longer.
 * `hl_ridgeline()` and `hl_raincloud()` hand out colours in the groups' own order (as given, or as the data has
   them), not in the order a sort draws them: a diagnosis keeps its colour however its ridges are sorted, in every
   figure of the same data.
