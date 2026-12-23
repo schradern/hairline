@@ -1,11 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
-Fixes from an audit of both packages: charts that stopped on ordinary data, a label that could switch off a
-page's tooltips, and tooltips the keyboard and touch could not read. Three argument names line up across the charts;
-the old ones keep working until 0.7, with a warning. Existing calls keep their output, except where noted below
-(saving to a name that ends in a format, and small-sample p values).
+Regional maps, an HTML export that reads a whole chart at once and has a layout of its own for phones, a CSV
+download under each figure, pooled forest plots, and faster work on large data; with fixes from an audit of both
+packages. Three argument names line up across the charts; the old ones keep working until 0.7, with a warning.
+Existing calls keep their output, except where noted below (saving to a name that ends in a format, and small-sample
+p values).
 
 ### Maps
 

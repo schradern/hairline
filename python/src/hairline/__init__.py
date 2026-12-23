@@ -96,7 +96,7 @@ __all__ = [
     "sankey", "save", "scatter", "scope", "spread", "study", "surface", "swatches", "swimlanes", "table", "timeseries",
     "use", "venn", "waffle",
 ]
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 
 def _apply_host_context() -> None:
