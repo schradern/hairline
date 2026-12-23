@@ -8,6 +8,7 @@ import math
 import numbers
 import os
 import uuid
+import warnings
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
@@ -127,15 +128,39 @@ def interactive_figure(owner: HairlineFigure, options: dict | None = None, asset
                        download: bool = True) -> str:
     """The figure as HTML: its SVG with tooltips and series highlighting (see interactive.figure_html()); with
     `download`, the link that writes its values as CSV."""
-    from hairline.interactive import figure_html, figure_targets
+    from hairline.interactive import figure_html
+    svg, targets = drawn_view(owner, options)
+    if not download:
+        targets.pop("csv", None)
+    return figure_html(svg, targets, owner.settings.font, figure_alt(owner), assets, phone_view(owner, options, svg))
+
+
+def drawn_view(owner: HairlineFigure, options: dict | None) -> tuple[str, dict]:
+    """The figure at its present size as SVG, and what the page's script needs over it."""
+    from hairline.interactive import figure_targets
     buffer = io.StringIO()
     owner.figure.savefig(buffer, format="svg", metadata=METADATA["svg"], **(options or {}))
     targets = figure_targets(owner)
     # The veil over the other series and the tooltip sit on the background the figure was saved with.
     targets["style"]["surface"] = page_surface(owner, options)
-    if not download:
-        targets.pop("csv", None)
-    return figure_html(buffer.getvalue(), targets, owner.settings.font, figure_alt(owner), assets)
+    return buffer.getvalue(), targets
+
+
+def phone_view(owner: HairlineFigure, options: dict | None, svg: str) -> tuple[str, dict] | None:
+    """The figure laid out for a phone (see phone.py); None where it has no such layout, or where its own `svg` is so
+    large (tens of thousands of points) that a second one would make the page slow to load."""
+    from hairline.phone import phone_size_mm, size_kept
+    if len(svg) > load_tokens()["phone"]["largest_svg_mb"] * 1e6:
+        return None
+    size = phone_size_mm(owner)
+    if size is None:
+        return None
+    with size_kept(owner), warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        owner.resize(*size)
+        shown, targets = drawn_view(owner, options)
+    targets.pop("csv", None)
+    return shown, targets
 
 
 def page_surface(owner: HairlineFigure, options: dict | None) -> str:

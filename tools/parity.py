@@ -30,6 +30,8 @@ FIGURES = ["theme_scatter", "occupancy_rows", "grid_panels", "brand_example", "d
            "spread_compare", "study_profile", "study_profile_sex", "spread_columns", "surface_hours", "heatmap_hours",
            "heatmap_margins", "process", "map_helicopter", "map_sites", "map_coverage", "map_catchments"]
 TOLERANCE_PT = 1.0
+# A fitted height in Python is rounded to whole pixels.
+PHONE_TOLERANCE_MM = 1.0
 
 
 def run_gallery() -> None:
@@ -75,6 +77,10 @@ def compare_targets(name: str) -> list[tuple[str, str, str, str]]:
         problems.append((name, "target series", str(sorted(left)), str(sorted(right))))
     if python.get("alt") != r.get("alt"):
         problems.append((name, "alt text", str(python.get("alt")), str(r.get("alt"))))
+    phones = [targets.get("phone_mm") for targets in (python, r)]
+    apart = [abs(a - b) for a, b in zip(*(size or [0, 0] for size in phones), strict=True)]
+    if max(apart) > PHONE_TOLERANCE_MM:
+        problems.append((name, "phone layout (mm)", str(phones[0]), str(phones[1])))
     legends = [[entry["name"] for entry in targets["legend"]] for targets in (python, r)]
     if legends[0] != legends[1]:
         problems.append((name, "target legend", str(legends[0]), str(legends[1])))

@@ -135,6 +135,7 @@ def map(regions: object = "germany_states", *, points: pd.DataFrame | None = Non
     if items:
         result.legend(items)
     result.description = map_description(spec, current_settings().locale)
+    result.keeps_layout = True
     result.draw(0, lambda box, measure, style: map_drawing(spec, box, measure, style))
     # A second pass: the first resize can move the frame's own rows by a pixel, which a map as tall as it is wide
     # (no slack in the panel) shows; R's fit plans the final size directly.

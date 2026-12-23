@@ -1419,6 +1419,12 @@
     "hit_pt": 8,
     "fonts": ["HairlineSans-Regular.ttf", "HairlineSans-Medium.ttf", "HairlineSans-SemiBold.ttf"]
   },
+  "phone": {
+    "widths_mm": [10, 12],
+    "below_px": 520,
+    "least_text_px": 10,
+    "largest_svg_mb": 2
+  },
   "partial": {
     "opacity": 0.45
   },

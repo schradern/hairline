@@ -14,6 +14,7 @@ from pathlib import Path
 from hairline.figure import HairlineFigure
 from hairline.numbers import word
 from hairline.settings import current_locale
+from hairline.tokens import load_tokens
 
 
 def escaped(content: str) -> str:
@@ -90,12 +91,14 @@ class Report:
                 parts.append(f'<figure class="hl-item">{shown}{caption_html}</figure>')
         assets = shared_assets([figure.settings.font for figure in figures],
                                any(figure.scenes for figure in figures)) if figures else ""
-        locale = self.locale()
+        locale, below = self.locale(), load_tokens()["phone"]["below_px"]
         title = escaped(self.title or word("title_report", locale))
         return (f'<!doctype html>\n<html lang="{locale}"><head><meta charset="utf-8">'
                 f'<meta name="viewport" content="width=device-width, initial-scale=1"><title>{title}</title>'
                 f'<style>body{{margin:0 auto;max-width:760px;padding:24px;font-family:sans-serif}}'
-                f'.hl-item{{margin:0 0 32px}}figcaption{{font-size:0.9em;margin-top:6px}}</style>{assets}</head>'
+                f'.hl-item{{margin:0 0 32px}}figcaption{{font-size:0.9em;margin-top:6px}}'
+                f'@media(max-width:{below}px){{body{{padding:12px 4px}}'
+                f'h1,.hl-item>figcaption{{margin-left:22px}}}}</style>{assets}</head>'
                 f'<body>{"".join(parts)}</body></html>\n')
 
 

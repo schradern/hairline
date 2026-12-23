@@ -87,6 +87,8 @@ class HairlineFigure:
     legend_heading: str | None = None
     size: str = "onehalf"
     fitting: bool = False
+    # Its labels are placed for its own size (a map): the HTML export carries no phone layout (see phone.py).
+    keeps_layout: bool = False
     # What the data shows, for the alt text after the title and subtitle; charts write it (see alt_text.py), and
     # setting it replaces theirs.
     description: str | None = None

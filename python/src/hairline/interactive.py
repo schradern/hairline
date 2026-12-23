@@ -465,10 +465,29 @@ def shared_assets(families: list[str], scenes: bool) -> str:
     return f'<style>{faces}{asset("hairline.css")}</style><script>{asset("hairline-reading.js")}</script>{scene_script}'
 
 
-def figure_html(svg: str, targets: dict, family: str, alt: str = "", assets: bool = True) -> str:
-    """One <figure>: static SVG, overlay, tooltip box, targets and script. With `assets` it is self-contained
-    (embeddable as is); without, the page gives `shared_assets()` once."""
-    body = svg[svg.index("<svg"):]
+def view_html(svg: str, targets: dict, kind: str) -> str:
+    """One layout of the figure: its SVG, the overlay the script draws on and the tooltip's box."""
+    return (f'<div class="hairline-view hairline-{kind}"><div class="hairline-stage">{svg[svg.index("<svg"):]}'
+            f'<svg class="hairline-overlay" viewBox="0 0 {targets["width"]} {targets["height"]}" '
+            f'xmlns="http://www.w3.org/2000/svg"></svg><div class="hairline-tip"></div></div></div>')
+
+
+def own_ids(svg: str) -> str:
+    """The phone layout's SVG with ids of its own, so its clip paths are not looked up in the full layout's."""
+    return re.sub(r"""(\bid=["']|url\(#|href=["']#)""", r"\1phone-", svg)
+
+
+def figure_html(svg: str, targets: dict, family: str, alt: str = "", assets: bool = True,
+                phone: tuple[str, dict] | None = None) -> str:
+    """One <figure>: static SVG, overlay, tooltip box, targets and script, and with `phone` (its SVG and targets) the
+    layout shown on a narrow screen. With `assets` it is self-contained (embeddable as is); without, the page gives
+    `shared_assets()` once."""
+    views = view_html(svg, targets, "full")
+    if phone is not None:
+        views += view_html(own_ids(phone[0]), phone[1], "phone")
+    rules = load_tokens()["phone"]
+    targets = {**targets, "narrow": {"below": rules["below_px"], "text": rules["least_text_px"]},
+               **({} if phone is None else {"phone": phone[1]})}
     style = targets["style"]
     variables = f"--hl-ink:{style['ink']};--hl-surface:{style['surface']};--hl-axis:{style['axis']};" \
                 f"--hl-font:'{style['font']}'"
@@ -476,9 +495,7 @@ def figure_html(svg: str, targets: dict, family: str, alt: str = "", assets: boo
     data = json.dumps(targets, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     label = alt.replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")
     own = shared_assets([family], bool(targets.get("scenes"))) if assets else ""
-    return (f'<figure class="hairline-figure" style="{variables}" aria-label="{label}">{own}{body}'
-            f'<svg class="hairline-overlay" viewBox="0 0 {targets["width"]} {targets["height"]}" '
-            f'xmlns="http://www.w3.org/2000/svg"></svg><div class="hairline-tip"></div>'
+    return (f'<figure class="hairline-figure" style="{variables}" aria-label="{label}">{own}{views}'
             f'<script type="application/json" class="hairline-targets">{data}</script>'
             f'<script>{asset("hairline.js")}</script></figure>')
 
@@ -488,9 +505,10 @@ PAGE_WIDTH = 1120
 
 
 def page(title: str, fragment: str, surface: str = "#ffffff", locale: str = "en") -> str:
-    safe = title.replace("&", "&amp;").replace("<", "&lt;")
+    safe, below = title.replace("&", "&amp;").replace("<", "&lt;"), load_tokens()["phone"]["below_px"]
     return (f'<!doctype html>\n<html lang="{locale}"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width, initial-scale=1"><title>{safe}</title>'
             f'<style>body{{margin:0;padding:16px;background:{surface}}}'
-            f'body>.hairline-figure{{max-width:{PAGE_WIDTH}px;margin:0 auto}}</style></head>'
+            f'body>.hairline-figure{{max-width:{PAGE_WIDTH}px;margin:0 auto}}'
+            f'@media(max-width:{below}px){{body{{padding:4px}}}}</style></head>'
             f'<body>{fragment}</body></html>\n')

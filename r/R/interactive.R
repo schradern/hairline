@@ -471,10 +471,26 @@ shared_assets <- function(families, scenes) {
          interactive_asset("hairline-reading.js"), "</script>", scene_script)
 }
 
-# One <figure>: static SVG, overlay, tooltip box, targets and script. With `assets` it is self-contained (embeddable
-# as is); without, the page gives shared_assets() once.
-figure_html <- function(svg, targets, family, alt = "", assets = TRUE) {
-  body <- substring(svg, regexpr("<svg", svg, fixed = TRUE))
+# One layout of the figure: its SVG, the overlay the script draws on and the tooltip's box.
+view_html <- function(svg, targets, kind) {
+  paste0('<div class="hairline-view hairline-', kind, '"><div class="hairline-stage">',
+         substring(svg, regexpr("<svg", svg, fixed = TRUE)), '<svg class="hairline-overlay" viewBox="0 0 ',
+         targets$width, " ", targets$height, '" xmlns="http://www.w3.org/2000/svg"></svg>',
+         '<div class="hairline-tip"></div></div></div>')
+}
+
+# The phone layout's SVG with ids of its own, so its clip paths are not looked up in the full layout's.
+own_ids <- function(svg) gsub("(\\bid=[\"']|url\\(#|href=[\"']#)", "\\1phone-", svg, perl = TRUE)
+
+# One <figure>: static SVG, overlay, tooltip box, targets and script, and with `phone` (its svg and targets) the layout
+# shown on a narrow screen. With `assets` it is self-contained (embeddable as is); without, the page gives
+# shared_assets() once.
+figure_html <- function(svg, targets, family, alt = "", assets = TRUE, phone = NULL) {
+  views <- view_html(svg, targets, "full")
+  if (!is.null(phone)) views <- paste0(views, view_html(own_ids(phone$svg), phone$targets, "phone"))
+  rules <- hl_tokens()$phone
+  targets$narrow <- list(below = rules$below_px, text = rules$least_text_px)
+  targets$phone <- phone$targets
   style <- targets$style
   variables <- sprintf("--hl-ink:%s;--hl-surface:%s;--hl-axis:%s;--hl-font:'%s'", style$ink, style$surface,
                        style$axis, style$font)
@@ -482,10 +498,8 @@ figure_html <- function(svg, targets, family, alt = "", assets = TRUE) {
   data <- gsub("<", "\\u003c", json_value(targets), fixed = TRUE)
   label <- gsub("<", "&lt;", gsub('"', "&quot;", gsub("&", "&amp;", alt, fixed = TRUE), fixed = TRUE), fixed = TRUE)
   own <- if (assets) shared_assets(family, length(targets$scenes) > 0) else ""
-  paste0('<figure class="hairline-figure" style="', variables, '" aria-label="', label, '">', own, body,
-         '<svg class="hairline-overlay" viewBox="0 0 ', targets$width, " ", targets$height,
-         '" xmlns="http://www.w3.org/2000/svg"></svg>',
-         '<div class="hairline-tip"></div><script type="application/json" class="hairline-targets">', data,
+  paste0('<figure class="hairline-figure" style="', variables, '" aria-label="', label, '">', own, views,
+         '<script type="application/json" class="hairline-targets">', data,
          "</script><script>", interactive_asset("hairline.js"), "</script></figure>")
 }
 
@@ -497,7 +511,8 @@ html_page <- function(title, fragment, surface = "#ffffff", locale = "en") {
   paste0('<!doctype html>\n<html lang="', locale, '"><head><meta charset="utf-8">',
          '<meta name="viewport" content="width=device-width, initial-scale=1"><title>', safe,
          "</title><style>body{margin:0;padding:16px;background:", surface, "}body>.hairline-figure{max-width:",
-         page_width, "px;margin:0 auto}</style></head><body>", fragment, "</body></html>\n")
+         page_width, "px;margin:0 auto}@media(max-width:", hl_tokens()$phone$below_px,
+         "px){body{padding:4px}}</style></head><body>", fragment, "</body></html>\n")
 }
 
 # The plot as HTML (`html`): its SVG with tooltips and series highlighting (see figure_html()), with the `surface`
@@ -507,16 +522,34 @@ interactive_figure <- function(plot, size, size_mm, background, assets = TRUE, d
   if (!requireNamespace("svglite", quietly = TRUE)) {
     stop("hairline: HTML export needs the 'svglite' package", call. = FALSE)
   }
+  view <- drawn_view(plot, size, size_mm, background)
+  targets <- view$targets
+  if (!isTRUE(download)) targets$csv <- NULL
+  phone <- phone_view(plot, size, size_mm, background, view$svg)
+  list(html = figure_html(view$svg, targets, targets$style$font, figure_alt(plot), assets, phone),
+       surface = targets$style$surface, font = targets$style$font, scenes = length(targets$scenes) > 0)
+}
+
+# The plot at `size_mm` as SVG (`svg`), and what the page's script needs over it (`targets`).
+drawn_view <- function(plot, size, size_mm, background) {
   svg_path <- tempfile(fileext = ".svg")
   on.exit(unlink(svg_path))
   draw_to_device(format_device("svg", svg_path, size_mm, 72, background), plot)
-  svg <- paste(readLines(svg_path, encoding = "UTF-8", warn = FALSE), collapse = "\n")
   targets <- interactive_targets(plot, size, size_mm[1], size_mm[2])
   # The veil over the other series and the tooltip sit on the background the plot was saved with.
   if (!is.null(background) && !identical(background, "transparent")) targets$style$surface <- colour_hex(background)
-  if (!isTRUE(download)) targets$csv <- NULL
-  list(html = figure_html(svg, targets, targets$style$font, figure_alt(plot), assets),
-       surface = targets$style$surface, font = targets$style$font, scenes = length(targets$scenes) > 0)
+  list(svg = paste(readLines(svg_path, encoding = "UTF-8", warn = FALSE), collapse = "\n"), targets = targets)
+}
+
+# The plot laid out for a phone (see phone.R); NULL where it has no such layout, or where its own `svg` is so large
+# (tens of thousands of points) that a second one would make the page slow to load.
+phone_view <- function(plot, size, size_mm, background, svg) {
+  if (nchar(svg, "bytes") > hl_tokens()$phone$largest_svg_mb * 1e6) return(NULL)
+  phone_mm <- phone_size_mm(plot, size_mm)
+  if (is.null(phone_mm)) return(NULL)
+  view <- suppressWarnings(drawn_view(plot, size, phone_mm, background))
+  view$targets$csv <- NULL
+  view
 }
 
 write_html <- function(plot, path, size, size_mm, background, download = TRUE) {

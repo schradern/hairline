@@ -150,6 +150,8 @@ hl_map <- function(regions = "germany_states", points = NULL, lon = "lon", lat =
   if (length(items)) plot <- plot + hl_legend(items)
   plot@meta$hairline_drawing <- function(box, measure, style) map_drawing(spec, box, measure, style)
   plot@meta$hairline_fit_height <- TRUE
+  # Its labels are placed for its own size: the HTML export carries no phone layout (see phone.R).
+  plot@meta$hairline_keeps_layout <- TRUE
   plot@meta$hairline_description <- map_description(spec)
   plot
 }

@@ -37,6 +37,17 @@ the old ones keep working until 0.7, with a warning. Existing calls keep their o
 * Tooltips for rings, routes, isochrones and every mark in the HTML export; alt text names the largest location
   and the rings.
 
+### A layout for phones in the HTML export
+
+* On a screen narrower than 520 px a wide figure shows a second layout, drawn by hairline at 90 mm (108 mm where
+  90 would drop a key number or let labels meet): the text stays readable where the whole figure used to shrink.
+  Tooltips, highlighting and pinning work in both, and `save()` leaves the figure itself as it was.
+* A chart that cannot be drawn narrower (many names side by side, a process with several stages) keeps readable
+  text and scrolls sideways, with a faded edge where there is more. Maps keep their one layout: whole at
+  the default size, scrolling when wider.
+* The file holds both layouts, so it grows by the second drawing; a figure whose SVG is over 2 MB carries the full
+  one only. Print always uses the full layout.
+
 ### Reading values in the HTML export
 
 * Pointing anywhere in a line chart reads it: a rule snaps to the nearest moment, each line gets a point, and a card

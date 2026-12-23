@@ -121,7 +121,9 @@ report_html <- function(report, download = TRUE) {
          '<meta name="viewport" content="width=device-width, initial-scale=1"><title>',
          html_escaped(report$title %||% word("title_report", locale)),
          "</title><style>body{margin:0 auto;max-width:760px;padding:24px;font-family:sans-serif}",
-         ".hl-item{margin:0 0 32px}figcaption{font-size:0.9em;margin-top:6px}</style>", assets, "</head><body>",
+         ".hl-item{margin:0 0 32px}figcaption{font-size:0.9em;margin-top:6px}@media(max-width:",
+         hl_tokens()$phone$below_px, "px){body{padding:12px 4px}h1,.hl-item>figcaption{margin-left:22px}}</style>",
+         assets, "</head><body>",
          paste(parts, collapse = ""), "</body></html>\n")
 }
 

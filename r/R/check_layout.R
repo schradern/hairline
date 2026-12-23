@@ -28,6 +28,11 @@ hl_check_layout <- function(plot, size = NULL, width_mm = NULL, height_mm = NULL
   check_size_preset(size)
   plot <- plot_for_size(plot, size)
   size_mm <- fitted_size_mm(plot, figure_size_mm(size, width_mm, height_mm %||% plot@meta$hairline_height_mm))
+  drawn_findings(plot, size_mm)
+}
+
+# The findings of a plot, sized and themed for saving, drawn at `size_mm`.
+drawn_findings <- function(plot, size_mm) {
   path <- tempfile(fileext = ".svg")
   on.exit(unlink(path))
   inches <- size_mm / 25.4

@@ -11,6 +11,7 @@ import pandas as pd
 import hairline as hl
 from hairline.export import figure_alt
 from hairline.interactive import figure_targets
+from hairline.phone import phone_size_mm
 
 GALLERY = Path(__file__).resolve().parents[1]
 OUT = GALLERY / "out" / "python"
@@ -28,7 +29,7 @@ def finish(figure: hl.HairlineFigure, name: str) -> None:
     """Save PDF + PNG and the frame report used by the parity check."""
     formats = ("pdf", "png", "html") if os.environ.get("HAIRLINE_GALLERY_HTML") else ("pdf", "png")
     hl.save(figure, OUT / name, formats=formats)
-    targets = {**figure_targets(figure), "alt": figure_alt(figure)}
+    targets = {**figure_targets(figure), "alt": figure_alt(figure), "phone_mm": phone_size_mm(figure)}
     (OUT / f"{name}.targets.json").write_text(json.dumps(targets, indent=1, ensure_ascii=False))
     (OUT / f"{name}.audit.json").write_text(json.dumps(hl.check_layout(figure), indent=1, ensure_ascii=False))
     report = figure.layout_report()

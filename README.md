@@ -173,6 +173,8 @@ A figure saves itself too, `figure.save("figures/cohort")`, and a study result w
 
 ![Pointing into a Kaplan–Meier plot in the HTML export: a rule marks month 19 and a card gives the survival of both arms there](docs/images/interactive.png)
 
+![The same export on a phone: occupancy of three units read at one date, a survival curve and a forest plot](docs/images/phone.png)
+
 - **Point anywhere in a line chart:** a rule snaps to the nearest moment and a card gives every group's value there,
   also across small multiples on the same axis. A survival curve gives each arm's running estimate. On a phone,
   slide a finger along the chart.
@@ -184,6 +186,10 @@ A figure saves itself too, `figure.save("figures/cohort")`, and a study result w
   Escape lets go.
 - **Legend:** hovering or focusing an entry brings its series forward. **Keyboard:** Tab moves through the series,
   the arrow keys through a series' values, Enter pins one.
+- **On a phone** a wide figure shows a layout of its own: the same chart drawn for a narrow page, with its key numbers
+  under the names and text that needs no zooming. A chart that cannot be drawn narrower without losing something,
+  such as a process with five stages, keeps its size and scrolls sideways; a map keeps its
+  one layout, shown whole at the default size and scrolling when wider.
 - **Download data (CSV):** the link under the figure writes the values its tooltips show, a row each, with the
   series and the axis titles as columns (a chart without axes, such as a Sankey or PRISMA diagram, writes each
   tooltip's text). Numbers are as the figure writes them; a German figure's file is separated by semicolons.
