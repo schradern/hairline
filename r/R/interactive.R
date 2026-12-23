@@ -462,12 +462,13 @@ font_faces <- function(family) {
   }, character(1)), collapse = "")
 }
 
-# What every figure on a page shares: the fonts, the styles and (for a surface) the scene script. A figure carries
-# them itself, or a page of several (a report) carries them once for all. As Python's shared_assets().
+# What every figure on a page shares: the fonts, the styles, the reading rules and (for a surface) the scene script. A
+# figure carries them itself, or a page of several (a report) carries them once for all. As Python's shared_assets().
 shared_assets <- function(families, scenes) {
   faces <- paste(vapply(unique(families), font_faces, character(1)), collapse = "")
   scene_script <- if (scenes) paste0("<script>", interactive_asset("hairline-scene.js"), "</script>") else ""
-  paste0("<style>", faces, interactive_asset("hairline.css"), "</style>", scene_script)
+  paste0("<style>", faces, interactive_asset("hairline.css"), "</style><script>",
+         interactive_asset("hairline-reading.js"), "</script>", scene_script)
 }
 
 # One <figure>: static SVG, overlay, tooltip box, targets and script. With `assets` it is self-contained (embeddable
@@ -488,12 +489,15 @@ figure_html <- function(svg, targets, family, alt = "", assets = TRUE) {
          "</script><script>", interactive_asset("hairline.js"), "</script></figure>")
 }
 
+# The widest a figure is drawn on its own page, in px: past it, a large screen would only blow the text up.
+page_width <- 1120
+
 html_page <- function(title, fragment, surface = "#ffffff", locale = "en") {
   safe <- gsub("<", "&lt;", gsub("&", "&amp;", title %||% "", fixed = TRUE), fixed = TRUE)
   paste0('<!doctype html>\n<html lang="', locale, '"><head><meta charset="utf-8">',
          '<meta name="viewport" content="width=device-width, initial-scale=1"><title>', safe,
-         "</title><style>body{margin:0;padding:16px;background:", surface, "}</style></head><body>", fragment,
-         "</body></html>\n")
+         "</title><style>body{margin:0;padding:16px;background:", surface, "}body>.hairline-figure{max-width:",
+         page_width, "px;margin:0 auto}</style></head><body>", fragment, "</body></html>\n")
 }
 
 # The plot as HTML (`html`): its SVG with tooltips and series highlighting (see figure_html()), with the `surface`

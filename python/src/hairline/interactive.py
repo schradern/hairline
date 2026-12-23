@@ -458,11 +458,11 @@ def font_faces(family: str) -> str:
 
 
 def shared_assets(families: list[str], scenes: bool) -> str:
-    """What every figure on a page shares: the fonts, the styles and (for a surface) the scene script. A figure
-    carries them itself, or a page of several (a report) carries them once for all."""
+    """What every figure on a page shares: the fonts, the styles, the reading rules and (for a surface) the scene
+    script. A figure carries them itself, or a page of several (a report) carries them once for all."""
     faces = "".join(font_faces(family) for family in dict.fromkeys(families))
     scene_script = f'<script>{asset("hairline-scene.js")}</script>' if scenes else ""
-    return f'<style>{faces}{asset("hairline.css")}</style>{scene_script}'
+    return f'<style>{faces}{asset("hairline.css")}</style><script>{asset("hairline-reading.js")}</script>{scene_script}'
 
 
 def figure_html(svg: str, targets: dict, family: str, alt: str = "", assets: bool = True) -> str:
@@ -483,8 +483,14 @@ def figure_html(svg: str, targets: dict, family: str, alt: str = "", assets: boo
             f'<script>{asset("hairline.js")}</script></figure>')
 
 
+# The widest a figure is drawn on its own page, in px: past it, a large screen would only blow the text up.
+PAGE_WIDTH = 1120
+
+
 def page(title: str, fragment: str, surface: str = "#ffffff", locale: str = "en") -> str:
     safe = title.replace("&", "&amp;").replace("<", "&lt;")
     return (f'<!doctype html>\n<html lang="{locale}"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width, initial-scale=1"><title>{safe}</title>'
-            f'<style>body{{margin:0;padding:16px;background:{surface}}}</style></head><body>{fragment}</body></html>\n')
+            f'<style>body{{margin:0;padding:16px;background:{surface}}}'
+            f'body>.hairline-figure{{max-width:{PAGE_WIDTH}px;margin:0 auto}}</style></head>'
+            f'<body>{fragment}</body></html>\n')

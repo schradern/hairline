@@ -1,5 +1,6 @@
-/* hairline interactive figures: tooltips and series highlighting over the static SVG, drawn from the targets in
-   the figure's JSON (positions in pt from the top-left corner). Shared by the Python and R packages. */
+/* hairline interactive figures: a card with the values pointed at, and series highlighting, over the static SVG. Drawn
+   from the targets in the figure's JSON (positions in pt from the top-left corner); hairline-reading.js decides what a
+   place says. Shared by the Python and R packages. */
 (function () {
   "use strict";
   var root = document.currentScript.parentNode;
@@ -54,75 +55,141 @@
     });
   }
 
+  var reader = hairlineReading(data);
   var veil = element("g", { "class": "hairline-veil" }, overlay);
   data.panels.forEach(function (box) {
     element("rect", { x: box[0], y: box[1], width: box[2], height: box[3], fill: data.style.surface,
       "fill-opacity": data.style.veil }, veil);
   });
   var focus = element("g", { "class": "hairline-veil" }, overlay);
+  var guide = element("g", { "class": "hairline-guide" }, overlay);
   var hits = element("g", {}, overlay);
 
-  // Screen readers hear the tip as it changes; the figure's own label names the chart.
-  tip.setAttribute("role", "status");
-  tip.setAttribute("aria-live", "polite");
+  // Screen readers hear one sentence as the reading changes; the card shows the same values to the eye.
+  tip.setAttribute("aria-hidden", "true");
+  var spoken = html("div", "hairline-spoken", root);
+  spoken.setAttribute("role", "status");
+  spoken.setAttribute("aria-live", "polite");
 
-  // The tip sits centred above its point, moved sideways to stay inside the figure and below the point where the
-  // figure's top edge would cut it off.
-  function place(at, text) {
-    var scale = root.clientWidth / data.width;
-    tip.textContent = text;
-    tip.style.fontSize = (data.style.size * scale) + "px";
-    tip.style.display = "block";
-    var half = tip.offsetWidth / 2, x = at[0] * scale;
-    var gap = 0.6 * data.style.size * scale, y = at[1] * scale;
-    tip.style.left = Math.max(half, Math.min(root.clientWidth - half, x)) + "px";
-    tip.style.top = y + "px";
-    tip.classList.toggle("hairline-tip-below", y - tip.offsetHeight - gap < 0);
+  function html(name, className, parent, content) {
+    var node = document.createElement(name);
+    node.className = className;
+    if (content !== undefined) { node.textContent = content; }
+    parent.appendChild(node);
+    return node;
   }
 
-  // The series drawn in `focus`: moving along one series moves its tip only, without drawing its marks again.
+  function empty(node) { while (node.firstChild) { node.removeChild(node.firstChild); } }
+
+  function swatch(color, parent) { html("i", "hairline-swatch", parent).style.background = color; }
+
+  function fill(card) {
+    empty(tip);
+    if (card.head) {
+      var head = html("div", "hairline-tip-head", tip);
+      if (card.color) { swatch(card.color, head); }
+      head.appendChild(document.createTextNode(card.head));
+    }
+    if (card.rows.length) {
+      var list = html("div", "hairline-tip-rows", tip);
+      card.rows.forEach(function (row) {
+        var name = html("span", "hairline-tip-name" + (row.quiet ? " hairline-quiet" : ""), list);
+        if (row.color) { swatch(row.color, name); }
+        name.appendChild(document.createTextNode(row.name));
+        html("span", "hairline-tip-value" + (row.quiet ? " hairline-quiet" : ""), list, row.value);
+      });
+    }
+    if (card.body) { html("div", "hairline-tip-body", tip, card.body); }
+  }
+
+  // The card is set in the figure's label size, but never below what a phone can show nor above a page's own text.
+  var SMALLEST = 12, LARGEST = 15, GAP = 12;
+
+  // Beside a moment's rule, on the side with room, or centred above a mark (below it at the figure's top edge);
+  // always inside the figure.
+  function place(card) {
+    var scale = root.clientWidth / data.width;
+    fill(card);
+    tip.style.fontSize = Math.max(SMALLEST, Math.min(LARGEST, data.style.size * scale)) + "px";
+    var width = tip.offsetWidth, height = tip.offsetHeight, x = card.at[0] * scale, y = card.at[1] * scale;
+    var left = x - width / 2, top = y - height - GAP;
+    if (card.beside) {
+      var right = x + GAP + width <= root.clientWidth || x < root.clientWidth / 2;
+      left = right ? x + GAP : x - GAP - width;
+      top = y - height / 2;
+    } else if (top < 0) { top = y + GAP; }
+    tip.style.left = Math.max(0, Math.min(root.clientWidth - width, left)) + "px";
+    tip.style.top = Math.max(0, Math.min(data.height * scale - height, top)) + "px";
+    tip.classList.add("hairline-on");
+    if (spoken.textContent !== card.text) { spoken.textContent = card.text; }
+  }
+
+  function clearCard() {
+    tip.classList.remove("hairline-on");
+    guide.classList.remove("hairline-on");
+    spoken.textContent = "";
+  }
+
+  // The rule at the moment read, through every panel that answers, and a point on each line at its value.
+  function mark(card) {
+    empty(guide);
+    card.rules.forEach(function (rule) {
+      var box = data.panels[rule.panel];
+      element("line", { x1: rule.x, x2: rule.x, y1: box[1], y2: box[1] + box[3], stroke: data.style.ink,
+        "stroke-width": 0.6, "stroke-opacity": 0.45 }, guide);
+    });
+    card.dots.forEach(function (dot) {
+      element("circle", { cx: dot.at[0], cy: dot.at[1], r: dot.quiet ? 2 : 2.8, fill: dot.color,
+        stroke: data.style.surface, "stroke-width": 1.2 }, guide);
+    });
+    guide.classList.toggle("hairline-on", card.rules.length + card.dots.length > 0);
+  }
+
+  // The series drawn in `focus`: moving along one series moves its card only, without drawing its marks again.
   var focused = null;
 
-  function highlight(series, at, text) {
-    if (series !== focused) {
-      while (focus.firstChild) { focus.removeChild(focus.firstChild); }
+  // Shows `card` with its series lifted out of the others; without a series, all lines keep their weight.
+  function render(series, card) {
+    if (series && series !== focused) {
+      empty(focus);
       draw(series, focus, false);
       focused = series;
     }
-    // A series hovered only (a box under its own text) shows its tip without fading the others.
-    var drawn = series.marks.some(function (mark) { return !mark.hit; });
-    veil.style.display = drawn ? "block" : "none";
-    focus.style.display = "block";
-    if (text) { place(at, text); } else { tip.style.display = "none"; }
+    // A series hovered only (a box under its own text) shows its card without fading the others.
+    var drawn = Boolean(series) && series.marks.some(function (item) { return !item.hit; });
+    veil.classList.toggle("hairline-on", drawn);
+    focus.classList.toggle("hairline-on", Boolean(series));
+    if (card) { mark(card); place(card); } else { clearCard(); }
   }
 
-  function hide() { veil.style.display = "none"; focus.style.display = "none"; tip.style.display = "none"; }
+  function hide() { render(null, null); }
 
   // The figures on one page answer each other (a report's, or several in one document): pointing at a series
   // highlights the series of the same name and colour in every other figure. hairline keeps a group's colour across
   // charts, so the two together are the same group; a name alone could be a chart's own title.
   function linkKey(series) { return series.name + "\n" + String(series.color).toLowerCase().slice(0, 7); }
   var byKey = {}, linked = window.hairlineFigures = window.hairlineFigures || [];
-  // A click holds a series, and the value clicked, in view: its tip can then be read, selected and copied. The next
-  // click on it, a click beside the marks or Escape lets go.
+  // A click holds what is read in view: its card can then be selected and copied. The next click on it, a click
+  // beside the marks or Escape lets go.
   var pinned = null;
-  function rest() { if (pinned) { highlight(pinned.series, pinned.at, pinned.text); } else { hide(); } }
+  function rest() { if (pinned) { render(pinned.series, pinned.card); } else { hide(); } }
   var self = {
-    echo: function (key) { var series = byKey[key]; if (series) { highlight(series, null, null); } else { rest(); } },
+    echo: function (key) { var series = byKey[key]; if (series) { render(series, null); } else { rest(); } },
     clear: rest
   };
   linked.push(self);
 
   function others(act) { linked.forEach(function (figure) { if (figure !== self) { act(figure); } }); }
 
-  function show(series, at, text) {
-    highlight(series, at, text);
+  function show(series, card) {
+    render(series, card);
+    if (!series) { others(function (figure) { figure.clear(); }); return; }
     var key = linkKey(series);
     others(function (figure) { figure.echo(key); });
   }
 
   function leave() {
-    if (pinned) { show(pinned.series, pinned.at, pinned.text); return; }
+    if (pinned) { show(pinned.series, pinned.card); return; }
     hide();
     others(function (figure) { figure.clear(); });
   }
@@ -133,57 +200,70 @@
     leave();
   }
 
-  function pin(series, found) {
-    var held = { series: series, at: found ? found.at : null, text: found ? found.text : null };
-    if (pinned && pinned.series === series && pinned.text === held.text) { release(); return; }
-    pinned = held;
+  function pin(series, card) {
+    var key = card ? card.key : null;
+    if (pinned && pinned.series === series && pinned.key === key) { release(); return; }
+    pinned = { series: series, card: card, key: key };
     tip.classList.add("hairline-tip-pinned");
-    show(series, held.at, held.text);
+    show(series, card);
   }
 
-  function nearest(series, event) {
-    var matrix = overlay.getScreenCTM();
-    if (!matrix || !series.tips.length) { return null; }
-    var cursor = overlay.createSVGPoint();
-    cursor.x = event.clientX;
-    cursor.y = event.clientY;
-    var at = cursor.matrixTransform(matrix.inverse());
+  function nearest(series, at) {
     var best = series.tips[0], distance = Infinity;
     series.tips.forEach(function (candidate) {
-      var dx = candidate.at[0] - at.x, dy = candidate.at[1] - at.y, gap = dx * dx + dy * dy;
+      var dx = candidate.at[0] - at[0], dy = candidate.at[1] - at[1], gap = dx * dx + dy * dy;
       if (gap < distance) { distance = gap; best = candidate; }
     });
     return best;
   }
 
+  // What `series` says at the pointer: a line at the pointer's moment, any other mark at its nearest value.
+  function pointed(series, event) {
+    var at = pointer(event);
+    if (!at || !series.tips.length) { return null; }
+    var panel = reader.isLine(series) ? reader.panel(at) : -1;
+    return (panel >= 0 && reader.moment(panel, at, series)) || reader.tip(series, nearest(series, at));
+  }
+
+  // Anywhere in a panel with lines reads its nearest moment, so no line has to be hit exactly; a finger moves the
+  // reading sideways while the page still scrolls up and down. Drawn first: the marks themselves lie above it.
+  data.panels.forEach(function (box, panel) {
+    if (!reader.hasLines(panel)) { return; }
+    var area = element("rect", { x: box[0], y: box[1], width: box[2], height: box[3], fill: "transparent",
+      "class": "hairline-hit hairline-scrub" }, hits);
+    function moment(event) { var at = pointer(event); return at && reader.moment(panel, at); }
+    function read(event) { var card = moment(event); if (card) { show(null, card); } }
+    area.addEventListener("pointerdown", read);
+    area.addEventListener("pointermove", read);
+    area.addEventListener("pointerleave", function (event) { if (event.pointerType !== "touch") { leave(); } });
+    area.addEventListener("click", function (event) { var card = moment(event); if (card) { pin(null, card); } });
+  });
+
   var byName = {};
   data.series.forEach(function (series) {
     byName[series.name] = series;
     byKey[linkKey(series)] = series;
-    var group = element("g", { "class": "hairline-hit", tabindex: 0, role: "img", "aria-label": series.name }, hits);
+    var group = element("g", { "class": "hairline-hit" + (reader.isLine(series) ? " hairline-scrub" : ""), tabindex: 0,
+      role: "img", "aria-label": series.name }, hits);
     draw(series, group, true);
-    group.addEventListener("pointermove", function (event) {
-      var target = nearest(series, event);
-      show(series, target ? target.at : null, target ? target.text : null);
-    });
-    // A finger lifted leaves the tip up to be read; the next touch elsewhere takes it away (below).
+    group.addEventListener("pointermove", function (event) { show(series, pointed(series, event)); });
+    // A finger lifted leaves the card up to be read; the next touch elsewhere takes it away (below).
     group.addEventListener("pointerleave", function (event) { if (event.pointerType !== "touch") { leave(); } });
-    group.addEventListener("click", function (event) { pin(series, nearest(series, event)); });
+    group.addEventListener("click", function (event) { pin(series, pointed(series, event)); });
     // The keyboard reads a series value by value: the arrow keys step through its tips, Home and End jump to the
-    // first and last, Enter or the space bar holds the value (as a click does), Escape lets go and puts the tip away.
+    // first and last, Enter or the space bar holds the value (as a click does), Escape lets go and puts the card away.
     var step = 0;
-    function read() {
-      var found = series.tips[step];
-      show(series, found ? found.at : null, found ? found.text : null);
-    }
-    group.addEventListener("focus", read);
+    function current() { return series.tips[step] ? reader.tip(series, series.tips[step]) : null; }
+    function read() { show(series, current()); }
+    // A click focuses its series too; what it points at stays, instead of the first value.
+    group.addEventListener("focus", function () { if (group.matches(":focus-visible")) { read(); } });
     group.addEventListener("blur", leave);
     group.addEventListener("keydown", function (event) {
       var last = series.tips.length - 1;
       var next = { ArrowRight: step + 1, ArrowDown: step + 1, ArrowLeft: step - 1, ArrowUp: step - 1, Home: 0,
         End: last }[event.key];
       if (event.key === "Escape") { release(); }
-      else if (event.key === "Enter" || event.key === " ") { pin(series, series.tips[step]); }
+      else if (event.key === "Enter" || event.key === " ") { pin(series, current()); }
       else if (next === undefined || last < 0) { return; }
       else { step = Math.max(0, Math.min(last, next)); read(); }
       event.preventDefault();
@@ -199,9 +279,9 @@
     if (!series) { return; }
     var box = element("rect", { x: entry.box[0], y: entry.box[1], width: entry.box[2], height: entry.box[3],
       fill: "transparent", "class": "hairline-hit", tabindex: 0, role: "img", "aria-label": entry.name }, hits);
-    box.addEventListener("pointerenter", function () { show(series, null, null); });
+    box.addEventListener("pointerenter", function () { show(series, null); });
     box.addEventListener("pointerleave", leave);
-    box.addEventListener("focus", function () { show(series, null, null); });
+    box.addEventListener("focus", function () { show(series, null); });
     box.addEventListener("blur", leave);
     box.addEventListener("click", function () { pin(series, null); });
     box.addEventListener("keydown", function (event) {
@@ -262,6 +342,9 @@
     button.type = "button";
     button.className = "hairline-download";
     button.textContent = data.csv.download;
+    // In line with the panels' right edge, where the figure's own texts end.
+    var edge = Math.max.apply(null, data.panels.map(function (box) { return box[0] + box[2]; }).concat(0));
+    button.style.marginRight = Math.max(0, 100 * (1 - edge / data.width)) + "%";
     button.addEventListener("click", download);
     root.appendChild(button);
     root.hairlineCsv = csvText;
@@ -340,7 +423,7 @@
       cells: scene.flat ? scene.flat.cells : [],
       clear: function () {
         [surface, cell, ring].forEach(function (node) { node.setAttribute("display", "none"); });
-        tip.style.display = "none";
+        clearCard();
       },
       surface: function (polygon) { show(surface, { points: points(polygon) }); },
       cell: function (corner) {
@@ -351,6 +434,8 @@
     };
   }
 
+  function say(at, content) { place(Object.assign({ at: at, text: content }, reader.plain(content))); }
+
   function readPoint(scene, shown, at, marks) {
     var found = nearestPoint(shown, at);
     var corner = found && found[0].corners[found[1]];
@@ -358,7 +443,7 @@
     if (!corner || !scene.tips.z[corner[1]][corner[0]]) { return; }
     marks.surface(found[0].points);
     marks.cell(corner);
-    place(found[0].points[found[1]], tipText(scene, corner));
+    say(found[0].points[found[1]], tipText(scene, corner));
   }
 
   // A pointer on the heatmap beside a surface: its cell, and the same grid point marked on the surface.
@@ -371,7 +456,7 @@
     var corner = [found[4], found[5]];
     marks.cell(corner);
     marks.ring(shown.vertex(corner[0], corner[1]));
-    place([found[0] + found[2] / 2, found[1]], tipText(scene, corner));
+    say([found[0] + found[2] / 2, found[1]], tipText(scene, corner));
   }
 
   function bindCells(scene, layer, surface) {
@@ -447,7 +532,7 @@
     };
     bindTurning(hit, surface);
     if (scene.flat) { bindCells(scene, layer, surface); }
-    hit.addEventListener("focus", function () { place([box[0] + box[2] / 2, box[1]], scene.hint); });
+    hit.addEventListener("focus", function () { say([box[0] + box[2] / 2, box[1]], scene.hint); });
     hit.addEventListener("blur", hide);
   }
 

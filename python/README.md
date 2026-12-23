@@ -180,10 +180,10 @@ the details.
 ## Files
 
 `save()` writes PDF (fonts embedded), PNG and TIFF (600 dpi by default), SVG (text kept as text) and self-contained
-interactive HTML with tooltips. Files carry the figure's alt text as their description: its title, subtitle and what
-the data shows, in the figure's locale ("Bar chart. Highest: Ward (30); lowest: ICU (12)."). Every chart but the
-palette swatches describes its data this way; set `figure.description` to write your own. No timestamps: the same
-figure gives the same bytes again.
+interactive HTML with tooltips: point anywhere in a line chart to read every group at that moment. Files carry the
+figure's alt text as their description: its title, subtitle and what the data shows, in the figure's locale ("Bar
+chart. Highest: Ward (30); lowest: ICU (12)."). Every chart but the palette swatches describes its data this way;
+set `figure.description` to write your own. No timestamps: the same figure gives the same bytes again.
 
 ## Design
 

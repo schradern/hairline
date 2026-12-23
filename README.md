@@ -171,14 +171,17 @@ A figure saves itself too, `figure.save("figures/cohort")`, and a study result w
 
 ### Interactive HTML
 
-![Hovering a Kaplan–Meier curve in the HTML export: the other arm fades and a tooltip shows the value](docs/images/interactive.png)
+![Pointing into a Kaplan–Meier plot in the HTML export: a rule marks month 19 and a card gives the survival of both arms there](docs/images/interactive.png)
 
-- **Hover** a line, point, bar or segment: everything else fades and a tooltip shows its values, written in the
-  figure's number format. A group's summary marks (a raincloud's box, a ridge, a spread row) read the numbers
+- **Point anywhere in a line chart:** a rule snaps to the nearest moment and a card gives every group's value there,
+  also across small multiples on the same axis. A survival curve gives each arm's running estimate. On a phone,
+  slide a finger along the chart.
+- **Hover** a line, point, bar or segment: everything else fades and the card shows its values, written in the
+  figure's number format; a bar's card compares the groups of its category. A group's summary marks (a raincloud's box, a ridge, a spread row) read the numbers
   written beside them, and a flow diagram's boxes their counts. Every chart has tooltips; only a table, exported
   as a real `<table>`, has none.
-- **Pin:** a click holds a series and the value clicked in view, so its tooltip can be selected and copied; a click
-  beside the marks or Escape lets go.
+- **Pin:** a click holds the card in view, so its values can be selected and copied; a click beside the marks or
+  Escape lets go.
 - **Legend:** hovering or focusing an entry brings its series forward. **Keyboard:** Tab moves through the series,
   the arrow keys through a series' values, Enter pins one.
 - **Download data (CSV):** the link under the figure writes the values its tooltips show, a row each, with the

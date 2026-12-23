@@ -37,6 +37,19 @@ the old ones keep working until 0.7, with a warning. Existing calls keep their o
 * Tooltips for rings, routes, isochrones and every mark in the HTML export; alt text names the largest location
   and the rings.
 
+### Reading values in the HTML export
+
+* Pointing anywhere in a line chart reads it: a rule snaps to the nearest moment, each line gets a point, and a card
+  gives every group's value there. Before, a thin line had to be hit and showed its own value only. Survival curves
+  and other steps give their running value; a line that has ended says nothing. Small multiples on the same axis
+  answer together. On a touch screen a finger slides along the chart while the page still scrolls.
+* The tooltip is a card: names and values in columns, with the group's colour. A bar's card compares the groups of
+  its category, a point's names its axes, a summary mark's lists its numbers. Beside the rule it no longer covers
+  the values it reads.
+* The card's text and the download link keep a readable size on a phone, where they shrank or grew with the figure.
+  A page's figure is at most 1120 px wide, and a report fits a phone's screen.
+* The card and the highlight fade in and out, unless the reader's system asks for reduced motion.
+
 ### Faster on large data
 
 The same figures, files and texts, in a fraction of the time on large data (measured on an Apple M4 Pro):

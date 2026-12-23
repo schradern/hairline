@@ -117,7 +117,8 @@ report_html <- function(report, download = TRUE) {
     ""
   }
   locale <- report_locale(report)
-  paste0('<!doctype html>\n<html lang="', locale, '"><head><meta charset="utf-8"><title>',
+  paste0('<!doctype html>\n<html lang="', locale, '"><head><meta charset="utf-8">',
+         '<meta name="viewport" content="width=device-width, initial-scale=1"><title>',
          html_escaped(report$title %||% word("title_report", locale)),
          "</title><style>body{margin:0 auto;max-width:760px;padding:24px;font-family:sans-serif}",
          ".hl-item{margin:0 0 32px}figcaption{font-size:0.9em;margin-top:6px}</style>", assets, "</head><body>",

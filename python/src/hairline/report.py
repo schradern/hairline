@@ -92,7 +92,8 @@ class Report:
                                any(figure.scenes for figure in figures)) if figures else ""
         locale = self.locale()
         title = escaped(self.title or word("title_report", locale))
-        return (f'<!doctype html>\n<html lang="{locale}"><head><meta charset="utf-8"><title>{title}</title>'
+        return (f'<!doctype html>\n<html lang="{locale}"><head><meta charset="utf-8">'
+                f'<meta name="viewport" content="width=device-width, initial-scale=1"><title>{title}</title>'
                 f'<style>body{{margin:0 auto;max-width:760px;padding:24px;font-family:sans-serif}}'
                 f'.hl-item{{margin:0 0 32px}}figcaption{{font-size:0.9em;margin-top:6px}}</style>{assets}</head>'
                 f'<body>{"".join(parts)}</body></html>\n')
