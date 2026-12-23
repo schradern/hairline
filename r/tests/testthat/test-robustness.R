@@ -1300,7 +1300,12 @@ test_that("a sparse table warns that chi-squared is unreliable", {
   expect_no_warning(hl_compare(suppressWarnings(hl_study(dense, group = "arm")), "site"))
 })
 
-meta_trials <- function() read.csv(test_path("..", "..", "..", "gallery", "data", "meta.csv"))
+# The studies of gallery/data/meta.csv, written out because the built package holds no gallery.
+meta_trials <- function() {
+  data.frame(study = c("Adams 2019", "Baker 2020", "Chen 2021", "Diaz 2022", "Evans 2023"),
+             or = c(0.62, 0.81, 0.47, 1.05, 0.69), low = c(0.41, 0.55, 0.25, 0.7, 0.38),
+             high = c(0.94, 1.19, 0.88, 1.58, 1.25), weight = c(31, 27, 12, 22, 8))
+}
 
 test_that("pooling matches metafor", {
   # metafor::rma(yi = log(or), sei = (log(high) - log(low)) / (2 * qnorm(0.975)), method = "FE" / "REML")
