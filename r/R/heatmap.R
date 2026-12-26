@@ -16,7 +16,7 @@ heatmap_cell_edges <- function(values) {
 heatmap_edge_ticks <- function(values, edges) {
   low <- edges[1]
   high <- edges[length(edges)]
-  grid_inner_ticks(values[1], values[length(values)], function(tick) (tick - low) / (high - low))
+  grid_inner_ticks(values, function(tick) (tick - low) / (high - low))
 }
 
 # The heatmap's part of a spec: cell edges on 0 to 1, each point's colour, ticks, titles and tooltip texts. As
@@ -34,6 +34,7 @@ heatmap_flat_spec <- function(xs, ys, grid, scale, titles, percent) {
 heatmap_spec <- function(data, x, y, z, titles, colors = NULL, percent = FALSE, gradient = FALSE, margins = NULL) {
   heatmap_check_margins(margins, heatmap_chart)
   found <- read_grid(data, x, y, z, heatmap_chart)
+  if (percent) warn_percent(data, z, heatmap_chart)
   grid <- found$grid
   breaks <- nice_breaks(min(grid, na.rm = TRUE), max(grid, na.rm = TRUE), hl_tokens()$surface$ticks)
   spec <- heatmap_flat_spec(found$xs, found$ys, grid, grid_colour_scale(grid, breaks, colors, gradient), titles,

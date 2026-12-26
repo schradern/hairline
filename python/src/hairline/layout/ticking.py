@@ -17,11 +17,13 @@ from hairline.layout.axes_style import (
     edge_alignment,
     is_numeric_axis,
     tick_formatter,
+    x_values,
 )
+from hairline.layout.given_ticks import given_breaks, is_given, place_ticks, placed
 from hairline.layout.measure import text_width, wrap
 from hairline.layout.styles import role_style
 from hairline.numbers import format_number
-from hairline.ticks import axis_limits, nice_breaks
+from hairline.ticks import are_years, axis_limits, nice_breaks
 from hairline.tokens import load_tokens
 
 if TYPE_CHECKING:
@@ -59,10 +61,15 @@ def names_axis(labels: Sequence[str]) -> bool:
     return any(character.isalpha() for label in labels for character in label)
 
 
+def category_names(axis, names: list[str]) -> list[str]:
+    """The names at positions 0, 1, …: the user's own where they renamed the ticks."""
+    return axis.get_major_formatter().format_ticks(range(len(names))) if is_given(axis, "formatter") else names
+
+
 def set_categories(ax, which: str, names: list[str]) -> list[str]:
     axis = ax.yaxis if which == "y" else ax.xaxis
-    axis.set_major_locator(FixedLocator(range(len(names))))
-    axis.set_major_formatter(FixedFormatter(names))
+    axis.set_major_locator(placed(FixedLocator(range(len(names)))))
+    axis.set_major_formatter(placed(FixedFormatter(names)))
     return names
 
 
@@ -95,9 +102,8 @@ def configure_time_ticks(figure: HairlineFigure, index: int) -> list[str]:
     ax, (low, high) = figure.axes[index], time_window(figure, index)
     ax.set_xlim(low, high, auto=False)
     breaks = hour_breaks(low, high, {1: load_tokens()["time_axis"]["target"], 2: 5}.get(figure.columns, 4))
-    ax.xaxis.set_major_locator(FixedLocator(breaks))
-    ax.xaxis.set_major_formatter(FuncFormatter(hour_label))
-    return [hour_label(value) for value in breaks]
+    given = given_breaks(ax.xaxis, low, high)
+    return place_ticks(ax.xaxis, breaks if given is None else given, FuncFormatter(hour_label))
 
 
 def wrapped_names(figure: HairlineFigure, ax, names: list[str], y_labels: Sequence[str]) -> list[str]:
@@ -150,13 +156,13 @@ def labels_fit(breaks: list[float], labels: list[str], limits: tuple[float, floa
 
 
 def fitting_target(figure: HairlineFigure, interval: tuple[float, float], percent: bool, whole: bool,
-                   margin: float, target: int, y_labels: Sequence[str]) -> int:
+                   margin: float, target: int, y_labels: Sequence[str], years: bool = False) -> int:
     """The largest tick target, from the panel grid's down to three, whose x labels stand apart on the plot's
     estimated width (same rule in R)."""
     width = estimated_plot_width(figure, y_labels)
     for candidate in range(target, 2, -1):
         breaks = nice_breaks(*interval, target=candidate, whole=whole)
-        formatter = tick_formatter(breaks, percent, figure.settings.locale)
+        formatter = tick_formatter(breaks, percent, figure.settings.locale, years)
         if labels_fit(breaks, [formatter(value) for value in breaks], axis_limits(*interval, breaks, margin), width,
                       figure):
             return candidate
@@ -194,21 +200,21 @@ def configure_all_ticks(figure: HairlineFigure) -> list[list[str]]:
             labels.append([])
             continue
         for which in ("y", "x"):
+            axis = ax.yaxis if which == "y" else ax.xaxis
             if which == "x" and index in figure.time_hours:
                 configure_time_ticks(figure, index)
                 figure.applied_limits[(index, which)] = current_limits(ax, which)
                 continue
             if (index, which) in figure.integer_axes:
                 low, high = current_limits(ax, which)
-                axis = ax.yaxis if which == "y" else ax.xaxis
-                axis.set_major_locator(FixedLocator(integer_breaks(low, high)))
-                axis.set_major_formatter(FuncFormatter(lambda value, _position=None: format_number(
-                    value, 0, figure.settings.locale)))
+                given = given_breaks(axis, low, high)
+                result = place_ticks(axis, integer_breaks(low, high) if given is None else given, FuncFormatter(
+                    lambda value, _position=None: format_number(value, 0, figure.settings.locale)))
                 if which == "y":
-                    labels.append([format_number(value, 0, figure.settings.locale)
-                                   for value in integer_breaks(low, high)])
+                    labels.append(result)
                 continue
             if (index, which) in figure.category_axes:
+                figure.category_axes[(index, which)] = category_names(axis, figure.category_axes[(index, which)])
                 if which == "x":
                     figure.category_axes[(index, which)] = wrapped_names(figure, ax, figure.category_axes[
                         (index, which)], labels[-1] if labels else [])
@@ -223,8 +229,9 @@ def configure_all_ticks(figure: HairlineFigure) -> list[list[str]]:
             interval, whole = tick_interval(figure, index, which), (index, which) in figure.whole_axes
             margin = mark_margin(figure, figure.axes if shared else [ax])
             target = tick_target(figure, which)
-            if which == "x" and interval is not None and is_numeric_axis(ax.xaxis):
-                target = fitting_target(figure, interval, percent, whole, margin, target, labels[-1])
+            if which == "x" and interval is not None and is_numeric_axis(axis) and not is_given(axis, "locator"):
+                years = not percent and are_years(x_values(ax))
+                target = fitting_target(figure, interval, percent, whole or years, margin, target, labels[-1], years)
             result = configure_ticks(ax, which, interval, percent, figure.settings.locale, target, margin, whole)
             figure.applied_limits[(index, which)] = current_limits(ax, which)
             if which == "y":

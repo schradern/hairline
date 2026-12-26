@@ -64,7 +64,8 @@ def name_runs(header: PanelHeader, left: float, letter: str | None, styles: dict
     if letter:
         runs.append(Run(letter, x, 0, styles["letter"]))
         x += measure(letter, styles["letter"]) + gaps["letter"]
-    runs.append(Run(header.name, x, 0, styles["name"]))
+    if header.name or not letter:
+        runs.append(Run(header.name, x, 0, styles["name"]))
     x += measure(header.name, styles["name"])
     if header.qualifier:
         x += gaps["qualifier"]

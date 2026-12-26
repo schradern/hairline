@@ -14,5 +14,5 @@ correlation_description <- function(spec) {
   }, "")
   values <- spec$matrix[cbind(cells$row, cells$column)]
   texts <- spec$texts[cbind(cells$row, cells$column)]
-  alt_described("kind_correlation", alt_extremes(pairs, values, texts))
+  paste(c(alt_described("kind_correlation", alt_extremes(pairs, values, texts)), spec$used), collapse = " ")
 }

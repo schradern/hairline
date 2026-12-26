@@ -24,5 +24,8 @@ chart_target <- function(panel, name, colour, marks, tips) {
   list(panel = panel, name = name, colour = colour, marks = marks, tips = tips)
 }
 
-# An amount with the shared digits rule (whole numbers whole).
-amount_text <- function(value) hl_format_number(value, auto_digits(value))
+# An amount in the chart's own decimals (`digits`), or those the shared rule gives it alone; one that would read as
+# zero keeps the decimals that show it.
+amount_text <- function(value, digits = NULL) {
+  hl_format_number(value, if (is.null(digits)) auto_digits(value) else places_showing(value, digits))
+}

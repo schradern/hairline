@@ -16,8 +16,23 @@ km_alt_median <- function(table, digits, time_digits) {
        time = hl_format_number(table$time[last], time_digits))
 }
 
-# "Kaplan–Meier curve. Median: ICU 9.1; Ward not reached (62% at 24). Log-rank: p = 0.003." Groups are named only
-# where the chart has several; the p is the log-rank one among the panel header's numbers, with its label. As
+km_usual_level <- 0.95
+
+# "Bands: 95% CI.": the level of the intervals drawn (a fit can hold another than 95%); NULL without a band. The
+# `chart` itself names a level only where it is not the usual one. As Python's band_note().
+km_band_note <- function(estimates, chart = FALSE) {
+  drawn <- Filter(function(estimate) any(is.finite(estimate$table$low)), estimates)
+  levels <- sort(unique(vapply(drawn, function(estimate) round(estimate$level %||% km_usual_level, 6), numeric(1))),
+                 decreasing = TRUE)
+  if (!length(levels) || (chart && identical(levels, km_usual_level))) return(NULL)
+  texts <- vapply(levels, function(level) {
+    hl_format_percent(level, if (is_whole(level * 100)) 0 else 1)
+  }, character(1))
+  word("km_bands", level = paste(texts, collapse = " / "))
+}
+
+# "Kaplan–Meier curve. Median: ICU 9.1; Ward not reached (62% at 24). Log-rank: p = 0.003. Bands: 95% CI." Groups are
+# named only where the chart has several; the p is the log-rank one among the panel header's numbers, with its label. As
 # Python's kaplan_meier_description().
 kaplan_meier_description <- function(estimates, grouped, stats) {
   tables <- lapply(estimates, `[[`, "table")
@@ -30,6 +45,7 @@ kaplan_meier_description <- function(estimates, grouped, stats) {
   }, character(1))
   tests <- stats[km_is_log_rank(names(stats) %||% rep("", length(stats)))]
   findings <- c(word("km_medians", medians = paste(medians, collapse = "; ")),
-                if (length(tests)) word("km_test", label = names(tests)[1], value = tests[[1]]))
+                if (length(tests)) word("km_test", label = names(tests)[1], value = tests[[1]]),
+                km_band_note(estimates))
   alt_described("kind_kaplan_meier", paste(findings, collapse = " "))
 }

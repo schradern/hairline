@@ -61,11 +61,15 @@ def check_sums(counts: Mapping) -> None:
                        f"sought {number(counts['sought'])} minus not retrieved {number(lost)}"))
     if "assessed" in counts and "excluded_reasons" in counts:
         reasons = sum(counts["excluded_reasons"].values())
-        checks.append(("included", counts["assessed"] - reasons,
+        # Reports are assessed; several can belong to one included study, so the studies only follow without them.
+        checks.append(("reports" if "reports" in counts else "included", counts["assessed"] - reasons,
                        f"assessed {number(counts['assessed'])} minus excluded {number(reasons)}"))
     for key, expected, words in checks:
         if key in counts and counts[key] != expected:
             warnings.warn(f"hairline: prisma: {key} {number(counts[key])} is not {words}", UserWarning, stacklevel=3)
+    if "reports" in counts and "included" in counts and counts["included"] > counts["reports"]:
+        warnings.warn(f"hairline: prisma: included {number(counts['included'])} studies cannot come from only "
+                      f"{number(counts['reports'])} reports", UserWarning, stacklevel=3)
 
 
 def prisma_rows(counts: Mapping) -> list[dict]:
@@ -107,7 +111,13 @@ def prisma(counts: Mapping, *, title: str | None = None, subtitle: str | None = 
     """PRISMA 2020 flow: identified, screened, sought, assessed and included, with the exclusions beside them.
 
     `counts` keys: identified (and registers), duplicates, automation, other_removed, screened, excluded, sought,
-    not_retrieved, assessed, excluded_reasons (reason -> n), included, reports."""
+    not_retrieved, assessed, excluded_reasons (reason -> n), included, reports.
+
+    Example::
+
+        hl.prisma({"identified": 420, "duplicates": 60, "screened": 360, "excluded": 290, "assessed": 70,
+                   "excluded_reasons": {"Wrong population": 30, "No control group": 22}, "included": 18})
+    """
     spec = prisma_spec(counts)
     result = figure(title or titled("prisma"), subtitle=subtitle, caption=caption, size=size)
     result.description = prisma_description(counts, current_settings().locale)

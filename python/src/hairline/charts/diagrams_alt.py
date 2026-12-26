@@ -6,14 +6,14 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from hairline.alt_text import CENTRE_WORDS, TIE_DIGITS, described, extremes, named
-from hairline.numbers import auto_digits, format_number, word
+from hairline.alt_text import CENTRE_WORDS, described, extremes, named
+from hairline.numbers import auto_digits, format_number, snap_noise, word
 
 
 def largest(entries: Sequence[tuple[str, float]], digits: int, locale: str) -> str:
     """'ICU → Ward (40)': the names with the largest value, ties named together, and that value."""
-    high = max(round(value, TIE_DIGITS) for _, value in entries)
-    tied = [(name, value) for name, value in entries if round(value, TIE_DIGITS) == high]
+    high = max(snap_noise(value) for _, value in entries)
+    tied = [(name, value) for name, value in entries if snap_noise(value) == high]
     return f"{named([name for name, _ in tied], locale)} ({format_number(tied[0][1], digits, locale)})"
 
 

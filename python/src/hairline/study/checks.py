@@ -39,6 +39,13 @@ def counted_text(count: int, nouns: tuple[str, str]) -> str:
     return f"{format_number(count, 0)} {nouns[0] if count == 1 else nouns[1]}"
 
 
+def findings_count(checks: list[Finding]) -> str:
+    """'1 error, 5 warnings', without a kind that has none."""
+    errors = sum(finding.level == "error" for finding in checks)
+    kinds = ((errors, ("error", "errors")), (len(checks) - errors, ("warning", "warnings")))
+    return ", ".join(counted_text(count, nouns) for count, nouns in kinds if count)
+
+
 def missing_values(data: pd.DataFrame, column: str, limit: int) -> list[Finding]:
     mask = is_missing(data[column])
     if not mask.any():

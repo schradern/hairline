@@ -89,8 +89,11 @@ frame_parts <- function(table, built) {
   meta <- built@plot@meta
   panels <- with_panel_extras(extract_panels(table, built), meta)
   flipped <- inherits(built@layout$coord, "CoordFlip")
-  list(settings = settings, panels = panels, ramp_key = meta$hairline_ramp_key, row_weights = meta$hairline_heights,
-       hover = meta$hairline_hover, targets = meta$hairline_targets, inside = meta$hairline_inside,
+  list(settings = settings, panels = panels,
+       ramp_key = if (!isTRUE(meta$hairline_given_legend$none)) meta$hairline_ramp_key,
+       row_weights = meta$hairline_heights,
+       hover = meta$hairline_hover, targets = meta$hairline_targets,
+       chart_digits = meta$hairline_chart_digits, inside = meta$hairline_inside,
        bare = isTRUE(built@plot@meta$hairline_bare),
        built = built,
        drawing = built@plot@meta$hairline_drawing, scene = meta$hairline_surface,
@@ -101,7 +104,7 @@ frame_parts <- function(table, built) {
        subtitle = plot_label(built, "subtitle"), caption = plot_label(built, "caption"),
        y_title = built@plot@meta$hairline_y_title %||% plot_label(built, if (flipped) "x" else "y"),
        x_title = built@plot@meta$hairline_x_title %||% plot_label(built, if (flipped) "y" else "x"),
-       legend = titled_legend(legend_row(built), built@plot@meta$hairline_key_title),
+       legend = titled_legend(legend_row(built), meta$hairline_key_title %||% meta$hairline_given_legend$title),
        notes = built@plot@meta$hairline_notes %||% list(),
        x_ranges = lapply(built@layout$panel_params, function(params) params$x$continuous_range),
        headers = built@plot@meta$hairline_headers %||% list(),
@@ -114,6 +117,7 @@ panel_header_for <- function(parts, index) {
   if (isTRUE(parts$panels[[index]]$header_set)) return(parts$panels[[index]]$header)
   headers <- parts$headers
   label <- parts$panels[[index]]$label
-  if (is.null(label)) return(if (length(parts$panels) == 1 && length(headers)) headers[[1]] else NULL)
+  # A chart without groups has one panel, whose label is missing or empty.
+  if (is.null(label) || !nzchar(label)) return(if (length(parts$panels) == 1 && length(headers)) headers[[1]])
   headers[[label]] %||% list(name = label)
 }

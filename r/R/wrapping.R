@@ -62,10 +62,10 @@ widest_line <- function(lines, measure, role = "label", weight = NULL) {
 
 # Centres of blocks `heights` tall, without overlap, as close to `positions` as possible, between `top` and
 # `bottom`. Blocks that do not fit stack down from `top` (the figure then grows to hold them).
-spread_blocks <- function(positions, heights, top, bottom) {
+spread_blocks <- function(positions, heights, top, bottom, in_order = FALSE) {
   count <- length(positions)
   if (count == 0) return(numeric())
-  order <- order(positions, seq_len(count))
+  order <- if (in_order) seq_len(count) else order(positions, seq_len(count))
   sorted <- heights[order]
   offsets <- c(0, cumsum((sorted[-count] + sorted[-1]) / 2))
   shifted <- isotonic(positions[order] - offsets)

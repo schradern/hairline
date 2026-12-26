@@ -12,9 +12,9 @@ raincloud_check_stats <- function(stats, facet) {
 }
 
 # One table row per measure, its label on the left, each group's number under the group.
-raincloud_stat_rows <- function(groups, stats, percent) {
+raincloud_stat_rows <- function(groups, stats, percent, digits = NULL) {
   if (!length(stats)) return(list())
-  numbers <- measure_numbers(unlist(groups, use.names = FALSE), percent, NULL)
+  numbers <- measure_numbers(unlist(groups, use.names = FALSE), percent, digits)
   found <- lapply(groups, stat_pairs, names = stats, numbers = numbers)
   lapply(seq_along(stats), function(row) {
     list(label = found[[1]][[row]][1], colour = NULL, x = seq_along(groups) - 1,
@@ -25,14 +25,14 @@ raincloud_stat_rows <- function(groups, stats, percent) {
 # The delta and p rows under the groups, each against the reference or the group to its left, and the caption note
 # naming the test, and each group's delta and p pairs (for its tooltip); none without compare. As Python's
 # compare_rows().
-raincloud_compare_rows <- function(groups, compare, facet, marks, percent) {
+raincloud_compare_rows <- function(groups, compare, facet, marks, percent, digits = NULL) {
   compare <- check_compare(compare, names(groups), "raincloud")
   if (is.null(compare)) return(list(rows = list(), note = NULL, pairs = list()))
   if (!is.null(facet)) {
     stop(paste("hairline: raincloud: compare writes rows of numbers under the groups, which facet panels do not",
                "have; use hl_spread(facet = ..., compare = ...), which compares within each block"), call. = FALSE)
   }
-  numbers <- measure_numbers(unlist(groups, use.names = FALSE), percent, NULL)
+  numbers <- measure_numbers(unlist(groups, use.names = FALSE), percent, digits)
   method <- compare_method(marks)
   found <- comparison_pairs(groups, compare, method, numbers)
   rows <- lapply(1:2, function(row) {
@@ -45,8 +45,8 @@ raincloud_compare_rows <- function(groups, compare, facet, marks, percent) {
 # Each group's summary tooltip: the measures it draws and writes, its n, and its delta and p with compare, in the
 # numbers' own digits (the measures of all groups set them, as for the rows under the groups). As Python's
 # group_tips().
-raincloud_group_tips <- function(groups, every, marks, stats, compared, percent) {
-  numbers <- measure_numbers(every, percent, NULL)
+raincloud_group_tips <- function(groups, every, marks, stats, compared, percent, digits = NULL) {
+  numbers <- measure_numbers(every, percent, digits)
   measures <- tip_measures(marks, stats)
   groups <- groups[lengths(groups) > 0]
   stats::setNames(lapply(names(groups), function(name) {

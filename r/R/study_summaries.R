@@ -39,13 +39,13 @@ summary_numbers <- function(values, stats, missing) {
 }
 
 # One statistic as text from summary_numbers(); `whole` (the variable holds whole numbers) gives means one more
-# decimal.
-summary_text <- function(found, stat, digits, whole = FALSE) {
+# decimal, and `halves` (as `whole` by default) a median between two of them. study_writing() sets all three.
+summary_text <- function(found, stat, digits, whole = FALSE, halves = whole) {
   if (stat == "n_missing") return(hl_format_number(found$missing, 0))
   if (!found$n) return(study_empty)
   # Snap away float noise first: R and numpy reach the same quantile by different arithmetic.
   number <- function(value) {
-    hl_format_number(snap_noise(value), quantile_places(value, digits, whole))
+    hl_format_number(snap_noise(value), quantile_places(value, digits, halves))
   }
   if (stat == "median_iqr") {
     return(sprintf("%s (%s%s%s)", number(found$median), number(found$q1), study_empty, number(found$q3)))

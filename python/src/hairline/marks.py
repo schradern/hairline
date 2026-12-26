@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import warnings
+from collections.abc import Mapping, Sequence
 
 import matplotlib as mpl
 from matplotlib.collections import PathCollection
-from matplotlib.colors import to_hex
+from matplotlib.colors import is_color_like, to_hex
 
 from hairline.color.space import hex_to_oklch, oklch_to_hex
 from hairline.color.vision import contrast
@@ -46,6 +47,22 @@ def lone_color(settings: Settings | None = None) -> str:
     """Colour of a lone series (a chart without groups): the accent, made readable on the surface, else slot 1."""
     settings = settings or current_settings()
     return point_fill(settings.accent, surface_of(settings)) if settings.accent else settings.palette[0]
+
+
+def single_color(colors: Mapping[str, str] | str | None, chart: str) -> str:
+    """The colour of a chart without groups: the one given as `colors`, else lone_color(). A mapping names groups, and
+    there are none to take its colours, so that is said."""
+    if colors is None:
+        return lone_color()
+    if isinstance(colors, str):
+        if not is_color_like(colors):
+            raise ValueError(f"hairline: {chart}: colors gives {colors!r}, which is not a colour; use a hex code such "
+                             "as '#0a6ddd' or a colour name")
+        return to_hex(colors)
+    warnings.warn(f"hairline: {chart}: colors names {', '.join(map(str, colors))}, but this chart has no groups, so "
+                  "its one colour stays; give a single colour (colors=\"#0a6ddd\"), or by= to colour by group",
+                  stacklevel=4)
+    return lone_color()
 
 
 def context_color(settings: Settings | None = None) -> str:

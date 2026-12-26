@@ -5,7 +5,7 @@ three share (panels to draw in, the legend row, binned colours, row blocks)."""
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 import numpy as np
 import pandas as pd
@@ -90,8 +90,19 @@ def binned(minutes: np.ndarray, bin_minutes: int, how: str) -> np.ndarray:
     return shaped.max(axis=2) if how == "peak" else (shaped > 0).any(axis=2)
 
 
+def check_closed(times: Mapping[str, pd.Series | np.ndarray], chart: str) -> None:
+    """An interval without its start or end cannot be counted: leaving it out in silence would count a patient still
+    there as absent."""
+    for column, values in times.items():
+        open_rows = np.flatnonzero(pd.isna(np.asarray(values)))
+        if len(open_rows):
+            raise ValueError(f"hairline: {chart}: row {open_rows[0] + 1} has no '{column}'; for an interval still open "
+                             "give the end of the observation, or leave the row out")
+
+
 def interval_rows(data: pd.DataFrame, start: str, end: str, chart: str) -> tuple[pd.Series, pd.Series]:
     starts, ends = as_times(data[start], start, chart), as_times(data[end], end, chart)
+    check_closed({start: starts, end: ends}, chart)
     backwards = np.flatnonzero((ends < starts).to_numpy())
     if len(backwards):
         raise ValueError(f"hairline: {chart}: row {backwards[0] + 1} ends before it starts ({starts.iloc[backwards[0]]}"

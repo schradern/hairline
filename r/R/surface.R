@@ -20,12 +20,13 @@ surface_check_cells <- function(grid, z) {
 surface_cube_ticks <- function(values) {
   low <- values[1]
   high <- values[length(values)]
-  grid_inner_ticks(low, high, function(tick) 2 * (tick - low) / (high - low) - 1)
+  grid_inner_ticks(values, function(tick) 2 * (tick - low) / (high - low) - 1)
 }
 
 # The value axis's breaks, placed on the cube's height (centred on zero). As Python's height_ticks().
 surface_height_ticks <- function(breaks, limits, height, percent) {
-  texts <- grid_value_texts(breaks, percent)
+  digits <- if (length(breaks) > 1) decimals_for((breaks[2] - breaks[1]) * if (percent) 100 else 1)
+  texts <- grid_value_texts(breaks, percent, digits)
   lapply(seq_along(breaks), function(k) {
     list(at = height * ((breaks[k] - limits[1]) / (limits[2] - limits[1]) - 0.5), text = texts[[k]])
   })

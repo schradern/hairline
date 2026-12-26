@@ -138,7 +138,7 @@ hl_levels <- function(data, time, count = NULL, end = NULL, by = NULL, bin = NUL
                       typical = "median", shade = TRUE, days = NULL, order = NULL, steps = NULL, hours = NULL,
                       spans = NULL, colors = NULL, dimension = NULL, key_title = NULL, title = NULL, subtitle = NULL,
                       caption = NULL, size = "double") {
-  check_columns(data, c(time, count, end, by))
+  check_columns(data, list(time, count, end, by))
   check_present(data, time, "levels")
   if (is.null(count) == is.null(end)) {
     stop("hairline: levels: give count = (counts at times) or end = (intervals), not both", call. = FALSE)
@@ -161,33 +161,35 @@ hl_levels <- function(data, time, count = NULL, end = NULL, by = NULL, bin = NUL
   cells <- list()
   lines <- list()
   plot <- ggplot2::ggplot() + span_layers(spans)
-  for (name in names) {
-    peaks <- groups[[name]]
-    if (shade) cells[[name]] <- level_cells(name, peaks, bins, colours[[name]], steps, bin)
-    lines[[name]] <- level_line_layers(name, peaks, bins, quantile, typical, bin)
+  # By position: without `by` the one group has an empty name, which finds nothing in a list.
+  for (index in seq_along(names)) {
+    if (shade) cells[index] <- list(level_cells(names[index], groups[[index]], bins, colours[[index]], steps, bin))
+    lines[[index]] <- level_line_layers(names[index], groups[[index]], bins, quantile, typical, bin)
   }
   shaded <- do.call(rbind, unname(cells))
   panel_names <- if (is.null(by)) humanise(count %||% word("people")) else names
-  facet <- function(frame, name) {
-    frame$.panel <- factor(rep(panel_names[match(name, names)], nrow(frame)), levels = panel_names)
+  facet <- function(frame, index) {
+    frame$.panel <- factor(rep(panel_names[index], nrow(frame)), levels = panel_names)
     frame
   }
   if (!is.null(shaded)) {
-    shaded <- do.call(rbind, lapply(names, function(name) if (!is.null(cells[[name]])) facet(cells[[name]], name)))
+    shaded <- do.call(rbind, lapply(seq_along(cells), function(index) {
+      if (!is.null(cells[[index]])) facet(cells[[index]], index)
+    }))
     plot <- plot + ggplot2::geom_rect(data = shaded, ggplot2::aes(xmin = .data$x0, xmax = .data$x1, ymin = .data$y0,
                                                                   ymax = .data$y1, fill = .data$fill), colour = NA) +
       ggplot2::scale_fill_identity()
   }
-  for (name in names) {
-    for (layer in lines[[name]]$layers) {
-      layer$data <- facet(layer$data, name)
+  for (index in seq_along(names)) {
+    for (layer in lines[[index]]$layers) {
+      layer$data <- facet(layer$data, index)
       plot <- plot + layer
     }
   }
   tallest <- max(vapply(groups, max, 0))
   # Each panel from half a level below 0 to half a level above its own highest count.
-  reach <- do.call(rbind, lapply(names, function(name) {
-    facet(data.frame(y = c(-0.5, max(max(groups[[name]]), 1) + 0.5)), name)
+  reach <- do.call(rbind, lapply(seq_along(names), function(index) {
+    facet(data.frame(y = c(-0.5, max(max(groups[[index]]), 1) + 0.5)), index)
   }))
   plot <- plot + ggplot2::geom_blank(data = reach, ggplot2::aes(y = .data$y))
   share <- hl_format_percent(quantile, 0)
@@ -202,11 +204,11 @@ hl_levels <- function(data, time, count = NULL, end = NULL, by = NULL, bin = NUL
                   subtitle = joined_subtitle(subtitle, found$label),
                   caption = with_caption(caption, word("levels_note")), x = NULL, y = NULL) + theme_hairline() +
     hl_legend(c(span_items(spans), items))
-  for (name in names) {
-    stats <- c(hl_format_number(max(lines[[name]]$decision), 0),
-               if (!is.null(typical)) hl_format_number(max(lines[[name]]$middle), 0))
+  for (index in seq_along(names)) {
+    stats <- c(hl_format_number(max(lines[[index]]$decision), 0),
+               if (!is.null(typical)) hl_format_number(max(lines[[index]]$middle), 0))
     names(stats) <- c(word("up_to"), if (!is.null(typical)) word("typical"))
-    plot <- plot + hl_panel_header(panel = panel_names[match(name, names)], stats = stats, key = word("up_to"))
+    plot <- plot + hl_panel_header(panel = panel_names[index], stats = stats, key = word("up_to"))
   }
   if (shade) {
     key <- if (length(colours) == 1) step_colours(colours[[1]], length(steps)) else step_colours(NULL, length(steps))
@@ -228,7 +230,7 @@ hl_levels <- function(data, time, count = NULL, end = NULL, by = NULL, bin = NUL
 # panel's name already says whose levels they are and the hues stay free for the charts drawn beside them; `colors`
 # gives the groups hues of their own. As Python's panel_colors().
 levels_colours <- function(names, by, colors, dimension) {
-  if (is.null(by)) return(stats::setNames(list(lone_colour()), ""))
+  if (is.null(by)) return(stats::setNames(list(single_colour(colors, "levels")), ""))
   if (is.null(colors)) return(stats::setNames(vector("list", length(names)), names))
   as.list(colours_for(names, colors, dimension))
 }

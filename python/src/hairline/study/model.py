@@ -6,15 +6,16 @@ import warnings
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
+import numpy as np
 import pandas as pd
 
-from hairline.charts.common import humanise
-from hairline.numbers import locale_symbols, word
-from hairline.study.checks import Finding, missing_values, numbers_as_text, numeric_findings, spellings
-from hairline.study.columns import infer_type, is_missing, level_text, level_texts, levels
+from hairline.charts.common import check_digits, humanise
+from hairline.numbers import is_whole, locale_symbols, word
+from hairline.study.checks import Finding, findings_count, missing_values, numbers_as_text, numeric_findings, spellings
+from hairline.study.columns import infer_type, is_missing, level_text, level_texts, levels, numbers
 from hairline.study.result import Result
 from hairline.study.rules import event_findings, group_findings, id_findings, time_findings
-from hairline.study.summaries import counted_text, unit_nouns
+from hairline.study.summaries import counted_text, digits_for, unit_nouns
 from hairline.tokens import load_tokens
 
 ROLES = ("group", "time", "event", "id")
@@ -33,6 +34,7 @@ class Study:
     units: dict[str, str] = field(default_factory=dict)
     unit_one: str = ""
     unit_default: bool = False
+    digits: dict[str, int] = field(default_factory=dict)
 
     @property
     def nouns(self) -> tuple[str, str]:
@@ -88,6 +90,28 @@ class Study:
         """'Age (years)', or the bare label without a unit."""
         unit = self.measure(column)
         return f"{self.label(column)} ({unit})" if unit else self.label(column)
+
+    def values_drawn(self, column: str) -> np.ndarray:
+        """A variable's values in the rows the figures draw: those of the study's groups, or all without a group."""
+        found = numbers(self.data[column])
+        if not self.group:
+            return found
+        labels = level_texts(self.data[self.group]).where(self.data[self.group].notna(), None)
+        grouped = numbers(self.data.loc[labels.isin(self.groups), column])
+        return grouped if len(grouped) else found
+
+    def digits_of(self, column: str) -> int:
+        """The decimals of a variable's numbers, the same in tables, texts and figures: as given to study(), else by
+        the size and spread of the values drawn."""
+        return self.digits[column] if column in self.digits else digits_for(self.values_drawn(column))
+
+    def writing(self, column: str, values: np.ndarray | None = None) -> dict:
+        """How summary_text() writes a variable, from the values drawn (or `values`): its decimals, one more for the
+        mean of whole numbers, and halves for their medians unless study() was given the decimals."""
+        drawn = self.values_drawn(column) if values is None else values
+        whole, given = is_whole(drawn), column in self.digits
+        return {"digits": self.digits[column] if given else digits_for(drawn), "whole": whole,
+                "halves": whole and not given}
 
     def kind(self, column: str, endpoint: str) -> str:
         """The variable's type; a role column (follow-up time) is typed from its values."""
@@ -165,6 +189,19 @@ def check_kinds(kinds: Mapping[str, str]) -> None:
             raise ValueError(f"hairline: study: type {kind!r} for '{name}' is not one of {', '.join(KINDS)}")
 
 
+def checked_study_digits(data: pd.DataFrame, digits: Mapping[str, int] | None) -> dict[str, int]:
+    """Decimals by variable: columns of the data, each with a whole number."""
+    if digits is not None and not isinstance(digits, Mapping):
+        raise ValueError("hairline: study: digits names each variable's decimals ({'haemoglobin': 1}); "
+                         f"got {digits!r}")
+    for name, places in (digits or {}).items():
+        if name not in data.columns:
+            raise ValueError(f"hairline: study: digits names '{name}', which is not in the data; columns: "
+                             f"{', '.join(map(str, data.columns))}")
+        check_digits(places, "study")
+    return dict(digits or {})
+
+
 def check_order(order: Sequence[str] | None) -> None:
     """Each group once in `order`; a repeated name would analyse the same rows twice."""
     for name in dict.fromkeys(order or ()):
@@ -210,12 +247,15 @@ def run_checks(data: pd.DataFrame, roles: dict[str, str], variables: list[str], 
 def study(data: pd.DataFrame, group: str | None = None, time: str | None = None, event: str | None = None,
           id: str | None = None, variables: Sequence[str] | None = None, *, labels: Mapping[str, str] | None = None,
           types: Mapping[str, str] | None = None, order: Sequence[str] | None = None,
-          unit: str | Sequence[str] | None = None, units: Mapping[str, str] | None = None) -> Study:
+          unit: str | Sequence[str] | None = None, units: Mapping[str, str] | None = None,
+          digits: Mapping[str, int] | None = None) -> Study:
     """Describe a dataset once: the comparison `group`, follow-up `time` and `event`, the `id` (describe, compare
     and distribution refuse a variable with more than one row per id), the `variables` to characterise (default:
     every other column) and their `units` ({"age": "years"}). `unit` is what a row is in the texts: a plural noun
-    ("patients"; one reads "1 patient") or a singular and plural pair (("mouse", "mice")). Checks run now; print the
-    study to read them."""
+    ("patients"; one reads "1 patient") or a singular and plural pair (("mouse", "mice")). `digits` sets a variable's
+    decimals ({"haemoglobin": 1}) in every table, text and figure of the study; otherwise its values' size and spread
+    decide.
+    Checks run now; print the study to read them."""
     if not isinstance(data, pd.DataFrame):
         raise ValueError(f"hairline: study: data must be a pandas DataFrame; got {type(data).__name__}")
     if not len(data):
@@ -243,9 +283,8 @@ def study(data: pd.DataFrame, group: str | None = None, time: str | None = None,
     checks = run_checks(data, roles, names, groups, kinds) + unit_findings(roles, names, kinds, units or {})
     one, many = unit_nouns(load_tokens()["study"]["unit"] if unit is None else unit)
     result = Study(data, roles, names, dict(labels or {}), kinds, groups, many, checks, dict(units or {}), one,
-                   unit is None)
+                   unit is None, checked_study_digits(data, digits))
     if checks:
-        errors = sum(finding.level == "error" for finding in checks)
-        warnings.warn(f"hairline: study: {errors} errors, {len(checks) - errors} warnings; print the study to read "
-                      "them", stacklevel=2)
+        warnings.warn(f"hairline: study: {findings_count(checks)}; print the study to read "
+                      f"{'it' if len(checks) == 1 else 'them'}", stacklevel=2)
     return result

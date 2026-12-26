@@ -19,7 +19,7 @@ donut_totals <- function(data, columns, value) {
 # One slice; `path` names it with all its ancestors, so a label repeated under two parents stays apart.
 donut_segment <- function(name, amount, total, colour, parent, index) {
   share <- amount / total
-  list(name = name, value = amount, share = share, share_text = hl_format_percent(share, 0), color = colour,
+  list(name = name, value = amount, share = share, share_text = share_text(share), color = colour,
        parent = parent$index, index = index, path = c(parent$path, name))
 }
 
@@ -29,8 +29,8 @@ top_ring <- function(data, column, value, fold, colors = NULL, order = NULL) {
   names <- as.character(grouped[[column]])
   amounts <- grouped[[value]]
   if (length(order) > 0) {
-    rank <- match(names, as.character(order), nomatch = length(order) + 1L)
-    sequence <- order(rank)
+    # Any name of the data may be ordered, one without a value too; the names left out follow in data order.
+    sequence <- order(match(names, ordered_names(data[[column]], order, "donut", column, complete = TRUE)))
     names <- names[sequence]
     amounts <- amounts[sequence]
   }
@@ -104,7 +104,8 @@ donut_rings <- function(data, label, value, levels = NULL, chart = "donut", colo
 #' @param value Column with the amounts; `NULL` counts rows.
 #' @param levels Up to three hierarchy columns, inner ring first; replaces `label`.
 #' @param title,subtitle,caption Frame texts.
-#' @param labels `"outside"` (one ring), `"key"` or `"ring"`; `NULL` picks outside for one ring, key otherwise.
+#' @param labels `"outside"` (one ring), `"key"` or `"ring"`; `NULL` picks outside for one ring (a key where many
+#'   small segments would tangle their leader lines), key otherwise.
 #' @param total Show the total in the centre.
 #' @param total_label Text under the total, e.g. `"patients"`.
 #' @param colors Named colours for this chart only, e.g. `c(Male = "#0a6ddd")`; they override the colour set
@@ -131,9 +132,12 @@ hl_donut <- function(data, label = NULL, value = NULL, levels = NULL, title = NU
   }
   amounts <- unlist(lapply(rings, function(ring) vapply(ring, `[[`, numeric(1), "value")))
   amount <- hl_format_number(sum(vapply(rings[[1]], `[[`, numeric(1), "value")), auto_digits(amounts))
-  spec <- list(rings = rings, labels = mode, total = if (isTRUE(total)) amount else NULL, total_label = total_label)
+  spec <- list(rings = rings, labels = mode, free = is.null(labels), total = if (isTRUE(total)) amount else NULL,
+               total_label = total_label)
   plot <- ggplot2::ggplot() + ggplot2::geom_blank() +
-    ggplot2::labs(title = title, subtitle = subtitle, caption = caption, x = NULL, y = NULL) +
+    ggplot2::labs(title = title, subtitle = subtitle,
+                  caption = with_caption(caption, slices_missing(data, levels %||% label, value)),
+                  x = NULL, y = NULL) +
     theme_hairline(axes = FALSE)
   plot@meta$hairline_drawing <- function(box, measure, style) donut_drawing(spec, box, measure, style)
   plot@meta$hairline_fit_height <- "grow"

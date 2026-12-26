@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from statistics import NormalDist
 
 ITERATIONS = 300
 EPSILON = 1e-15
@@ -101,3 +102,12 @@ def t_quantile(probability: float, df: float) -> float:
         else:
             high = middle
     return (low + high) / 2
+
+
+def wilson_interval(events: float, count: int, level: float = 0.95) -> tuple[float, float]:
+    """Wilson's score interval of a share: within 0 and 1, and of a width above zero without an event."""
+    z = NormalDist().inv_cdf(1 - (1 - level) / 2)
+    share, spread = events / count, z * z / count
+    centre = (share + spread / 2) / (1 + spread)
+    half = z * math.sqrt(share * (1 - share) / count + spread / (4 * count)) / (1 + spread)
+    return 0.0 if events == 0 else centre - half, 1.0 if events == count else centre + half

@@ -6,6 +6,8 @@ nodes than the panel holds runs on below it. Pure, like the donut geometry."""
 
 from __future__ import annotations
 
+import math
+
 from hairline.charts.donut_geometry import Measure, baseline_for, label_pair, line_height, text
 from hairline.charts.tips import amount_text, tagged
 from hairline.charts.wrapping import fit_lines, pair_width
@@ -86,7 +88,7 @@ def link_shapes(spec: dict, positions: list[dict], xs: list[float], width: float
             shapes.append(tagged({"kind": "polygon", "points": outline, "fill": link["color"],
                                   "alpha": rules["link_opacity"], "role": "link", "column": index,
                                   "source": link["source"], "target": link["target"]},
-                                 pair, f"{pair}: {amount_text(link['value'])}"))
+                                 pair, f"{pair}: {amount_text(link['value'], spec.get('digits'))}"))
     return shapes
 
 
@@ -176,21 +178,36 @@ def middle_labels(nodes: list[dict], places: dict, column: tuple[float, float, f
                   links: list[dict], measure: Measure, style: dict, rules: dict) -> list[dict]:
     """A middle column's labels, each at the place around its node that covers the least of the links: above or
     below it, centred on it or ending at either edge. A gap between two nodes holds one label, so a label below a
-    node keeps the next one's above. The surface halo is drawn only where a link runs behind the text; elsewhere it
-    would only notch the links. Same in R."""
-    x, width, floor = column
-    shapes, below = [], False
-    for index, node in enumerate(nodes):
-        top, bottom = places[node["name"]]
-        block = middle_label(node, lines[node["name"]], top, x + width / 2, measure, style, rules)
-        limit = places[nodes[index + 1]["name"]][0] if index + 1 < len(nodes) else floor
-        moves = label_moves(block[0]["points"], (top, bottom), (x, width), limit, not below)
-        dx, dy = min(moves, key=lambda move: coverage(shifted_box(block[0]["points"], move), links))
+    node keeps the next one's above; where that leaves a node without a place, every label of the column sits above
+    its node. The surface halo is drawn only where a link runs behind the text; elsewhere it would only notch the
+    links. Same in R."""
+    blocks = [middle_label(node, lines[node["name"]], places[node["name"]][0], column[0] + column[1] / 2, measure,
+                           style, rules) for node in nodes]
+    moves = label_places(nodes, places, column, blocks, links, True) or \
+        label_places(nodes, places, column, blocks, links, False)
+    shapes = []
+    for block, (dx, dy) in zip(blocks, moves, strict=True):
         text_box = inset(shifted_box(block[0]["points"], (dx, dy)), rules["halo_pad"] * style["base"])
         kept = block if coverage(text_box, links, rim=False) else block[1:]
         shapes += [moved(shape, dx, dy) for shape in kept]
-        below = dy > 0
     return shapes
+
+
+def label_places(nodes: list[dict], places: dict, column: tuple[float, float, float], blocks: list[list[dict]],
+                 links: list[dict], may_sink: bool) -> list[tuple[float, float]] | None:
+    """The shift of each label from above its node's centre; None when `may_sink` (labels may sit below their nodes)
+    leaves a node without a place."""
+    x, width, floor = column
+    chosen, below = [], False
+    for index, (node, block) in enumerate(zip(nodes, blocks, strict=True)):
+        limit = places[nodes[index + 1]["name"]][0] if index + 1 < len(nodes) else floor
+        moves = label_moves(block[0]["points"], places[node["name"]], (x, width), limit if may_sink else -math.inf,
+                            not below)
+        if not moves:
+            return None
+        chosen.append(min(moves, key=lambda move: coverage(shifted_box(block[0]["points"], move), links)))
+        below = chosen[-1][1] > 0
+    return chosen
 
 
 def inset(box: tuple[float, float, float, float], pad: float) -> tuple[float, float, float, float]:
@@ -206,7 +223,7 @@ def label_moves(halo: list[list[float]], span: tuple[float, float], node: tuple[
     across = [0.0, node[0] + node[1] - right, node[0] - left]
     down = span[1] + clearance - upper
     rows = ([0.0] if above else []) + ([down] if lower + down + clearance <= limit else [])
-    return [(dx, dy) for dy in rows for dx in across] or [(0.0, 0.0)]
+    return [(dx, dy) for dy in rows for dx in across]
 
 
 def shifted_box(halo: list[list[float]], move: tuple[float, float]) -> tuple[float, float, float, float]:

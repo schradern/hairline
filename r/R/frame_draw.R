@@ -203,7 +203,7 @@ reference_grobs <- function(parts, plan) {
       grobs <- c(grobs, vertical_reference_grobs(reference, parts, plan, style, gap))
       next
     }
-    for (index in seq_along(parts$panels)) {
+    for (index in reference$panels %||% seq_along(parts$panels)) {
       box <- plan$layout$panels[[index]]
       range <- parts$y_ranges[[index]]
       line_y <- box[2] + (1 - (reference$y - range[1]) / diff(range)) * box[4]
@@ -218,7 +218,7 @@ reference_grobs <- function(parts, plan) {
 
 # A vertical line's label at the top of each panel, right of the line, as Python places it.
 vertical_reference_grobs <- function(reference, parts, plan, style, gap) {
-  lapply(seq_along(parts$panels), function(index) {
+  lapply(reference$panels %||% seq_along(parts$panels), function(index) {
     box <- plan$layout$panels[[index]]
     range <- parts$x_ranges[[index]]
     x <- box[1] + (as.numeric(reference$x) - range[1]) / diff(range) * box[3] + gap
@@ -253,15 +253,39 @@ warn_dropped <- function(plan) {
   }
 }
 
+# A table or forest plot drawn onto a device too short for its rows (print, ggsave, a plot pane) loses the lower ones.
+warn_cut_off <- function(parts, plan) {
+  if (!length(plan$shapes)) return(invisible())
+  box <- fitted_box(plan$layout$panels[[1]], parts$aspect)
+  bottom <- content_bottom(plan$shapes, drawing_style(parts$settings), measure_for(parts$settings))
+  if (bottom <= box[2] + box[4] + cut_off_slack) return(invisible())
+  needed_mm <- (plan$size[2] + bottom - box[2] - box[4]) / 72 * 25.4
+  warning(sprintf(paste("hairline: the figure needs a height of %.0f mm and has %.0f mm, so its lower part is cut off;",
+                        "hl_save() gives it the height it needs, or make the device that tall"), ceiling(needed_mm),
+                  plan$size[2] / 72 * 25.4), call. = FALSE)
+}
+
+# How far (pt) content may pass its panel before it counts as cut off: rounding, or a letter's tail.
+cut_off_slack <- 2
+
 # The R twin of the Python HairlineLayoutError: the figure cannot be laid out as requested.
 layout_error <- function(message) {
   structure(class = c("hairline_layout_error", "error", "condition"), list(message = message, call = NULL))
+}
+
+# R keeps the last height it measured for a font, to answer the next question faster, and can give it to a device with
+# another resolution: a PNG drawn after an SVG then took its axis labels for a line lower than they are. Measuring a
+# font size nothing uses, on this device, makes it forget.
+forget_text_height <- function() {
+  probe <- grid::textGrob("M", gp = grid::gpar(fontsize = 1.234))
+  invisible(grid::convertHeight(grid::grobHeight(probe), "pt"))
 }
 
 # hl_save() refuses a frame that cannot be laid out before it draws (fitted_size_mm()); drawn by ggplot2 itself
 # (print, ggsave, a viewer window that can still be resized) the plot is drawn without the frame, with a warning.
 #' @export
 makeContent.hairline_frame <- function(x) {
+  forget_text_height()
   alias_base_device_fonts(x$parts$settings$font)
   size <- c(grid::convertWidth(grid::unit(1, "npc"), "pt", valueOnly = TRUE),
             grid::convertHeight(grid::unit(1, "npc"), "pt", valueOnly = TRUE))
@@ -270,7 +294,10 @@ makeContent.hairline_frame <- function(x) {
     NULL
   })
   children <- if (is.null(plan)) grid::gList(x$table) else frame_children(x$parts, plan)
-  if (!is.null(plan)) warn_dropped(plan)
+  if (!is.null(plan)) {
+    warn_dropped(plan)
+    warn_cut_off(x$parts, plan)
+  }
   if (needs_ascii_dashes()) children[] <- lapply(children, ascii_dashes)
   grid::setChildren(x, children)
 }

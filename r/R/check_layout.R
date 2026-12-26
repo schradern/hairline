@@ -32,12 +32,14 @@ hl_check_layout <- function(plot, size = NULL, width_mm = NULL, height_mm = NULL
 }
 
 # The findings of a plot, sized and themed for saving, drawn at `size_mm`.
-drawn_findings <- function(plot, size_mm) {
+drawn_findings <- function(plot, size_mm) layout_findings(drawn_svg(plot, size_mm), size_mm / 25.4 * 72)
+
+drawn_svg <- function(plot, size_mm) {
   path <- tempfile(fileext = ".svg")
   on.exit(unlink(path))
   inches <- size_mm / 25.4
   draw_to_device(function() svglite::svglite(path, inches[1], inches[2], fix_text_size = TRUE), plot)
-  layout_findings(readLines(path, warn = FALSE), inches * 72)
+  readLines(path, warn = FALSE)
 }
 
 svg_attribute <- function(line, name) {
@@ -142,8 +144,12 @@ layout_findings <- function(lines, size_pt) {
   tolerance <- hl_tokens()$audit$tolerance
   contents <- svg_contents(lines)
   frame <- c(0, 0, size_pt)
+  c(text_findings(contents$texts, frame, tolerance), mark_findings(contents$marks, frame, tolerance))
+}
+
+# Texts over each other and texts past the figure's edge. As Python's text_findings().
+text_findings <- function(texts, frame, tolerance) {
   findings <- list()
-  texts <- contents$texts
   for (index in seq_along(texts)) {
     if (box_reach(texts[[index]]$box, frame, tolerance) > 0) {
       findings[[length(findings) + 1]] <- list(rule = "text_outside", text = texts[[index]]$text,
@@ -156,7 +162,27 @@ layout_findings <- function(lines, size_pt) {
       }
     }
   }
-  c(findings, mark_findings(contents$marks, frame, tolerance))
+  findings
+}
+
+# Say, once a plot is saved, which of its texts a reader could not read: texts over each other or cut by the figure's
+# edge. Plots of more than `audit.save_texts` texts or `audit.save_shapes` shapes are left to hl_check_layout(), which
+# takes longer. As Python's warn_collisions().
+warn_collisions <- function(plot, size_mm, name) {
+  if (!requireNamespace("svglite", quietly = TRUE)) return(invisible())
+  audit <- hl_tokens()$audit
+  lines <- suppressWarnings(drawn_svg(plot, size_mm))
+  if (length(lines) > audit$save_shapes || sum(grepl("<text", lines, fixed = TRUE)) > audit$save_texts) {
+    return(invisible())
+  }
+  found <- text_findings(svg_contents(lines)$texts, c(0, 0, size_mm / 25.4 * 72), audit$tolerance)
+  if (!length(found)) return(invisible())
+  first <- found[[1]]
+  said <- if (is.null(first$other)) sprintf("'%s' runs off the figure", first$text) else
+    sprintf("'%s' and '%s' overlap", first$text, first$other)
+  more <- if (length(found) > 1) sprintf(" (and %d more)", length(found) - 1L) else ""
+  warning(sprintf(paste("hairline: in %s, %s%s. Use a wider size, shorter names or fewer groups; hl_check_layout()",
+                        "lists what collides"), name, said, more), call. = FALSE)
 }
 
 # Marks reaching past the clip of the panel they are drawn in; a clip as large as the figure is no panel.

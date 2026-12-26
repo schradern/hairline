@@ -3,8 +3,8 @@
 # for ratios. Heterogeneity is Cochran's Q with its p and Higgins' I^2 = (Q - df) / Q. As Python's stats/pooling.py.
 
 pooling_methods <- c("fixed", "random")
-pooling_iterations <- 100
-pooling_converged <- 1e-10
+# The grid tau^2 is searched on: up to `reach` times the largest variance at hand, over so many powers of ten.
+pooling_grid <- list(reach = 10, decades = 10, steps = 200, halvings = 60)
 
 reml_likelihood <- function(tau2, effects, variances) {
   weights <- 1 / (variances + tau2)
@@ -12,33 +12,32 @@ reml_likelihood <- function(tau2, effects, variances) {
   -0.5 * (sum(log(variances + tau2)) + log(sum(weights)) + sum(weights * (effects - centre)^2))
 }
 
-# Fisher scoring from the DerSimonian-Laird value, never below zero, each step halved until the likelihood grows; a
-# maximum at zero is taken as soon as the steps head for it.
+# The slope of the restricted log-likelihood at tau^2.
+reml_score <- function(tau2, effects, variances) {
+  weights <- 1 / (variances + tau2)
+  total <- sum(weights)
+  centre <- sum(weights * effects) / total
+  0.5 * (sum(weights^2 * (effects - centre)^2) - total + sum(weights^2) / total)
+}
+
+# The between-study variance by restricted maximum likelihood, never below zero. The likelihood can have a second,
+# lower peak at zero, so it is read on a grid from zero to well past any plausible value, and the peak beside the best
+# point is found by halving the interval in which its slope changes sign.
 reml_tau2 <- function(effects, variances) {
-  weights <- 1 / variances
-  centre <- sum(weights * effects) / sum(weights)
-  q <- sum(weights * (effects - centre)^2)
-  tau2 <- max(0, (q - (length(effects) - 1)) / (sum(weights) - sum(weights^2) / sum(weights)))
-  likelihood <- reml_likelihood(tau2, effects, variances)
-  for (iteration in seq_len(pooling_iterations)) {
-    weights <- 1 / (variances + tau2)
-    total <- sum(weights)
-    centre <- sum(weights * effects) / total
-    score <- 0.5 * (sum(weights^2 * (effects - centre)^2) - total + sum(weights^2) / total)
-    information <- 0.5 * sum(weights^2) - sum(weights^3) / total + 0.5 * (sum(weights^2) / total)^2
-    candidate <- max(0, tau2 + score / information)
-    found <- reml_likelihood(candidate, effects, variances)
-    if (score < 0 && reml_likelihood(0, effects, variances) >= found) return(0)
-    while (found < likelihood && abs(candidate - tau2) > pooling_converged * max(1, tau2)) {
-      candidate <- (candidate + tau2) / 2
-      found <- reml_likelihood(candidate, effects, variances)
-    }
-    step <- candidate - tau2
-    if (found >= likelihood) tau2 <- candidate
-    likelihood <- max(likelihood, found)
-    if (abs(step) < pooling_converged * max(1, tau2)) break
+  top <- pooling_grid$reach * max(stats::var(effects), variances)
+  steps <- seq_len(pooling_grid$steps) - 1
+  grid <- c(0, top * 10^(-pooling_grid$decades * (1 - steps / (pooling_grid$steps - 1))))
+  heights <- vapply(grid, reml_likelihood, numeric(1), effects = effects, variances = variances)
+  best <- which.max(heights)
+  rising <- reml_score(grid[best], effects, variances) > 0
+  low <- if (rising) grid[best] else grid[max(best - 1, 1)]
+  high <- if (rising) grid[min(best + 1, length(grid))] else grid[best]
+  for (halving in seq_len(pooling_grid$halvings)) {
+    middle <- (low + high) / 2
+    if (reml_score(middle, effects, variances) > 0) low <- middle else high <- middle
   }
-  tau2
+  found <- (low + high) / 2
+  if (reml_likelihood(found, effects, variances) > heights[1]) found else 0
 }
 
 # The pooled estimate and 95% interval (back on the ratio scale for ratios), tau^2 (0 for a fixed effect), Q with its
@@ -66,8 +65,15 @@ pool_studies <- function(estimates, lows, highs, method, ratio) {
   back <- if (ratio) exp else identity
   z <- stats::qnorm(0.975)
   list(estimate = back(centre), low = back(centre - z * error), high = back(centre + z * error), tau2 = tau2, q = q,
-       df = df, p = stats::pchisq(q, df, lower.tail = FALSE), i2 = if (q > 0) max(0, (q - df) / q) else 0,
+       df = df, p = stats::pchisq(q, df, lower.tail = FALSE), i2 = i_squared(fixed, tau2, q, df, method),
        weights = weights / sum(weights), method = method)
+}
+
+# The share of the variation that lies between the studies: (Q - df) / Q for a fixed effect, and for random effects
+# tau^2 over itself plus the studies' typical variance, so it agrees with the tau^2 beside it (as metafor).
+i_squared <- function(fixed, tau2, q, df, method) {
+  if (method == "random") return(tau2 / (tau2 + df * sum(fixed) / (sum(fixed)^2 - sum(fixed^2))))
+  if (q > 0) max(0, (q - df) / q) else 0
 }
 
 # Decimals that show tau^2 with two significant digits (at least two, at most six); 0 for none at all.

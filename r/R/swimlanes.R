@@ -8,8 +8,8 @@ swimlane_assign <- c("first_free")
 inner_darker <- 0.22
 
 # Each column as hours since midnight of the first day: numbers as they are, dates relative to that day (a stay past
-# midnight reads 25.5). `optional` columns may be missing in a row (no inner interval there).
-day_hours <- function(data, columns, optional = character()) {
+# midnight reads 25.5), missing values as they are (a row without an inner interval).
+day_hours <- function(data, columns) {
   found <- list()
   times <- list()
   for (column in columns) {
@@ -18,7 +18,7 @@ day_hours <- function(data, columns, optional = character()) {
       found[[column]] <- as.numeric(values)
       next
     }
-    present <- if (column %in% optional) !is.na(values) & nzchar(as.character(values)) else rep(TRUE, length(values))
+    present <- !is.na(values) & nzchar(as.character(values))
     parsed <- rep(as.POSIXct(NA, tz = "UTC"), length(values))
     if (any(present)) parsed[present] <- as_times(values[present], column, "swimlanes")
     times[[column]] <- parsed
@@ -92,7 +92,8 @@ hl_swimlanes <- function(data, row, start, end, label = NULL, color_by = NULL, i
   check_columns(data, c(row, label, color_by, group, columns))
   check_present(data, start, "swimlanes")
   check_labels(data, row, "swimlanes")
-  hours_of <- day_hours(data, columns, inner %||% character())
+  hours_of <- day_hours(data, columns)
+  check_closed(hours_of[c(start, end)], "swimlanes")
   backwards <- which(hours_of[[end]] < hours_of[[start]])
   if (length(backwards)) stop(sprintf("hairline: swimlanes: row %d ends before it starts", backwards[1]), call. = FALSE)
   data$.row <- if (!is.null(assign)) assigned_rows(data, group, hours_of, start, end) else as.character(data[[row]])

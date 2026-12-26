@@ -36,7 +36,21 @@ correlation_spec <- function(data, columns = NULL, method = "pearson") {
   matrix <- stats::cor(as.matrix(rows), method = method)
   list(names = as.list(humanise(columns)), matrix = matrix,
        texts = apply(matrix, c(1, 2), hl_format_number, digits = 2),
-       colors = apply(matrix, c(1, 2), correlation_colour))
+       colors = apply(matrix, c(1, 2), correlation_colour), used = correlation_rows_used(data[columns], nrow(rows)))
+}
+
+# "n = 18 of 300 (rows with every value)." when rows were left out for a gap, with a warning when most were. As
+# Python's rows_used().
+correlation_rows_used <- function(data, used) {
+  total <- nrow(data)
+  if (used == total) return(NULL)
+  if (used < total / 2) {
+    gaps <- vapply(data, function(column) mean(is.na(column)), numeric(1))
+    warning(sprintf(paste("hairline: correlation: only %d of %d rows have a value in every column; '%s' misses most",
+                          "(%.0f%%). Name the columns to use, or leave that one out"), used, total,
+                    names(gaps)[which.max(gaps)], 100 * max(gaps)), call. = FALSE)
+  }
+  word("rows_used", n = hl_format_number(used, 0), total = hl_format_number(total, 0))
 }
 
 # The smallest cell that holds its value: the widest value and the cell's gap on either side. As Python's least_cell().
@@ -182,7 +196,8 @@ hl_correlation <- function(data, columns = NULL, method = "pearson", title = NUL
   key <- as.numeric(unlist(hl_tokens()$correlation$key))
   plot <- ggplot2::ggplot() + ggplot2::geom_blank() +
     ggplot2::labs(title = title %||% titled("correlations", method = tools::toTitleCase(method)), subtitle = subtitle,
-                  caption = caption, x = NULL, y = NULL) + theme_hairline(axes = FALSE) + hl_legend(list()) +
+                  caption = with_caption(caption, spec$used), x = NULL, y = NULL) +
+    theme_hairline(axes = FALSE) + hl_legend(list()) +
     hl_legend_ramp(vapply(key, correlation_colour, ""), key, format = "number", limits = c(-1, 1))
   plot@meta$hairline_drawing <- function(box, measure, style) correlation_drawing(spec, box, measure, style)
   plot@meta$hairline_fit_height <- TRUE

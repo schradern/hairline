@@ -12,10 +12,11 @@ profile_missing_note <- function(values, before = NULL) {
 
 profile_in_group <- function(stratum) if (is.null(stratum$name)) "" else paste0(", ", stratum$name)
 
-# A bin as a reader names it: '4' for a bin one whole number wide, else '60 to under 65' in the locale.
+# A bin as a reader names it: '4' for a bin one whole number wide, else '60 to under 65' in the locale, with the
+# decimals its width needs (10.75 to under 11.00).
 profile_bin_text <- function(left, width, whole, digits) {
   if (whole && width == 1) return(hl_format_number(left + 0.5, 0))
-  places <- if (whole) 0 else digits
+  places <- if (whole) 0 else max(digits, given_places(width))
   word("profile_bin", NULL, low = hl_format_number(left, places), high = hl_format_number(left + width, places))
 }
 

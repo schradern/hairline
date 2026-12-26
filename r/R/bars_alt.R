@@ -9,18 +9,15 @@ bar_alt_name <- function(parts) paste(unique(parts), collapse = " \u00b7 ")
 # The sum of the values; missing when none has one.
 bar_alt_amount <- function(values) {
   known <- values[!is.na(values)]
-  if (length(known)) sum(known) else NA_real_
+  if (length(known)) settled(sum(known), sum(abs(known))) else NA_real_
 }
 
 # Each bar of a panel as a row of `name`, `value` and `text` (the value as written), in reading order: category,
 # then group. A stack without shares is one bar, its total, as its label above it.
 bar_alt_entries <- function(parts, category, by, groups, options, faceted) {
   table <- parts$table
-  numbers <- bar_numbers(table, category, options$stacked)
-  write <- function(amount, percent) {
-    if (is.na(amount)) return("")
-    if (percent) hl_format_percent(amount, digits = 0) else format_compact(amount, numbers$digits, numbers$unit)
-  }
+  numbers <- bar_numbers(table, category, options)
+  write <- function(amount, percent) bar_label(amount, percent, numbers$digits, numbers$unit)
   labels <- as.character(table[[category]])
   members <- if (is.null(by)) NULL else as.character(table[[by]])
   prefix <- if (faceted) as.character(parts$facet) else character()
@@ -30,15 +27,16 @@ bar_alt_entries <- function(parts, category, by, groups, options, faceted) {
   }
   for (name in parts$names) {
     rows <- labels %in% name
-    if (options$stacked && !options$divide) {
+    if (options$stacked && is.null(options$divide)) {
       entries[[length(entries) + 1]] <- entry(c(prefix, name), bar_alt_amount(table$.value[rows]), FALSE)
       next
     }
-    total <- bar_alt_amount(table$.value[rows])
+    total <- bar_alt_amount(if (identical(options$divide, "category")) table$.value[rows] else table$.value)
     for (group in groups) {
       cell <- if (is.null(by)) rows else rows & members %in% group
-      if (!any(cell)) next
-      amount <- bar_alt_amount(table$.value[cell]) / (if (options$divide) total else 1)
+      # A combination counted rows lack is a bar of zero; elsewhere it has none (completed_cells()).
+      if (!any(cell) && (isTRUE(options$value_given) || options$stacked || identical(by, category))) next
+      amount <- if (any(cell)) bar_alt_amount(table$.value[cell]) / (if (is.null(options$divide)) 1 else total) else 0
       entries[[length(entries) + 1]] <- entry(c(prefix, name, if (!is.null(by)) group), amount, options$percent)
     }
   }

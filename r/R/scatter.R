@@ -73,13 +73,14 @@ hl_scatter <- function(data, x, y, by = NULL, title = NULL, subtitle = NULL, cap
                        reference_legend = FALSE, density = FALSE,
                        panel_columns = NULL) {
   columns <- renamed_argument("scatter", "columns", "panel_columns", columns, panel_columns)
-  check_columns(data, c(x, y, by, color_by, facet))
+  check_columns(data, list(x, y, by, color_by, facet))
   bins <- density_bins(density, "scatter")
   if (!is.null(bins)) density_check(by, colors, highlight)
   if (!is.null(color_by) && is.null(by)) {
     stop("hairline: scatter: color_by needs by =, the groups it colours", call. = FALSE)
   }
   check_numeric(data, y, "scatter")
+  if (percent) warn_percent(data, y, "scatter")
   check_finite(data, x, "scatter")
   if (!is.null(fit) && !identical(fit, "linear")) {
     stop(sprintf("hairline: scatter: fit '%s' must be 'linear' or NULL", fit), call. = FALSE)
@@ -92,8 +93,9 @@ hl_scatter <- function(data, x, y, by = NULL, title = NULL, subtitle = NULL, cap
   # The fit and its key numbers cover the points drawn: the groups in `order`, when given.
   if (!is.null(by)) rows <- rows[as.character(rows[[by]]) %in% groups, , drop = FALSE]
   limits <- clip_limits(rows[[y]], clip, "scatter")
-  note <- if (!is.null(clip)) clip_caption(rows[[y]], limits, clip_stats)
-  coloured <- if (is.null(by)) list(palette = stats::setNames(lone_colour(), ""), coarse = NULL) else
+  note <- clip_caption(rows[[y]], limits, clip, clip_stats, percent = percent)
+  alone <- if (is.null(by)) if (is.null(bins)) single_colour(colors, "scatter") else lone_colour()
+  coloured <- if (is.null(by)) list(palette = stats::setNames(alone, ""), coarse = NULL) else
     series_colours(groups, rows, by, color_by, colors, dimension, "scatter", highlight)
   panels <- if (is.null(facet)) "" else chart_groups(rows, facet, NULL, "scatter")
   plot <- ggplot2::ggplot()

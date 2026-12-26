@@ -41,17 +41,20 @@ hl_timeseries(
   reference = NULL,
   key_title = NULL,
   summary = NULL,
-  reference_legend = FALSE
+  reference_legend = FALSE,
+  digits = NULL
 )
 }
 \arguments{
 \item{data}{A data frame.}
 
-\item{x, y, by}{Column names: time, value and the grouping (one panel per group).}
+\item{x, y, by}{Column names: time (numbers, dates or ISO text such as \code{"2025-01-31"}), value and the grouping
+(one panel per group).}
 
 \item{title, subtitle, caption}{Frame texts.}
 
-\item{window}{Rolling-mean window in rows (trailing, partial windows at the start).}
+\item{window}{Rolling-mean window in values, not days (trailing, partial windows at the start): a gap in the
+dates does not end it, and rows that share an \code{x} are averaged into one value first.}
 
 \item{raw}{Draw the raw values.}
 
@@ -109,6 +112,9 @@ line, its interval as a band in the series' colour (\code{c("median", "iqr")}, \
 
 \item{reference_legend}{Name the labelled reference in the legend row, as a dashed entry, instead of at its
 line; one labelled reference at most.}
+
+\item{digits}{Decimals of the key numbers, the tooltips and the alt text (a mean of whole numbers takes one more);
+by default the values' size and spread decide.}
 }
 \value{
 A ggplot with the hairline frame; \code{\link[=hl_save]{hl_save()}} writes it at the \code{"double"} size (174 mm) unless told

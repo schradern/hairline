@@ -198,7 +198,8 @@ def use(font: str | None = None, base_size: float | None = None, sizes: Mapping[
         palette: str | Sequence[str] | None = None, locale: str | None = None, background: str | None = None,
         brand: object = None, colors: Mapping[str, str] | None = None, output: str | None = None,
         accent: str | None = None, scheme: str | None = None) -> Settings:
-    """Set hairline's style for this session and return the active settings.
+    """Set hairline's style for this session and return the active settings. Each call sets the whole style and
+    replaces the one before; `use()` alone returns to the brand or the defaults.
 
     Precedence: these arguments > the brand (`brand=` path or a list of layers from institution to document, or
     a `_brand.yml` found from the working directory up to the project root; `brand=False` disables the lookup)

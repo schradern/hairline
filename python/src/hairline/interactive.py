@@ -17,9 +17,20 @@ from matplotlib.colors import to_hex
 from matplotlib.container import BarContainer
 
 from hairline.fonts import face_weight
+from hairline.layout.axes_style import x_values
 from hairline.marks import FIXED_WIDTH_IDS, SECONDARY_ID, STATIC_ID
-from hairline.numbers import auto_digits, format_number, format_percent, locale_symbols, snap_noise, word
+from hairline.numbers import (
+    auto_digits,
+    format_number,
+    format_percent,
+    locale_symbols,
+    part_text,
+    places_showing,
+    snap_noise,
+    word,
+)
 from hairline.settings import role_size
+from hairline.ticks import are_years
 from hairline.tokens import load_tokens
 
 if TYPE_CHECKING:
@@ -32,7 +43,7 @@ def number_texts(values, percent: bool, digits: int | None = None, locale: str |
     `locale` (the figure's own, so a later change of the session's settings does not reach it)."""
     array = np.asarray(values, dtype=float)
     if percent:
-        digits = auto_digits(array * 100) if digits is None else digits
+        digits = auto_digits(array * 100, coarse=True) if digits is None else digits
         write = lambda value: format_percent(snap_noise(value), digits, locale)  # noqa: E731
     else:
         digits = auto_digits(array) if digits is None else digits
@@ -44,9 +55,24 @@ def number_texts(values, percent: bool, digits: int | None = None, locale: str |
 
 
 def axis_number_texts(figure: HairlineFigure, index: int, which: str, values) -> list[str]:
-    """Values on panel `index`'s axis `which`, as that axis labels them (percent or number, its digits)."""
-    key = (index, which)
-    return number_texts(values, key in figure.percent_axes, figure.axis_digits.get(key), figure.settings.locale)
+    """Values on panel `index`'s axis `which`, as that axis labels them (percent or number), in the reader's decimals
+    for it, else the chart's own, else those the shared rule gives."""
+    percent = (index, which) in figure.percent_axes
+    digits = figure.axis_digits.get((index, which), figure.chart_digits.get((index, which, percent)))
+    return number_texts(values, percent, digits, figure.settings.locale)
+
+
+def bar_texts(figure: HairlineFigure, index: int, axis: str, values) -> list[str]:
+    """The bars' values as their labels write them, a small one with the decimals that show it. Percentages keep the
+    finer decimals of the shared rule, but never read 0% or 100% for a part that is neither."""
+    percent, locale = (index, axis) in figure.percent_axes, figure.settings.locale
+    digits = figure.chart_digits.get((index, axis, percent))
+    if digits is None or (index, axis) in figure.axis_digits:
+        return axis_number_texts(figure, index, axis, values)
+    if percent:
+        digits = max(digits, auto_digits(np.asarray(values, dtype=float) * 100, coarse=True))
+        return [part_text(float(value), digits, locale) for value in values]
+    return [number_texts([value], False, places_showing(value, digits), locale)[0] for value in values]
 
 
 def is_date_axis(axis) -> bool:
@@ -80,7 +106,22 @@ def x_texts(figure: HairlineFigure, index: int, ax, values) -> list[str]:
         return [categories[int(round(value))] if 0 <= round(value) < len(categories) else "" for value in values]
     if is_date_axis(ax.xaxis):
         return date_texts(values, ax.xaxis.get_units())
+    if (index, "x") not in figure.percent_axes and are_years(x_values(ax)):
+        return [str(round(value)) for value in values]
     return axis_number_texts(figure, index, "x", values)
+
+
+def download_numbers(values, percent: bool = False) -> list[str]:
+    """Values for the data download, which a program reads: unrounded (12 digits), with a plain minus and point and
+    no thousands separator; percentages on a share axis, whose column says so."""
+    return [f"{(value * 100 if percent else value) + 0.0:.12g}" for value in np.asarray(values, dtype=float).tolist()]
+
+
+def x_numbers(figure: HairlineFigure, index: int, ax, values) -> list[str]:
+    """X values for the data download; empty where the tip's text (a category, a date, a time of day) is written."""
+    if figure.category_axes.get((index, "x")) or index in figure.time_hours or is_date_axis(ax.xaxis):
+        return [""] * len(values)
+    return download_numbers(values, (index, "x") in figure.percent_axes)
 
 
 def pair_separator(figure: HairlineFigure) -> str:
@@ -199,13 +240,21 @@ def line_targets(figure: HairlineFigure, index: int, ax, to_pt) -> list[dict]:
         xy = np.concatenate(runs)
         paths = [steps(run) if line.get_drawstyle() == "steps-post" else run for run in runs]
         name = series_name(line.get_label(), figure, index)
-        xs, ys = x_texts(figure, index, ax, xy[:, 0]), axis_number_texts(figure, index, "y", xy[:, 1])
+        tips = point_tips(figure, index, ax, to_pt, xy, name)
         found.append({"name": name, "color": to_hex(line.get_color()),
                       "marks": [{"line": to_pt(ax, path), "width": line.get_linewidth()} for path in paths],
-                      "columns": value_columns(figure, "points"),
-                      "tips": [{"at": at, "text": tip_text(name, f"{x}{pair_separator(figure)}{y}"),
-                                "values": [x, y]} for at, x, y in zip(to_pt(ax, xy), xs, ys, strict=True)]})
+                      "columns": value_columns(figure, "points", index), "tips": tips})
     return found
+
+
+def point_tips(figure: HairlineFigure, index: int, ax, to_pt, xy: np.ndarray, name: str) -> list[dict]:
+    """A tip per point: its text, its two values as written, and as the data download writes them."""
+    xs, ys = x_texts(figure, index, ax, xy[:, 0]), axis_number_texts(figure, index, "y", xy[:, 1])
+    raw_xs = x_numbers(figure, index, ax, xy[:, 0])
+    raw_ys = download_numbers(xy[:, 1], (index, "y") in figure.percent_axes)
+    return [{"at": at, "text": tip_text(name, f"{x}{pair_separator(figure)}{y}"), "values": [x, y],
+             "raw": [raw_x, raw_y]}
+            for at, x, y, raw_x, raw_y in zip(to_pt(ax, xy), xs, ys, raw_xs, raw_ys, strict=True)]
 
 
 def point_targets(figure: HairlineFigure, index: int, ax, to_pt) -> list[dict]:
@@ -218,13 +267,10 @@ def point_targets(figure: HairlineFigure, index: int, ax, to_pt) -> list[dict]:
             continue
         name = series_name(collection.get_label(), figure, index)
         radius = float(np.sqrt(collection.get_sizes()[0]) / 2) if len(collection.get_sizes()) else 2.0
-        xs = x_texts(figure, index, ax, offsets[:, 0])
-        ys = axis_number_texts(figure, index, "y", offsets[:, 1])
         found.append({"name": name, "color": to_hex(collection.get_facecolor()[0]),
                       "marks": [{"dot": at, "r": radius} for at in to_pt(ax, offsets)],
-                      "columns": value_columns(figure, "points"),
-                      "tips": [{"at": at, "text": tip_text(name, f"{x}{pair_separator(figure)}{y}"),
-                                "values": [x, y]} for at, x, y in zip(to_pt(ax, offsets), xs, ys, strict=True)]})
+                      "columns": value_columns(figure, "points", index),
+                      "tips": point_tips(figure, index, ax, to_pt, offsets, name)})
     return found
 
 
@@ -247,39 +293,47 @@ def bar_targets(figure: HairlineFigure, index: int, ax, to_pt) -> list[dict]:
             marks.append({"rect": [left, top, abs(high[0] - low[0]), abs(high[1] - low[1])]})
             values.append(patch.get_width() if horizontal else patch.get_height())
         axis = "x" if horizontal else "y"
-        texts = axis_number_texts(figure, index, axis, values)
+        texts = bar_texts(figure, index, axis, values)
         centres = [patch.get_y() + patch.get_height() / 2 if horizontal else patch.get_x() + patch.get_width() / 2
                    for patch in patches]
         labels = category_texts(figure, index, "y" if horizontal else "x", centres)
-        for mark, label, value in zip(marks, labels, texts, strict=True):
+        raw = download_numbers(values, (index, axis) in figure.percent_axes)
+        for mark, label, value, number in zip(marks, labels, texts, raw, strict=True):
             x, y, width, height = mark["rect"]
             tips.append({"at": [x + width / 2, y], "text": tip_text(name, f"{label}{pair_separator(figure)}{value}"),
-                         "values": [label, value]})
+                         "values": [label, value], "raw": ["", number]})
         found.append({"name": name, "color": to_hex(patches[0].get_facecolor()) if marks else "#000000",
-                      "columns": value_columns(figure, "bars_horizontal" if horizontal else "bars"),
+                      "columns": value_columns(figure, "bars_horizontal" if horizontal else "bars", index),
                       "marks": marks, "tips": tips})
     return found
 
 
-def value_columns(figure: HairlineFigure, kind: str) -> list[str]:
+def value_columns(figure: HairlineFigure, kind: str, index: int) -> list[str]:
     """The names of a tip's two values in the data download: the axis titles, x before y for points and lines,
     the category before the value for bars (on the vertical axis when they lie down); without a title, "x" for
-    points' first value and the locale's words for a category and a value."""
+    points' first value and the locale's words for a category and a value. A share's column says "(%)"."""
     locale = figure.settings.locale
     across, up = figure.x_title_text, figure.y_title_text
     if kind == "points":
-        return [across or "x", up or word("csv_value", locale)]
-    category, value = (up, across) if kind == "bars_horizontal" else (across, up)
-    return [category or word("csv_category", locale), value or word("csv_value", locale)]
+        return [percent_column(across or "x", (index, "x") in figure.percent_axes),
+                percent_column(up or word("csv_value", locale), (index, "y") in figure.percent_axes)]
+    category, value, axis = (up, across, "x") if kind == "bars_horizontal" else (across, up, "y")
+    return [category or word("csv_category", locale),
+            percent_column(value or word("csv_value", locale), (index, axis) in figure.percent_axes)]
+
+
+def percent_column(name: str, percent: bool) -> str:
+    return f"{name} (%)" if percent and "%" not in name else name
 
 
 def csv_options(figure: HairlineFigure) -> dict:
     """What the page needs to write the data download: its column words and button text in the figure's locale,
-    the separator (a semicolon where the comma is the decimal mark, as spreadsheets there expect) and the file's
-    name, from the title."""
+    the decimal mark, the separator (a semicolon where the comma is the decimal mark, as spreadsheets there expect)
+    and the file's name, from the title."""
     locale = figure.settings.locale
     return {"series": word("csv_series", locale), "value": word("csv_value", locale),
             "download": word("csv_download", locale), "file": csv_file(figure.title),
+            "decimal": locale_symbols(locale)["decimal"],
             "separator": ";" if locale_symbols(locale)["decimal"] == "," else ","}
 
 

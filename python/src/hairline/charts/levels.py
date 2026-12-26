@@ -35,7 +35,7 @@ from hairline.charts.time_of_day import (
 )
 from hairline.charts.timeseries import groups_of
 from hairline.figure import HairlineFigure, figure
-from hairline.marks import lone_color
+from hairline.marks import single_color
 from hairline.numbers import format_number, format_percent, word
 from hairline.settings import current_settings
 from hairline.stats.density import level_quantiles
@@ -138,7 +138,15 @@ def levels(data: pd.DataFrame, time: str, count: str | None = None, *, end: str 
     (the median, dashed; `typical=None` leaves it out) and the count that is enough on `quantile` of the days (0.9
     by default; bold). Both lines are steps on the data's levels (R's quantile type 1), and the panel header gives
     their highest values ("Up to 3 · Typical 2"). `days`, `hours`, `spans`, `into` and `panel` work as in
-    `lanes()`."""
+    `lanes()`.
+
+    Example::
+
+        staff = pd.DataFrame({"role": ["Doctors"] * 3,
+                              "start": ["2026-01-05 08:00", "2026-01-05 09:00", "2026-01-06 08:30"],
+                              "end": ["2026-01-05 12:00", "2026-01-05 10:00", "2026-01-06 11:00"]})
+        hl.levels(staff, "start", end="end", by="role")
+    """
     check_columns(data, [time, count, end, by])
     check_present(data, time, "levels")
     if (count is None) == (end is None):
@@ -212,5 +220,6 @@ def panel_colors(names: list[str], by: str | None, colors: Mapping[str, str] | N
     `colors` gives the groups hues of their own."""
     if by and colors is None:
         return {name: None for name in names}
-    with entities.chart(names if by else [], colors, dimension) as palette:
-        return {name: palette.get(name, lone_color()) for name in names}
+    if not by:
+        return {name: single_color(colors, "levels") for name in names}
+    return entities.colors_for(names, colors, dimension)

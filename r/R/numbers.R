@@ -22,6 +22,10 @@ rounding_tolerance <- 1e-9
 snap_digits <- 10
 snap_significant <- 6
 significant_digits <- 15
+# Float noise of a computed whole number, as a share of it (0.35 * 60 is 20.999999999999996).
+whole_noise <- 1e-12
+# Decimals of a number written as it was given (a dose of 0.125).
+given_digits <- 3
 missing_text <- "\u2013"
 
 # `magnitude` (zero or more) with `digits` decimals, halves rounded up in decimal. The value is read to the 15
@@ -114,6 +118,28 @@ hl_format_percent <- function(share, digits = 1, locale = NULL) {
   paste0(hl_format_number(share * 100, digits, locale), locale_symbols(locale)$percent_space, "%")
 }
 
+# A part of a whole in whole percent: "63%", "<1%" for a part that would round to nothing and ">99%" for one that would
+# round to all of it. As Python's share_text().
+share_text <- function(share, locale = NULL) {
+  if (is.na(share)) return(hl_format_percent(share, 0, locale))
+  share <- snap_noise(share)
+  whole <- floor(share * 100 + 0.5)
+  if (share > 0 && share < 1 && whole %in% c(0, 100)) {
+    return(paste0(if (whole == 0) "<" else ">", hl_format_percent(if (whole == 0) 0.01 else 0.99, 0, locale)))
+  }
+  hl_format_percent(share, 0, locale)
+}
+
+# A share with `digits` decimals that never reads as nothing or all where it is neither: "<1%" and ">99%" in whole
+# percent, else with the decimals that show it (0.04%, 99.97%).
+part_text <- function(share, digits, locale = NULL) {
+  if (is.na(share) || digits == 0) return(share_text(share, locale))
+  share <- snap_noise(share)
+  rest <- if (share > 0 && share < 1) 1 - share else 0
+  for (size in c(share, rest) * 100) digits <- places_showing(size, digits)
+  hl_format_percent(share, digits, locale)
+}
+
 #' @rdname hl_format_number
 #' @export
 hl_format_interval <- function(estimate, low, high, digits = 2, locale = NULL) {
@@ -125,7 +151,23 @@ hl_format_interval <- function(estimate, low, high, digits = 2, locale = NULL) {
   sprintf("%s [%s; %s]", parts[1], parts[2], parts[3])
 }
 
-is_whole <- function(values) length(values) > 0 && all(values == round(values))
+# Whether every value is a whole number, or one but for the float noise of the arithmetic behind it.
+is_whole <- function(values) {
+  length(values) > 0 && isTRUE(all(abs(values - round(values)) <= pmin(10^-snap_digits, abs(values) * whole_noise)))
+}
+
+# Whether a mean of the values, and a median between two of them, keep one more decimal: those of whole numbers. Of
+# whole percentages (`coarse`) only below 10%, where other percentages have a decimal too.
+takes_halves <- function(values, coarse = FALSE) {
+  values <- values[is.finite(values)]
+  if (!is_whole(values)) return(FALSE)
+  magnitude <- stats::median(abs(values))
+  !coarse || (magnitude > 0 && magnitude < hl_tokens()$study$digit_steps$min[1])
+}
+
+# Sums without float noise: zero where their parts cancel but for the noise of adding them. `size` is the sum of the
+# parts' magnitudes.
+settled <- function(total, size) ifelse(abs(total) <= whole_noise * size, 0, snap_noise(total))
 
 # Decimals that give `size` (above zero) at least one unit in the last place.
 places_for <- function(size) max(0, ceiling(-log10(size) - rounding_tolerance))
@@ -133,6 +175,7 @@ places_for <- function(size) max(0, ceiling(-log10(size) - rounding_tolerance))
 # `values` without float noise before they are formatted (R and numpy reach the same quantile by different
 # arithmetic): rounded to ten decimals, or to more where those would round a small value away (1e-11).
 snap_noise <- function(values) {
+  if (!length(values)) return(values)
   places <- rep(snap_digits, length(values))
   small <- is.finite(values) & values != 0
   places[small] <- pmax(snap_digits, pmax(0, ceiling(-log10(abs(values[small])) - rounding_tolerance)) +
@@ -147,6 +190,23 @@ significant_places <- function(value, least = 2) {
   capped_places(max(least, places_for(abs(value)) + 1), abs(value))
 }
 
+# `digits`, or the decimals that show a value which would read as zero with them.
+places_showing <- function(value, digits) {
+  if (is.na(value) || value == 0 || abs(value) >= 0.5 * 10^-digits) digits else places_for(abs(value))
+}
+
+# The fewest decimals that write a number as it was given (12.5, 25, 0.125), up to `most`; a smaller one keeps two
+# significant digits.
+given_places <- function(value, most = given_digits) {
+  value <- snap_noise(value)
+  if (!is.finite(value) || value == 0) return(0)
+  most <- max(most, places_for(abs(value)) + 1)
+  for (places in seq_len(most) - 1) {
+    if (abs(round(value, places) - value) <= rounding_tolerance * abs(value)) return(places)
+  }
+  most
+}
+
 # `places` up to study.max_digits, unless the magnitude (above zero) needs that many to show at all: then two
 # significant digits of it, so values near 1e-9 read 0.0000000012, not 0.000000.
 capped_places <- function(places, magnitude) {
@@ -156,10 +216,13 @@ capped_places <- function(places, magnitude) {
 }
 
 # Decimals for values and their quantiles: none for whole numbers (counts, scores), otherwise by the median magnitude
-# (tokens study.digit_steps). More where the interquartile range (or, without one, the magnitude) would round away, so
-# 1000.2 +/- 0.1 and 0.0004 keep their digits, up to study.max_digits; values too small to show within it keep two
-# significant digits. Means take one more for whole data.
-auto_digits <- function(values) {
+# (tokens study.digit_steps). Values that lie close together, their interquartile range below 10 (study.close_spread),
+# keep one: haemoglobin reads 12.7 and 13.3, not 13 twice, while ages in years stay whole. More where the
+# interquartile range (or, without one, the magnitude) would round away, so 1000.2 +/- 0.1 and 0.0004 keep their
+# digits, up to study.max_digits; values too small to show within it keep two significant digits. Percentages (from
+# 0 to 100) and computed distances, `coarse`, stay whole from 10 unless they would round away. Means take one more for
+# whole data.
+auto_digits <- function(values, coarse = FALSE) {
   values <- values[is.finite(values)]
   if (!length(values) || is_whole(values)) return(0)
   magnitude <- stats::median(abs(values))
@@ -170,6 +233,7 @@ auto_digits <- function(values) {
   limits <- stats::quantile(values, c(0.25, 0.75), names = FALSE)
   spread <- limits[2] - limits[1]
   if (spread == 0) spread <- max(values) - min(values)
+  if (spread < rules$close_spread * (1 - rounding_tolerance) && !coarse) digits <- max(digits, rules$close_digits)
   for (size in c(spread, magnitude)) if (size > 0) digits <- max(digits, places_for(size))
   capped_places(digits, magnitude)
 }

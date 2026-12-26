@@ -5,13 +5,20 @@ from __future__ import annotations
 import datetime as dt
 import math
 
+import numpy as np
+
 from hairline.tokens import load_tokens
 
 EPSILON = 1e-9
 
 
+# A range this small beside its values is float noise: a flat series, not one that rises.
+RANGE_NOISE = 1e-12
+
+
 def padded_range(low: float, high: float) -> tuple[float, float]:
-    if high > low:
+    """The range, or, where every value is the same, a quarter of the value on either side."""
+    if high - low > RANGE_NOISE * max(abs(low), abs(high)):
         return low, high
     pad = abs(low) * 0.25 if low != 0 else 1.0
     return low - pad, high + pad
@@ -93,27 +100,78 @@ def axis_limits(low: float, high: float, breaks: list[float], margin: float = 0.
     return min(low - pad, breaks[0]), max(high + pad, breaks[-1])
 
 
-def month_starts(low: dt.date, high: dt.date, step: int) -> list[dt.date]:
+# Ticks by day and by clock are counted from this Monday, so weeks start on Mondays and hours at midnight.
+FIRST_MONDAY = dt.datetime(1970, 1, 5)
+FEWEST_DATE_TICKS, MOST_DATE_TICKS = 3, 7
+
+
+def month_starts(low: dt.datetime, high: dt.datetime, step: int) -> list[dt.datetime]:
     """First days of months in [low, high] whose month is aligned to January in steps of `step`."""
-    days, year, month = [], low.year, low.month
+    found, year, month = [], low.year, low.month
     while (year, month) <= (high.year, high.month):
-        day = dt.date(year, month, 1)
-        if low <= day <= high and (month - 1) % step == 0:
-            days.append(day)
+        moment = dt.datetime(year, month, 1)
+        if low <= moment <= high and (month - 1) % step == 0:
+            found.append(moment)
         year, month = (year + 1, 1) if month == 12 else (year, month + 1)
-    return days
+    return found
 
 
-def month_breaks(low: dt.date, high: dt.date, target: int = 5) -> list[dt.date]:
-    """Month ticks: the January-aligned step with 3 to 7 ticks closest to `target` (ties: larger step)."""
-    best = None
-    for step in load_tokens()["ticks"]["month_steps"]:
-        days = month_starts(low, high, step)
-        if 3 <= len(days) <= 7 and (best is None or abs(len(days) - target) <= abs(len(best) - target)):
-            best = days
-    return best if best is not None else month_starts(low, high, 1)
+def even_moments(low: dt.datetime, high: dt.datetime, seconds: int) -> list[dt.datetime]:
+    """Moments in [low, high] every `seconds`, counted from a Monday's midnight."""
+    step = dt.timedelta(seconds=seconds)
+    first = -((FIRST_MONDAY - low) // step)
+    count = (high - FIRST_MONDAY) // step - first + 1
+    return [FIRST_MONDAY + (first + index) * step for index in range(count)] if 0 < count <= MOST_DATE_TICKS else []
 
 
-def month_label(day: dt.date, locale: str) -> str:
+def closest_ticks(options: list[list[dt.datetime]], target: int) -> list[dt.datetime] | None:
+    """The option with 3 to 7 ticks closest to `target` (ties: the later one, with the larger step)."""
+    usable = [option for option in options if FEWEST_DATE_TICKS <= len(option) <= MOST_DATE_TICKS]
+    return min(reversed(usable), key=lambda option: abs(len(option) - target)) if usable else None
+
+
+def date_breaks(low: dt.datetime, high: dt.datetime, daily: bool, target: int = 5) -> list[dt.datetime]:
+    """Ticks of a date axis: months aligned to January, years when those are too many, days when they are too few,
+    and clock times for less than three days. `daily`: the data are whole days, which clock times would not serve."""
+    rules, day = load_tokens()["ticks"], 24 * 3600
+    months = [month_starts(low, high, step) for step in rules["month_steps"]]
+    years = [[moment for moment in months[-1] if moment.year % step == 0] for step in rules["year_steps"]]
+    days = [even_moments(low, high, step * day) for step in rules["day_steps"]]
+    clock = [] if daily else [even_moments(low, high, step) for step in rules["second_steps"]]
+    for options in (months, years, days, clock):
+        found = closest_ticks(options, target)
+        if found is not None:
+            return found
+    return days[0] or [low]
+
+
+def month_label(moment: dt.date, locale: str) -> str:
     """'2025' at January, otherwise the month's short name in the locale."""
-    return str(day.year) if day.month == 1 else load_tokens()["locales"][locale]["months"][day.month - 1]
+    return str(moment.year) if moment.month == 1 else load_tokens()["locales"][locale]["months"][moment.month - 1]
+
+
+def day_label(moment: dt.date, locale: str) -> str:
+    """'3 Mar', '3. Mär'."""
+    words = load_tokens()["locales"][locale]
+    return words["day_month"].format(day=moment.day, month=words["months"][moment.month - 1])
+
+
+def date_labels(moments: list[dt.datetime], locale: str) -> list[str]:
+    """Month ticks as months (the year at January), day ticks as days, clock times with the day at midnight."""
+    midnight = [moment.time() == dt.time(0) for moment in moments]
+    if len(moments) > 1 and all(midnight) and all(moment.day == 1 for moment in moments):
+        return [month_label(moment, locale) for moment in moments]
+    shape = "%H:%M:%S" if any(moment.second for moment in moments) else "%H:%M"
+    return [day_label(moment, locale) if whole else moment.strftime(shape)
+            for moment, whole in zip(moments, midnight, strict=True)]
+
+
+def are_years(values: object) -> bool:
+    """Whether an x axis' numbers are calendar years: whole, within 1900 to 2100, and more than one. A year is written
+    without a thousands separator."""
+    array = np.asarray(values, dtype=float)
+    array = array[np.isfinite(array)]
+    if not len(array):
+        return False
+    first, last = load_tokens()["ticks"]["year_range"]
+    return bool((array == np.round(array)).all() and first <= array.min() < array.max() <= last)

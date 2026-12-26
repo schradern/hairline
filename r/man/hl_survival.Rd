@@ -17,8 +17,9 @@ A \code{hairline_result}.
 \description{
 Kaplan–Meier curves with the log-rank test; the table gives n, events and
 the median per group. A fit already made (\code{survival::survfit}) can be
-passed as \code{fit}; it keeps its own intervals, and the log-rank test comes
-from the study's own time, event and group columns when they are set.
+passed as \code{fit}; it keeps its own intervals. The log-rank test always
+compares the curves drawn: a fit's own groups, left out where the fit is
+weighted or people enter late.
 }
 \examples{
 set.seed(1)

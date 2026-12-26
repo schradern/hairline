@@ -129,42 +129,71 @@ def leader_entries(ring: list[dict], cx: float, cy: float, radius: float, style:
     return entries
 
 
+def placed_leaders(ring: list[dict], cx: float, cy: float, radius: float, box: Box, style: dict, rules: dict,
+                   spans: list[tuple[float, float]] | None = None, lines: list[list[str]] | None = None) -> list[dict]:
+    """Each label's side, lines, height `y` and leader `points`, in the segments' own order down each side; `routed`
+    marks a leader that turns beyond the ring (see leader_points)."""
+    line, base, placed = line_height(style, "label"), style["base"], []
+    entries = leader_entries(ring, cx, cy, radius, style, rules, spans)
+    for entry, entry_lines in zip(entries, lines or [[segment["name"]] for segment in ring], strict=True):
+        entry["lines"] = entry_lines
+    for side, direction in (("left", -1), ("right", 1)):
+        group = sorted((entry for entry in entries if entry["side"] == side), key=lambda entry: entry["knee"][1])
+        lifts = [(len(entry["lines"]) - 1) * line / 2 for entry in group]
+        centres = spread_blocks([entry["knee"][1] + lift for entry, lift in zip(group, lifts, strict=True)],
+                                [len(entry["lines"]) * line for entry in group], box.y, box.y + box.height,
+                                in_order=True)
+        elbow, run = radius + rules["leader_elbow"] * base, rules["leader_run"] * base
+        for entry, centre, lift in zip(group, centres, lifts, strict=True):
+            entry["y"], entry["end_x"] = centre - lift, cx + direction * (elbow + run)
+            entry["points"] = leader_points(entry, (cx, cy), radius)
+            entry["routed"] = entry["points"] is None
+        for entry, turn in turns(group, run):
+            entry["points"] = [entry["anchor"], entry["knee"], [cx + direction * (elbow + turn), entry["knee"][1]],
+                               [cx + direction * (elbow + turn), entry["y"]], [entry["end_x"], entry["y"]]]
+        placed += group
+    return placed
+
+
+def turns(group: list[dict], run: float) -> list[tuple[dict, float]]:
+    """How far past the elbow each routed leader of a side turns: every one on a line of its own, so that neighbours
+    neither share a line nor cross. Among labels pushed down the lowest turns first, among those pushed up the
+    highest."""
+    routed = [entry for entry in group if entry["routed"]]
+    down = [entry for entry in reversed(routed) if entry["y"] >= entry["knee"][1]]
+    up = [entry for entry in routed if entry["y"] < entry["knee"][1]]
+    return [(entry, run * rank / len(pushed)) for pushed in (down, up) for rank, entry in enumerate(pushed)]
+
+
+def tangled(leaders: list[dict], radius: float, style: dict, rules: dict) -> bool:
+    """Whether more than `most_routed` labels of one side stand away from their segments, or any does beside a ring
+    that the labels have pressed to its minimum radius."""
+    allowed = rules["most_routed"] if radius > rules["min_radius"] * style["base"] else 0
+    return any(sum(entry["routed"] for entry in leaders if entry["side"] == side) > allowed
+               for side in ("left", "right"))
+
+
 def outside_labels(ring: list[dict], cx: float, cy: float, radius: float, box: Box, measure: Measure,
                    style: dict, rules: dict, spans: list[tuple[float, float]] | None = None,
                    lines: list[list[str]] | None = None) -> list[dict]:
     """Labels beside the ring on leader lines that meet their first line; labels taller than the panel run on
     below it (the figure grows to hold them)."""
-    line, base = line_height(style, "label"), style["base"]
-    reach = radius + (rules["leader_elbow"] + rules["leader_run"]) * base
     primitives = []
-    entries = leader_entries(ring, cx, cy, radius, style, rules, spans)
-    for entry, entry_lines in zip(entries, lines or [[segment["name"]] for segment in ring], strict=True):
-        entry["lines"] = entry_lines
-    for side, direction in (("left", -1), ("right", 1)):
-        group = [entry for entry in entries if entry["side"] == side]
-        lifts = [(len(entry["lines"]) - 1) * line / 2 for entry in group]
-        centres = spread_blocks([entry["knee"][1] + lift for entry, lift in zip(group, lifts, strict=True)],
-                                [len(entry["lines"]) * line for entry in group], box.y, box.y + box.height)
-        for entry, centre, lift in zip(group, centres, lifts, strict=True):
-            y, end_x = centre - lift, cx + direction * reach
-            turn_x = cx + direction * (radius + rules["leader_elbow"] * base)
-            primitives.append({"kind": "line", "points": leader_points(entry, y, (cx, cy), radius, end_x, turn_x),
-                               "color": style["neutral"]["axis"], "width": style["leader_width"]})
-            primitives += label_pair(entry["segment"], end_x + direction * rules["label_gap"] * base, y, side,
-                                     measure, style, rules, entry["lines"])
+    for entry in placed_leaders(ring, cx, cy, radius, box, style, rules, spans, lines):
+        direction = -1 if entry["side"] == "left" else 1
+        primitives.append({"kind": "line", "points": entry["points"], "color": style["neutral"]["axis"],
+                           "width": style["leader_width"]})
+        primitives += label_pair(entry["segment"], entry["end_x"] + direction * rules["label_gap"] * style["base"],
+                                 entry["y"], entry["side"], measure, style, rules, entry["lines"])
     return primitives
 
 
-def leader_points(entry: dict, y: float, centre: tuple[float, float], radius: float, end_x: float,
-                  turn_x: float) -> list[list[float]]:
+def leader_points(entry: dict, centre: tuple[float, float], radius: float) -> list[list[float]] | None:
     """From the segment to its label's line: across to the label's height at the knee, then along it. A label
-    pushed past its segment's height (labels spread apart near the top or bottom) would draw that across the
-    ring; such a leader runs out at the knee's height and turns beyond the ring's widest point instead."""
-    direct = [entry["anchor"], [entry["knee"][0], y], [end_x, y]]
-    if clear_of_ring(direct, centre, radius):
-        return direct
-    knee = entry["knee"]
-    return [entry["anchor"], knee, [turn_x, knee[1]], [turn_x, y], [end_x, y]]
+    pushed past its segment's height (labels spread apart near the top or bottom) would draw that across the ring:
+    None, and the leader runs out at the knee's height and turns beyond the ring's widest point instead."""
+    direct = [entry["anchor"], [entry["knee"][0], entry["y"]], [entry["end_x"], entry["y"]]]
+    return direct if clear_of_ring(direct, centre, radius) else None
 
 
 LEADER_STEPS = 16
@@ -324,26 +353,36 @@ def ring_labels(rings: list[list[dict]], radii: list[tuple[float, float]], cx: f
     return primitives
 
 
-def donut_drawing(spec: dict, box: Box, measure: Measure, style: dict) -> list[dict]:
-    """All shapes and texts of one donut inside `box` (pt from the figure's top-left corner)."""
-    rules, rings, base = load_tokens()["donut"], spec["rings"], style["base"]
-    hole = rules["hole"] if len(rings) == 1 else rules["hole_nested"]
-    if spec["labels"] == "outside":
-        side = outside_width(rings[0], measure, style, rules)
-        radius = max(min(box.height / 2, (box.width - 2 * side) / 2), rules["min_radius"] * base)
-        cx = box.x + box.width / 2
-    elif spec["labels"] == "key":
+def ring_place(spec: dict, mode: str, box: Box, measure: Measure, style: dict) -> tuple[float, float]:
+    """The ring's radius and centre x beside the labels of `mode`."""
+    rules = load_tokens()["donut"]
+    if mode == "outside":
+        side = outside_width(spec["rings"][0], measure, style, rules)
+        return (max(min(box.height / 2, (box.width - 2 * side) / 2), rules["min_radius"] * style["base"]),
+                box.x + box.width / 2)
+    if mode == "key":
         radius = min(box.height / 2, box.width * rules["key_share"] / 2)
-        cx = box.x + radius
-    else:
-        radius, cx = min(box.height, box.width) / 2, box.x + box.width / 2
-    cy = box.y + box.height / 2
+        return radius, box.x + radius
+    return min(box.height, box.width) / 2, box.x + box.width / 2
+
+
+def donut_drawing(spec: dict, box: Box, measure: Measure, style: dict) -> list[dict]:
+    """All shapes and texts of one donut inside `box` (pt from the figure's top-left corner). A donut whose `labels`
+    were not chosen (`free`) takes the key where leaders outside would tangle."""
+    rules, rings, base, mode = load_tokens()["donut"], spec["rings"], style["base"], spec["labels"]
+    hole, cy = rules["hole"] if len(rings) == 1 else rules["hole_nested"], box.y + box.height / 2
+    radius, cx = ring_place(spec, mode, box, measure, style)
+    if mode == "outside":
+        lines = outside_lines(rings[0], box, radius, measure, style, rules, "donut")
+        leaders = placed_leaders(rings[0], cx, cy, radius, box, style, rules, lines=lines)
+        if spec.get("free") and tangled(leaders, radius, style, rules):
+            mode = "key"
+            radius, cx = ring_place(spec, mode, box, measure, style)
     radii = ring_radii(len(rings), radius, hole, rules["gap_pt"])
     primitives = segment_shapes(rings, cx, cy, radii, rules)
-    if spec["labels"] == "outside":
-        primitives += outside_labels(rings[0], cx, cy, radius, box, measure, style, rules,
-                                     lines=outside_lines(rings[0], box, radius, measure, style, rules, "donut"))
-    elif spec["labels"] == "key":
+    if mode == "outside":
+        primitives += outside_labels(rings[0], cx, cy, radius, box, measure, style, rules, lines=lines)
+    elif mode == "key":
         primitives += hierarchical_key(rings, cx + radius + rules["key_gap"] * base, box, cy, measure, style, rules)
     else:
         primitives += ring_labels(rings, radii, cx, cy, measure, style, rules)

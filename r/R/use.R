@@ -63,7 +63,8 @@ palette_fields <- function(palette) {
 
 #' Set hairline's style for this session
 #'
-#' Precedence: these arguments > the brand (`brand =` path, or a `_brand.yml`
+#' Each call sets the whole style and replaces the one before; `hl_use()` alone returns to the brand or the
+#' defaults. Precedence: these arguments > the brand (`brand =` path, or a `_brand.yml`
 #' found from the working directory up to the project root; `brand = FALSE`
 #' disables the lookup) > hairline's defaults.
 #'

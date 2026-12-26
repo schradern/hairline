@@ -57,7 +57,9 @@ hl_bars(
 
 \item{stacked}{Stack the groups.}
 
-\item{percent}{Show shares of each category instead of amounts.}
+\item{percent}{Write the bars as percentages. Rows that are counted, and stacked bars, become shares: of each
+category's total with \code{by}, else of the panel's total. Values given for bars alone or side by side are taken as
+shares already (0.083 reads 8.3\%), one row per bar.}
 
 \item{horizontal}{Force horizontal (\code{TRUE}) or vertical (\code{FALSE}) bars. By default many or long labels lie
 down, and so do labels too wide for upright bars at the width of \code{size}.}
@@ -92,7 +94,8 @@ the caption, in the locale.}
 \item{show_n}{Write each category's n after its label (\code{TRUE}), or in a column right of the bars
 (\code{"column"}); colours and \code{order} keep keying on the bare name.}
 
-\item{normalize}{Draw shares of each category's total (as \code{percent}) and keep the n in the labels.}
+\item{normalize}{Draw shares, given values too: of each category's total with \code{by}, else of the panel's total,
+with the n kept in the labels.}
 
 \item{color_by}{Colour the groups of \code{by} by a coarser column, whose values the legend lists.}
 

@@ -146,7 +146,7 @@ hl_lanes <- function(data, row, start, end = NULL, group = NULL, bin = NULL, val
     stop(sprintf("hairline: lanes: value '%s' must be one of %s", value, paste(lane_values, collapse = ", ")),
          call. = FALSE)
   }
-  check_columns(data, c(row, start, end, group, amount))
+  check_columns(data, list(row, start, end, group, amount))
   check_present(data, start, "lanes")
   if (is.null(end) && is.null(amount)) {
     stop("hairline: lanes: give end = (intervals) or amount = (a precomputed share per cell)", call. = FALSE)

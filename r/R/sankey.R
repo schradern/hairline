@@ -49,7 +49,7 @@ sankey_nodes <- function(data, columns, links, color_column, palette, digits = 0
       amount <- max(incoming, outgoing)
       if (amount <= 0) next
       colour <- if (identical(index, color_column) && name %in% names(palette)) palette[[name]] else muted
-      nodes[[length(nodes) + 1]] <- list(name = name, value = amount, value_text = hl_format_number(amount, digits),
+      nodes[[length(nodes) + 1]] <- list(name = name, value = amount, value_text = amount_text(amount, digits),
                                          color = colour)
     }
     nodes
@@ -72,12 +72,12 @@ sankey_spec <- function(data, columns, value, color_by = NULL, headings = NULL, 
   color_column <- if (!is.null(group) && group %in% columns) match(group, columns) else NULL
   groups <- unique(vapply(links, `[[`, character(1), "group"))
   palette <- if (is.null(group)) character() else colours_for(groups, colors)
-  nodes <- sankey_nodes(data, columns, links, color_column, palette,
-                        auto_digits(vapply(links, `[[`, numeric(1), "value")))
+  digits <- auto_digits(vapply(links, `[[`, numeric(1), "value"))
+  nodes <- sankey_nodes(data, columns, links, color_column, palette, digits)
   faint <- hl_settings()$neutral$faint
   links <- lapply(links, function(link) c(link, color = if (is.null(group)) faint else palette[[link$group]]))
   list(headings = as.list(headings %||% columns), nodes = nodes, links = links,
-       groups = unique(vapply(links, `[[`, character(1), "group")))
+       groups = unique(vapply(links, `[[`, character(1), "group")), digits = digits)
 }
 
 #' Sankey diagram
@@ -112,7 +112,8 @@ hl_sankey <- function(data, columns, value = NULL, title = NULL, subtitle = NULL
                              target = joined(columns[length(columns)]))
   spec <- sankey_spec(data, columns, value, color_by, headings %||% humanise(columns), colors)
   plot <- ggplot2::ggplot() + ggplot2::geom_blank() +
-    ggplot2::labs(title = title, subtitle = subtitle, caption = caption, x = NULL, y = NULL) +
+    ggplot2::labs(title = title, subtitle = subtitle,
+                  caption = with_caption(caption, flows_missing(data, columns, value)), x = NULL, y = NULL) +
     theme_hairline(axes = FALSE)
   plot@meta$hairline_drawing <- function(box, measure, style) sankey_drawing(spec, box, measure, style)
   plot@meta$hairline_fit_height <- "grow"

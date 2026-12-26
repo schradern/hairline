@@ -164,15 +164,25 @@ forest_from_model <- function(model, exponentiate) {
                           low = back(unname(limits[keep, 1])), high = back(unname(limits[keep, 2]))))
 }
 
-forest_from_rma <- function(fit) {
-  ratio <- fit$measure %in% c("OR", "RR", "HR", "IRR", "PETO", "ROM")
+forest_ratio_measures <- c("OR", "RR", "HR", "IRR", "PETO", "ROM")
+
+# A metafor fit as a results table with its pooled row, every interval at 95% whatever level the fit was made with.
+# `ratio`: whether the effects are logs of ratios to be drawn as ratios; `NULL` reads it from the fit's measure.
+forest_from_rma <- function(fit, ratio = NULL) {
+  if (length(fit$b) > 1) {
+    stop(paste("hairline: forest: a meta-regression has no single pooled row; fit the model without 'mods', or give a",
+               "data frame of the effects to draw"), call. = FALSE)
+  }
+  ratio <- ratio %||% (fit$measure %in% forest_ratio_measures)
   back <- if (ratio) exp else identity
   effects <- as.numeric(fit$yi)
   spread <- stats::qnorm(0.975) * sqrt(as.numeric(fit$vi))
   table <- data.frame(study = as.character(fit$slab), estimate = back(effects), low = back(effects - spread),
                       high = back(effects + spread), weight = unname(stats::weights(fit)))
+  pooled <- stats::predict(fit, level = 95)
   list(table = table, ratio = ratio,
-       pooled = list(estimate = back(fit$b[1]), low = back(fit$ci.lb), high = back(fit$ci.ub), label = word("pooled")),
+       pooled = list(estimate = back(fit$b[1]), low = back(pooled$ci.lb), high = back(pooled$ci.ub),
+                     label = word("pooled")),
        heterogeneity = heterogeneity_text(if (fit$method %in% c("FE", "EE", "CE")) "fixed" else "random",
                                           fit$I2 / 100, fit$tau2, fit$QEp))
 }
@@ -195,12 +205,13 @@ forest_from_rma <- function(fit) {
 #'   ratios; random effects with tau^2 by REML, as `metafor::rma()`). Then the squares take the model's weights
 #'   unless `weight` is given, and the caption starts with the heterogeneity (I^2, tau^2, the p of Cochran's Q)
 #'   unless `heterogeneity` is.
-#' @param ratio Effects are ratios (log axis, null line at 1); `FALSE` for differences.
+#' @param ratio Effects are ratios (log axis, null line at 1); `FALSE` for differences. A `metafor` fit says so by its
+#'   `measure`; a fit without one takes `ratio = TRUE` for logs of ratios.
 #' @param favours Two labels for the left and right of the null line.
 #' @param heterogeneity Text put at the start of the caption.
 #' @param title,subtitle,caption Frame texts.
 #' @param exponentiate For fitted models: report exp(coefficient) (odds, rate or hazard ratios); `NULL` decides
-#'   from the model (logit and log links, Cox models).
+#'   from the model (logit and log links, Cox models, the measure of a `metafor` fit).
 #' @param ... `study_heading`, `effect_heading`, `weight_heading`, `digits`, `numbers` (`"auto"`: the columns beside
 #'   the intervals while they keep their least width, else under each study; `"right"` or `"below"`).
 #' @return A ggplot with the hairline frame.
@@ -213,6 +224,7 @@ forest_from_rma <- function(fit) {
 hl_forest <- function(data, study = "study", estimate = "estimate", low = "low", high = "high", weight = NULL,
                       columns = character(), pooled = NULL, ratio = TRUE, favours = NULL, heterogeneity = NULL,
                       title = NULL, subtitle = NULL, caption = NULL, exponentiate = NULL, ...) {
+  asked <- exponentiate %||% if (!missing(ratio)) ratio
   if (inherits(data, c("lm", "coxph"))) {
     converted <- forest_from_model(data, exponentiate)
     data <- converted$table
@@ -224,7 +236,7 @@ hl_forest <- function(data, study = "study", estimate = "estimate", low = "low",
   }
   title <- title %||% titled("effects", study = lowered(humanise(study)))
   if (inherits(data, "rma")) {
-    converted <- forest_from_rma(data)
+    converted <- forest_from_rma(data, asked)
     data <- converted$table
     weight <- "weight"
     ratio <- converted$ratio

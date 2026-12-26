@@ -9,6 +9,7 @@ from collections.abc import Sequence
 import pandas as pd
 
 from hairline.alt_text import described, extremes
+from hairline.numbers import settled
 
 # Between the parts of a bar's name: its panel, its category and its group ("Surgery · ICU · 2025"), as the
 # captions name a facet's rows.
@@ -23,7 +24,7 @@ def bar_name(parts: Sequence[str]) -> str:
 def bar_amount(rows: pd.DataFrame, value: str) -> float:
     """The sum of the rows' values; missing when none has one."""
     known = rows[value].dropna()
-    return float(known.sum()) if len(known) else math.nan
+    return settled(float(known.sum()), float(known.abs().sum())) if len(known) else math.nan
 
 
 def panel_entries(panel: dict, groups: Sequence[str], options: dict, faceted: bool,
@@ -41,12 +42,13 @@ def panel_entries(panel: dict, groups: Sequence[str], options: dict, faceted: bo
             amount = bar_amount(rows, value)
             entries.append((bar_name([*prefix, name]), amount, write(amount, False)))
             continue
-        total = bar_amount(rows, value)
+        total = bar_amount(rows if options["divide"] == "category" else table, value)
         for group in groups:
             cell = rows[members[rows.index] == group] if by else rows
-            if not len(cell):
+            # A combination counted rows lack is a bar of zero; elsewhere it has none (bar_values()).
+            if not len(cell) and (options["value_given"] or options["stacked"] or by == category):
                 continue
-            amount = bar_amount(cell, value) / (total if options["divide"] else 1.0)
+            amount = bar_amount(cell, value) / (total if options["divide"] else 1.0) if len(cell) else 0.0
             entries.append((bar_name([*prefix, name, *([group] if by else [])]), amount,
                             write(amount, options["percent"])))
     return entries

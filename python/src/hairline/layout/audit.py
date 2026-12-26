@@ -4,6 +4,7 @@ rules in hl_check_layout()."""
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
 
 import numpy as np
@@ -41,7 +42,7 @@ class Box:
                 and self.top >= outer.top - tolerance and self.bottom <= outer.bottom + tolerance)
 
     def rounded(self) -> list[float]:
-        return [round(self.left, 2), round(self.top, 2), round(self.right, 2), round(self.bottom, 2)]
+        return [round(float(side), 2) for side in (self.left, self.top, self.right, self.bottom)]
 
 
 def to_box(fig: Figure, extent) -> Box:
@@ -204,3 +205,20 @@ def check_layout(figure) -> list[dict]:
     renderer = fig.canvas.get_renderer()
     tolerance = load_tokens()["audit"]["tolerance"]
     return text_findings(fig, renderer, tolerance) + mark_findings(fig, renderer, tolerance)
+
+
+def warn_collisions(figure, name: str) -> None:
+    """Say, once a figure is saved, which of its texts a reader could not read: texts over each other or cut by the
+    figure's edge. Figures with more than `audit.save_texts` texts are left to check_layout(), which takes longer."""
+    renderer = getattr(figure.figure.canvas, "get_renderer", None)
+    audit = load_tokens()["audit"]
+    if renderer is None or len(shown_texts(figure.figure)) > audit["save_texts"]:
+        return
+    found = text_findings(figure.figure, renderer(), audit["tolerance"])
+    if not found:
+        return
+    first, more = found[0], len(found) - 1
+    said = f"'{first['text']}' and '{first['other']}' overlap" if "other" in first else \
+        f"'{first['text']}' runs off the figure"
+    warnings.warn(f"hairline: in {name}, {said}{f' (and {more} more)' if more else ''}. Use a wider size, shorter "
+                  "names or fewer groups; hl.check_layout(figure) lists what collides", stacklevel=3)

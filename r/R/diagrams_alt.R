@@ -4,7 +4,7 @@
 
 # "ICU → Ward (40)": the names with the largest value, ties named together, and that value. As Python's largest().
 alt_largest <- function(names, values, digits) {
-  rounded <- round(values, alt_tie_digits)
+  rounded <- snap_noise(values)
   tied <- which(rounded == max(rounded))
   paste0(alt_named(names[tied]), " (", hl_format_number(values[tied[1]], digits), ")")
 }

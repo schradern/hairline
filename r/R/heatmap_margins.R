@@ -19,6 +19,17 @@ heatmap_aggregated <- function(values, kind) {
   if (kind == "mean") mean(known) else sum(known)
 }
 
+# The cells' decimals, or those that give the largest margin two significant digits where it is small beside them
+# (cells of both signs); NULL for whole cells, whose means set their own. As Python's margin_digits().
+heatmap_margin_digits <- function(grid, margins, percent) {
+  scale <- if (percent) 100 else 1
+  cells <- grid[is.finite(grid)] * scale
+  if (is_whole(cells)) return(NULL)
+  digits <- auto_digits(cells, percent)
+  largest <- max(margins) * scale
+  if (largest > 0) max(digits, capped_places(places_for(largest / 10), largest)) else digits
+}
+
 # Each column's and each row's mean or sum, written as the cells' values are. As Python's margin_spec().
 heatmap_margin_spec <- function(grid, kind, percent, chart) {
   columns <- apply(grid, 2, heatmap_aggregated, kind = kind)
@@ -29,7 +40,7 @@ heatmap_margin_spec <- function(grid, kind, percent, chart) {
     stop(sprintf(paste("hairline: %s: margins draw bars from zero, so they need a %s of zero or more in every row and",
                        "column; the lowest is %s"), chart, kind, format(min(known))), call. = FALSE)
   }
-  texts <- grid_value_texts(known, percent)
+  texts <- grid_value_texts(known, percent, heatmap_margin_digits(grid, known, percent))
   counted <- sum(!is.na(columns))
   list(columns = unname(columns), rows = unname(rows),
        texts = list(columns = heatmap_margin_placed(columns, texts[seq_len(counted)]),

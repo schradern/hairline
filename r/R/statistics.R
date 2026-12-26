@@ -7,8 +7,9 @@
 # every value ties (the test is undefined).
 rank_sum_p <- function(first, second) {
   if (length(unique(c(first, second))) < 2) return(NA_real_)
-  count_x <- length(first)
-  count_y <- length(second)
+  # As doubles: the product of two large group sizes passes R's largest integer.
+  count_x <- as.numeric(length(first))
+  count_y <- as.numeric(length(second))
   if (exact_applies(count_x, count_y)) return(exact_p(first, second))
   total <- count_x + count_y
   ranks <- rank(c(first, second))
@@ -32,23 +33,50 @@ rank_sum_test <- function(first, second) {
 logrank_test <- function(time, event, group) {
   group <- as.character(group)
   labels <- unique(group)
-  undefined <- list(chisq = NA_real_, df = length(labels) - 1L, p = NA_real_)
   moments <- sort(unique(time[event == 1]))
-  if (!length(moments)) return(undefined)
   at_risk <- matrix(vapply(labels, function(label) {
     times <- sort(time[group == label])
     as.numeric(length(times) - findInterval(moments, times, left.open = TRUE))
-  }, numeric(length(moments))), nrow = length(moments))
+  }, numeric(length(moments))), nrow = length(moments), ncol = length(labels))
   deaths <- matrix(vapply(labels, function(label) {
     as.numeric(tabulate(match(time[group == label & event == 1], moments), length(moments)))
-  }, numeric(length(moments))), nrow = length(moments))
+  }, numeric(length(moments))), nrow = length(moments), ncol = length(labels))
+  logrank_from_counts(at_risk, deaths)
+}
+
+# The log-rank test of the curves drawn, from each group's number at risk and events per time: the same test as from
+# its rows. Curves of weighted or late-entering people do not hold the counts it needs: p is NA.
+logrank_from_tables <- function(tables) {
+  undefined <- list(chisq = NA_real_, df = length(tables) - 1L, p = NA_real_)
+  close <- function(left, right) isTRUE(all.equal(as.numeric(left), as.numeric(right), tolerance = 1e-8))
+  for (table in tables) {
+    counts <- c(table$at_risk, table$events, table$censored)
+    left <- utils::head(table$at_risk - table$events - table$censored, -1)
+    if (!close(counts, round(counts)) || !close(left, table$at_risk[-1])) return(undefined)
+  }
+  moments <- sort(unique(unlist(lapply(tables, function(table) table$time[table$events > 0]))))
+  at_risk <- matrix(vapply(tables, function(table) {
+    # At risk at a moment: everyone still followed at the group's next time.
+    c(table$at_risk, 0)[findInterval(moments, table$time, left.open = TRUE) + 1]
+  }, numeric(length(moments))), nrow = length(moments), ncol = length(tables))
+  deaths <- matrix(vapply(tables, function(table) {
+    found <- table$events[match(moments, table$time)]
+    ifelse(is.na(found), 0, found)
+  }, numeric(length(moments))), nrow = length(moments), ncol = length(tables))
+  logrank_from_counts(at_risk, deaths)
+}
+
+# The test from the number at risk and deaths per event time (rows) and group (columns).
+logrank_from_counts <- function(at_risk, deaths) {
+  undefined <- list(chisq = NA_real_, df = ncol(at_risk) - 1L, p = NA_real_)
+  if (!nrow(at_risk)) return(undefined)
   n <- rowSums(at_risk)
   d <- rowSums(deaths)
   share <- at_risk / n
   expected <- colSums(d * share)
   difference <- colSums(deaths) - expected
   weight <- ifelse(n > 1, d * (n - d) / (n - 1), 0)
-  variance <- diag(colSums(weight * share), length(labels)) - crossprod(share * weight, share)
+  variance <- diag(colSums(weight * share), ncol(at_risk)) - crossprod(share * weight, share)
   kept <- which(expected > 0)
   if (length(kept) < 2) return(undefined)
   used <- kept[-1]
@@ -151,4 +179,14 @@ sparse_cells <- function(counts) {
 chi_square_test <- function(counts) {
   test <- suppressWarnings(stats::chisq.test(counts, correct = FALSE))
   list(statistic = unname(test$statistic), df = unname(test$parameter), p = test$p.value)
+}
+
+# Wilson's score interval of a share: within 0 and 1, and of a width above zero without an event.
+wilson_interval <- function(events, count, level = 0.95) {
+  z <- stats::qnorm(1 - (1 - level) / 2)
+  share <- events / count
+  spread <- z^2 / count
+  centre <- (share + spread / 2) / (1 + spread)
+  half <- z * sqrt(share * (1 - share) / count + spread / (4 * count)) / (1 + spread)
+  c(if (events == 0) 0 else centre - half, if (events == count) 1 else centre + half)
 }

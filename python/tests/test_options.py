@@ -95,7 +95,7 @@ def test_dotplot_takes_order_min_n_and_facets():
                           "rate": [0.1, 0.2, 0.3] * 2, "n": [50, 40, 3] * 2})
     figure = hl.dotplot(rates, "unit", "rate", n="n", min_n=10, facet="year", order=["B", "A"])
     shown = texts(figure)
-    assert "Not shown (under 10): C, C." in figure.caption and {"2024", "2025"} <= set(shown)
+    assert "Not shown (under 10): 2024 · C, 2025 · C." in figure.caption and {"2024", "2025"} <= set(shown)
     with pytest.raises(ValueError, match="min_n needs n="):
         hl.dotplot(rates, "unit", "rate", min_n=10)
 

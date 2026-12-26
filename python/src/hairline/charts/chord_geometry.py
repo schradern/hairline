@@ -76,7 +76,7 @@ def chord_drawing(spec: dict, box: Box, measure: Measure, style: dict) -> list[d
                               "alpha": rules["ribbon_opacity"],
                               "points": ribbon(ends[(position, first)], ends[(position, second)], cx, cy,
                                                inner - rules["ribbon_gap"], rules["arc_step"])},
-                             pair, f"{pair}: {amount_text(link['value'])}"))
+                             pair, f"{pair}: {amount_text(link['value'], spec.get('digits'))}"))
     for node, (start, end) in zip(spec["nodes"], spans, strict=True):
         outline = arc(cx, cy, radius, start, end, rules["arc_step"]) + arc(cx, cy, inner, end, start,
                                                                           rules["arc_step"])

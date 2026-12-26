@@ -73,7 +73,7 @@ def __getattr__(name: str):
 
 
 def __dir__() -> list[str]:
-    return sorted(set(globals()) | set(LAZY_NAMES))
+    return sorted({*__all__, *(name for name in globals() if name.startswith("__"))})
 
 
 class HairlineModule(types.ModuleType):

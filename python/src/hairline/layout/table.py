@@ -18,7 +18,9 @@ if TYPE_CHECKING:
 
 def table_lines(figure: HairlineFigure) -> int:
     spec = figure.table_spec
-    return 0 if spec is None else len(spec["rows"]) + (1 if spec["heading"] else 0)
+    if spec is None:
+        return 0
+    return len(spec["rows"]) * (2 if figure.table_names_above else 1) + (1 if spec["heading"] else 0)
 
 
 def table_keys(spec: dict | None, legend: list[LegendItem]) -> list[str]:
@@ -34,17 +36,29 @@ def label_offset(figure: HairlineFigure) -> float:
     return widest + spacing["legend_swatch_text"] * base
 
 
+def names_width(figure: HairlineFigure) -> float:
+    """The row labels' widest, after their keys."""
+    style = role_style(figure.settings, "label")
+    # A compact row's label ("n") takes the room its full row leaves, so existing figures keep their frame.
+    return label_offset(figure) + max((text_width(label, style["family"], style["size"])
+                                       for label, _, _ in figure.table_spec["rows"]), default=0.0)
+
+
+def names_above(figure: HairlineFigure, width_pt: float) -> bool:
+    """Whether the row labels go on lines of their own above their values: where they would take more than
+    `table.name_share` of the figure's width from the plot."""
+    return figure.table_spec is not None and names_width(figure) > load_tokens()["table"]["name_share"] * width_pt
+
+
 def table_label_width(figure: HairlineFigure) -> float:
-    """Room left of the plot for the row labels plus half of a value centred on the plot's left edge."""
+    """Room left of the plot for the row labels (unless they stand above their values) plus half of a value centred
+    on the plot's left edge."""
     if figure.table_spec is None:
         return 0.0
-    style = role_style(figure.settings, "label")
-    rows = figure.table_spec["rows"]
-    # A compact row's label ("n") takes the room its full row leaves, so existing figures keep their frame.
-    widest = max(text_width(label, style["family"], style["size"]) for label, _, _ in rows)
+    style, rows = role_style(figure.settings, "label"), figure.table_spec["rows"]
     values = max((text_width(text, style["family"], style["size"]) for _, _, items in rows for _, text in items),
                  default=0.0)
-    return label_offset(figure) + widest + values / 2
+    return (0.0 if figure.table_names_above else names_width(figure)) + values / 2
 
 
 def value_x(figure: HairlineFigure, value: float) -> float:
@@ -103,7 +117,9 @@ def draw_table(figure: HairlineFigure, layout: FrameLayout, lines: dict) -> list
     spacing, cap = load_tokens()["spacing"], load_font_metrics().cap_height * label["size"]
     keys = figure.table_keys or ["square"] * len(spec["rows"])
     figure.table_value_xs = []
-    for (name, color, values), baseline, kind in zip(fitted_rows(figure, ink), baselines, keys, strict=True):
+    step = 2 if figure.table_names_above else 1
+    for (name, color, values), baseline, value_baseline, kind in zip(
+            fitted_rows(figure, ink), baselines[::step], baselines[step - 1::step], keys, strict=True):
         if color is not None:
             artists += draw_swatch(figure.figure, LegendItem(kind, color, name), layout.left, baseline - cap / 2,
                                    settings.base_size, spacing, lines)
@@ -111,6 +127,6 @@ def draw_table(figure: HairlineFigure, layout: FrameLayout, lines: dict) -> list
         for value, content in values:
             figure.table_value_xs.append(value_x(figure, value))
             low, high = figure.axes[0].get_xlim()
-            artists.append(add_text(figure.figure, figure.table_value_xs[-1], baseline, content, ink,
+            artists.append(add_text(figure.figure, figure.table_value_xs[-1], value_baseline, content, ink,
                                     edge_alignment((value - low) / (high - low))))
     return artists

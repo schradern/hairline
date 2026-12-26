@@ -6,6 +6,7 @@ import math
 from collections.abc import Sequence
 
 import numpy as np
+import pandas as pd
 
 from hairline.stats.distributions import chi2_sf, t_quantile, t_two_sided
 from hairline.stats.rank_sum import exact_applies, exact_p, ranks
@@ -44,10 +45,7 @@ def logrank(time: Sequence[float], event: Sequence[int], group: Sequence[str]) -
     fewer than two such groups, or a singular variance (every event at one time), the test is undefined: p is NaN."""
     time, event = np.asarray(time, dtype=float), np.asarray(event, dtype=float)
     labels = list(dict.fromkeys(group))
-    undefined = {"chisq": math.nan, "df": len(labels) - 1, "p": math.nan}
     moments = np.unique(time[event == 1])
-    if not len(moments):
-        return undefined
     # Each group's number at risk and deaths at every event time, from its sorted times at once: linear in the rows.
     names = np.asarray(list(group), dtype=object)
     at_risk, deaths = np.zeros((len(moments), len(labels))), np.zeros((len(moments), len(labels)))
@@ -57,6 +55,34 @@ def logrank(time: Sequence[float], event: Sequence[int], group: Sequence[str]) -
         at_risk[:, column] = len(times) - np.searchsorted(times, moments, side="left")
         dead = np.searchsorted(moments, time[member & (event == 1)])
         deaths[:, column] = np.bincount(dead, minlength=len(moments))
+    return logrank_from_counts(at_risk, deaths)
+
+
+def logrank_from_tables(tables: Sequence[pd.DataFrame]) -> dict:
+    """The log-rank test of the curves drawn, from each group's number at risk and events per time: the same test as
+    from its rows. Curves of weighted or late-entering people do not hold the counts it needs: p is NaN."""
+    undefined = {"chisq": math.nan, "df": len(tables) - 1, "p": math.nan}
+    times = [table["time"].to_numpy(dtype=float) for table in tables]
+    counts = [table[["at_risk", "events", "censored"]].to_numpy(dtype=float) for table in tables]
+    for found in counts:
+        left = found[:-1, 0] - found[:-1, 1] - found[:-1, 2]
+        if not np.allclose(found, np.round(found)) or not np.allclose(left, found[1:, 0]):
+            return undefined
+    moments = np.unique(np.concatenate([time[found[:, 1] > 0] for time, found in zip(times, counts, strict=True)]))
+    at_risk, deaths = np.zeros((len(moments), len(tables))), np.zeros((len(moments), len(tables)))
+    for column, (time, found) in enumerate(zip(times, counts, strict=True)):
+        # At risk at a moment: everyone still followed at the group's next time.
+        later = np.searchsorted(time, moments, side="left")
+        at_risk[:, column] = np.append(found[:, 0], 0.0)[later]
+        deaths[np.searchsorted(moments, time[found[:, 1] > 0]), column] = found[found[:, 1] > 0, 1]
+    return logrank_from_counts(at_risk, deaths)
+
+
+def logrank_from_counts(at_risk: np.ndarray, deaths: np.ndarray) -> dict:
+    """The test from the number at risk and deaths per event time (rows) and group (columns)."""
+    undefined = {"chisq": math.nan, "df": at_risk.shape[1] - 1, "p": math.nan}
+    if not len(at_risk):
+        return undefined
     n, d = at_risk.sum(axis=1), deaths.sum(axis=1)
     share = at_risk / n[:, None]
     expected = (d[:, None] * share).sum(axis=0)

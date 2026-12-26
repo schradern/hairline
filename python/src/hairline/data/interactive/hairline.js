@@ -308,8 +308,9 @@
     });
 
     // The values the tips show, as a CSV file: a row per tip, its series first, then its values under the axis titles
-    // where every series gives them, else as the tip writes them. A cell a spreadsheet would run as a formula gets a
-    // leading apostrophe; the byte order mark lets spreadsheets read the file as UTF-8.
+    // where every series gives them, else as the tip writes them. Numbers are unrounded, with the locale's decimal mark
+    // and nothing else a program could trip over. A text a spreadsheet would run as a formula gets a leading
+    // apostrophe; the byte order mark lets spreadsheets read the file as UTF-8.
     function csvCell(value) {
       var cell = String(value);
       if (/^[=+\-@\t\r]/.test(cell)) { cell = "'" + cell; }
@@ -323,6 +324,11 @@
       return series.name && found.text.indexOf(prefix) === 0 ? found.text.slice(prefix.length) : found.text;
     }
 
+    function csvValue(found, index) {
+      var number = found.raw && found.raw[index];
+      return number ? number.replace(".", data.csv.decimal) : csvCell(found.values[index]);
+    }
+
     function csvText() {
       var options = data.csv, columns = null, uniform = true;
       data.series.forEach(function (series) {
@@ -332,14 +338,15 @@
         columns = columns || (given ? series.columns : null);
       });
       uniform = uniform && columns !== null;
-      var rows = [[options.series].concat(uniform ? columns : [options.value])];
+      var rows = [[options.series].concat(uniform ? columns : [options.value]).map(csvCell)];
       data.series.forEach(function (series) {
         series.tips.forEach(function (found) {
-          rows.push([series.name].concat(uniform ? found.values : [tipValue(series, found)]));
+          rows.push([csvCell(series.name)].concat(uniform
+            ? found.values.map(function (value, index) { return csvValue(found, index); })
+            : [csvCell(tipValue(series, found))]));
         });
       });
-      return "\ufeff" + rows.map(function (row) { return row.map(csvCell).join(options.separator); }).join("\r\n") +
-        "\r\n";
+      return "\ufeff" + rows.map(function (row) { return row.join(options.separator); }).join("\r\n") + "\r\n";
     }
 
     function download() {

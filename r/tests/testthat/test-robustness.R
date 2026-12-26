@@ -238,6 +238,100 @@ test_that("numbers beyond their precision do not round up, and non-finite ones r
   expect_error(hl_format_interval(c(1, 2), 0.5, 3), "formats one estimate")
 })
 
+test_that("values close together keep a decimal", {
+  cases <- list(list(c(11.9, 12.7, 13.3, 14.2), 1), list(c(23.9, 26.4, 29.5, 31.2), 1),
+                list(c(134.6, 137.2, 139.9, 141.0), 1), list(c(41.3, 55.2, 62.7, 70.8), 0),
+                list(c(60.5, 95.2, 140.1, 181.7), 0), list(12:15, 0), list(12.7, 1),
+                list(c(20.0, 25.0, 30.0, 30.5), 1), list(c(20.0, 20.0, 30.0, 30.5), 0),
+                list(c(0.35 * 60, 30.0, 45.0), 0),
+                # An interquartile range of exactly 10, but for float noise on either side.
+                list(c(47.8, 64.7, 50.2, 57.9), 0), list(c(60.9, 40.1, 49.3, 42.9), 0),
+                list(c(54.8, 61.7, 63.3, 48, 67.6, 69.6), 0))
+  for (case in cases) expect_equal(auto_digits(case[[1]]), case[[2]])
+})
+
+test_that("percentages stay whole unless they would round away", {
+  shares <- list(c(85.2, 87.9, 91.4), c(99.1, 99.3, 99.4), c(2.1, 3.4, 4.6))
+  expect_equal(vapply(shares, auto_digits, numeric(1), coarse = TRUE), c(0, 1, 1))
+})
+
+test_that("two medians that differ no longer read the same", {
+  data <- data.frame(arm = rep(c("A", "B"), each = 5),
+                     haemoglobin = c(11.9, 12.4, 12.7, 13.1, 13.6, 12.6, 13.0, 13.3, 13.8, 14.1))
+  medians <- function(digits) {
+    vapply(spread_spec(data, "arm", "haemoglobin", digits = digits)$rows, function(row) {
+      Filter(function(pair) pair[1] == "Median", row$pairs)[[1]][2]
+    }, character(1))
+  }
+  expect_equal(medians(NULL), c("12.7", "13.3"))
+  expect_equal(medians(0), c("13", "13"))
+})
+
+test_that("a study and its figures share their decimals", {
+  # The third group, which order leaves out, spreads widely; the two compared lie close together.
+  data <- data.frame(arm = rep(c("Iron", "Control", "Screened"), c(5, 5, 20)),
+                     ferritin = c(31.2, 32.4, 33.9, 35.1, 36.0, 29.3, 30.1, 30.8, 32.2, 33.4,
+                                  round(0:19 * 9.7 + 20.3, 1)))
+  found <- hl_distribution(hl_study(data, group = "arm", order = c("Iron", "Control")), "ferritin")
+  expect_match(found$text, "Iron 33.9", fixed = TRUE)
+  expect_match(found$figure@meta$hairline_description, "Iron (33.9)", fixed = TRUE)
+})
+
+test_that("a study keeps halves when the group left out has decimals", {
+  data <- data.frame(arm = rep(c("A", "B", "Pilot"), each = 4), pain = c(1, 2, 3, 4, 2, 3, 4, 6, 1.5, 2.5, 4.5, 5))
+  found <- hl_study(data, group = "arm", order = c("A", "B"))
+  expect_match(hl_distribution(found, "pain")$text, "A 2.5 (1.8–3.3) and B 3.5 (2.8–4.5)", fixed = TRUE)
+  expect_match(hl_compare(found, "pain")$text, "A 2.5 (1.8–3.3)", fixed = TRUE)
+})
+
+arm_values <- function(values = c(12.3, 18.1, 15.6, 40.2, 60.1, 80.4)) {
+  data.frame(unit = rep(c("A", "B", "C"), 2), arm = rep(c("Drug", "Placebo"), each = 3), value = values)
+}
+
+test_that("bar tooltips and shared facets write the decimals of the labels", {
+  tips <- function(plot) vapply(interactive_targets(plot)$series[[1]]$tips, `[[`, "", "text")
+  expect_setequal(tips(hl_bars(arm_values(), "unit", "value", by = "arm")),
+                  c("Drug: A, 12", "Drug: B, 18", "Drug: C, 16"))
+  small <- hl_bars(arm_values(c(0.04, 18.1, 15.6, 40.2, 60.1, 80.4)), "unit", "value", by = "arm")
+  expect_true("Drug: A, 0.04" %in% tips(small))
+  shared <- hl_bars(arm_values(), "unit", "value", facet = "arm", scales = "shared")
+  expect_match(shared@meta$hairline_description, "Drug · A (12)", fixed = TRUE)
+  expect_equal(vapply(shared@meta$hairline_headers, function(header) unname(header$stats), ""), c("46", "181"),
+               ignore_attr = TRUE)
+})
+
+test_that("heatmap margins follow the cells, and whole cells keep finer means", {
+  cells <- rbind(c(62.1, 41.3, 88.4), c(57.7, 70.2, 33.9), c(51.6, 79.8, 60.5))
+  rows <- function(grid) unlist(heatmap_margin_spec(grid, "mean", FALSE, "heatmap")$texts$rows)
+  expect_equal(rows(cells), c("64", "54", "64"))
+  expect_equal(rows(floor(cells)), c("63.7", "53.3", "63.3"))
+})
+
+test_that("a route is whole kilometres and a round clip stays round", {
+  town <- data.frame(name = "Fulda", lon = 9.93, lat = 51.54)
+  plot <- hl_map(center = c(9.48, 51.31), center_name = "Kassel", routes = town, speed = 220)
+  texts <- unlist(lapply(interactive_targets(plot)$series, function(series) lapply(series$tips, `[[`, "text")))
+  expect_true("Kassel – Fulda: 40 km · 11 min" %in% texts)
+  values <- c(22.1, 24.9, 26.4, 28.8, 36.2)
+  expect_match(clip_caption(values, c(-Inf, 35), c(NA, 35), FALSE, "en"), "^1 value above 35 not drawn")
+  expect_match(clip_caption(values, c(-Inf, 33.48), 0.8, FALSE, "en"), "^1 value above 33.5 not drawn")
+})
+
+test_that("a dot plot compares within facets", {
+  skip_if_not_installed("svglite")
+  data <- data.frame(arm = rep(c("A", "B"), 12), site = rep(c("North", "South"), each = 12),
+                     value = round(seq(10.2, 14.9, length.out = 24), 1))
+  plot <- hl_dotplot(data, "arm", "value", summary = c("mean", "ci"), compare = "A", facet = "site")
+  expect_length(hl_check_layout(plot, size = "onehalf"), 0)
+})
+
+test_that("a map describes amounts as it labels them", {
+  points <- data.frame(name = rep(c("Kassel", "Fulda"), each = 2), lon = rep(c(9.48, 9.68), each = 2),
+                       lat = rep(c(51.31, 50.55), each = 2), sent = c(12.4, 15.3, 20.1, 30.3))
+  expect_match(hl_map(points = points, name = "name", value = "sent")@meta$hairline_description, "Fulda (50.4)",
+               fixed = TRUE)
+})
+
 test_that("small or tight values keep their digits, and small whole medians their half", {
   expect_equal(auto_digits(c(0.0004, 0.0003, 0.0005)), 4)
   expect_equal(auto_digits(c(1000.1, 1000.2, 1000.3)), 1)
@@ -1367,7 +1461,7 @@ test_that("tips carry the values and names of the data download", {
   bars <- interactive_targets(hl_bars(data.frame(c = c("a", "b"), g = c("x", "y"), v = c(1, 2)), "c", "v", by = "g",
                                       title = "Cases: per/unit"), size = "onehalf")
   expect_equal(bars$csv, list(series = "Series", value = "Value", download = "Download data (CSV)",
-                              file = "Cases- per-unit.csv", separator = ","))
+                              file = "Cases- per-unit.csv", decimal = ".", separator = ","))
   expect_equal(unlist(bars$series[[1]]$columns), c("Category", "Value"))
   expect_equal(unlist(bars$series[[1]]$tips[[1]]$values), c("a", "1"))
   points <- interactive_targets(hl_scatter(data.frame(x = c(1, 2, 3, 4), y = c(2, 3, 5, 4)), "x", "y",
@@ -1377,7 +1471,8 @@ test_that("tips carry the values and names of the data download", {
   hl_use(brand = FALSE, locale = "de")
   on.exit(hl_use(brand = FALSE, locale = "en"))
   german <- interactive_targets(hl_bars(data.frame(c = "a", v = 1.5), "c", "v"), size = "onehalf")$csv
-  expect_equal(c(german$separator, german$series, german$download), c(";", "Reihe", "Daten herunterladen (CSV)"))
+  expect_equal(c(german$separator, german$decimal), c(";", ","))
+  expect_equal(c(german$series, german$download), c("Reihe", "Daten herunterladen (CSV)"))
 })
 
 test_that("a download is named after its title", {

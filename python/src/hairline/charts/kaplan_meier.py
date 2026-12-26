@@ -11,12 +11,12 @@ import numpy as np
 import pandas as pd
 
 from hairline import entities
-from hairline.charts.common import check_columns, check_numeric, joined, titled
-from hairline.charts.kaplan_meier_alt import is_log_rank, kaplan_meier_description
+from hairline.charts.common import check_columns, check_numeric, joined, titled, with_caption
+from hairline.charts.kaplan_meier_alt import band_note, is_log_rank, kaplan_meier_description
 from hairline.charts.options import Reference, apply_options, highlighted
 from hairline.charts.timeseries import groups_of, reference_style
 from hairline.figure import HairlineFigure, figure
-from hairline.marks import lone_color
+from hairline.marks import single_color
 from hairline.numbers import auto_digits, format_number, format_p, word
 from hairline.settings import current_settings
 from hairline.stats.survival import km_estimate, km_median, median_digits
@@ -83,6 +83,7 @@ def fitter_table(fitter) -> tuple[pd.DataFrame, int]:
                           "survival": survival.loc[rows.index].to_numpy(),
                           "low": bands.iloc[:, 0].loc[rows.index].to_numpy(),
                           "high": bands.iloc[:, 1].loc[rows.index].to_numpy()})
+    table.attrs["level"] = 1 - float(getattr(fitter, "alpha", 0.05))
     entered = events[events["entrance"] > 0]["entrance"]
     if (entered.index > entered.index.min()).any():
         table.attrs["entries"] = [(float(time), float(count)) for time, count in entered.items()]
@@ -145,10 +146,18 @@ def kaplan_meier(data, time: str | None = None, event: str | None = None, by: st
                  highlight: Sequence[str] | str | None = None, key_title: str | None = None) -> HairlineFigure:
     """Survival curves per group from time and event (1 = event, 0 = censored) columns, or from fitted
     Kaplan–Meier objects (one lifelines KaplanMeierFitter, or a mapping of group to one); with groups in raw data and
-    `test`, the log-rank p joins the key numbers. A figure whose frame would leave the curves less than 8 x the base
-    size high (a narrow figure with a number-at-risk table) grows taller. Shared with the other charts: `reference`
-    (lines at survival values; `reference_legend` names the label in the legend row), `highlight` (groups kept in
-    colour) and `key_title`."""
+    `test`, the log-rank p joins the key numbers. The bands are 95% confidence intervals (Greenwood, log scale), or a
+    fit's own, whose level the caption names when it is another. A figure whose frame would leave the curves less
+    than 8 x the base size high (a narrow figure with a number-at-risk table) grows taller. Shared with the other
+    charts: `reference` (lines at survival values; `reference_legend` names the label in the legend row), `highlight`
+    (groups kept in colour) and `key_title`.
+
+    Example::
+
+        trial = pd.DataFrame({"months": [3, 8, 12, 14, 5, 9, 16, 20], "died": [1, 1, 0, 1, 0, 1, 0, 0],
+                              "arm": ["Standard care"] * 4 + ["Early mobilisation"] * 4})
+        hl.kaplan_meier(trial, "months", "died", by="arm", x_title="Months since discharge")
+    """
     check_options(stats, times)
     endpoint, x_title = endpoint or titled("survival"), x_title or word("km_time")
     estimates = estimates_from(data, time, event, by, order)
@@ -159,14 +168,16 @@ def kaplan_meier(data, time: str | None = None, event: str | None = None, by: st
     if by and test and isinstance(data, pd.DataFrame) and \
             not any(is_log_rank(label) for label, _ in stats):
         stats = [*stats, *logrank_stats(data, time, event, by, order)]
-    result = figure(title, subtitle=subtitle, caption=caption, size=size)
+    note = band_note([table for _, table, _ in estimates], current_settings().locale, chart=True)
+    result = figure(title, subtitle=subtitle, caption=with_caption(caption, note), size=size)
     latest = max(float(table["time"].max()) for _, table, _ in estimates)
     moments = sorted(set(times)) if times is not None else nice_breaks(0, latest)
     names = [name for name, _, _ in estimates]
-    palette = highlighted(entities.colors_for(names, colors), highlight, names, "kaplan_meier") if grouped else {}
+    palette = highlighted(entities.colors_for(names, colors), highlight, names, "kaplan_meier") if grouped \
+        else {names[0]: single_color(colors, "kaplan_meier")}
     rows = []
     for name, table, total in estimates:
-        color = palette.get(name, lone_color())
+        color = palette[name]
         draw_curve(result.ax, table, color, name or endpoint)
         counts = at_risk_from(table, total, moments)
         digits = auto_digits(counts)

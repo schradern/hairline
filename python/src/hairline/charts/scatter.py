@@ -20,6 +20,7 @@ from hairline.charts.common import (
     humanise,
     joined,
     series_colors,
+    warn_percent,
     with_caption,
     without_small_categories,
 )
@@ -36,7 +37,7 @@ from hairline.charts.scatter_density import (
 )
 from hairline.charts.timeseries import groups_of
 from hairline.figure import HairlineFigure, figure
-from hairline.marks import STATIC_ID, lone_color
+from hairline.marks import STATIC_ID, single_color
 from hairline.numbers import format_number, significant_places, word
 from hairline.settings import current_settings
 from hairline.stats.tests import fit_band, linear_fit, pearson
@@ -93,10 +94,18 @@ def scatter(data: pd.DataFrame, x: str, y: str, by: str | None = None, *, title:
     the ramp `colors` and keyed in the legend row, the fit on top; for clouds too dense to read point by point. It
     counts every point together, so it takes no `by`.
 
-    `columns` is the old name of `panel_columns`; it still works until hairline 0.7, with a warning."""
+    `columns` is the old name of `panel_columns`; it still works until hairline 0.7, with a warning.
+
+    Example::
+
+        patients = pd.DataFrame({"sofa": [3, 5, 8, 11, 6, 9], "lactate": [1.2, 1.9, 3.4, 5.1, 2.4, 3.0]})
+        hl.scatter(patients, "sofa", "lactate", fit="linear", y_title="Lactate (mmol/L)")
+    """
     columns = deprecations.renamed("scatter", "columns", "panel_columns", columns, panel_columns)
     check_columns(data, [x, y, by, color_by, facet])
     check_numeric(data, [y], "scatter")
+    if percent:
+        warn_percent(data, [y], "scatter")
     check_finite(data, x, "scatter")
     if fit not in ("linear", None):
         raise ValueError(f"hairline: scatter: fit {fit!r} must be 'linear' or None")
@@ -113,7 +122,7 @@ def scatter(data: pd.DataFrame, x: str, y: str, by: str | None = None, *, title:
     groups = groups_of(rows, by, order, "scatter")
     every = pd.concat([group for _, group in groups])[y].to_numpy(dtype=float)
     limits = clip_limits(every, clip, "scatter")
-    note = clip_caption(every, limits, clip_stats, locale) if clip is not None else None
+    note = clip_caption(every, limits, clip, clip_stats, locale, percent)
     rows = pd.concat([group for _, group in groups])
     panels = groups_of(rows, facet, None, "scatter") if facet else [(None, rows)]
     across = columns or (min(len(panels), 2) if facet else 1)
@@ -123,6 +132,8 @@ def scatter(data: pd.DataFrame, x: str, y: str, by: str | None = None, *, title:
     names = [name for name, _ in groups]
     palette, coarse = series_colors(names, rows, by, color_by, colors, dimension, "scatter",
                                     highlight) if by else ({}, {})
+    if not by and bins is None:
+        palette = {names[0]: single_color(colors, "scatter")}
     fits = []
     hexagons = density_cells(panels, x, y, limits, bins, colors, across) if bins is not None else None
     for index, (panel, panel_rows) in enumerate(panels):
@@ -160,7 +171,7 @@ def draw_points(ax, rows: pd.DataFrame, x: str, y: str, by: str | None, names: l
         group = rows[rows[by].astype(str) == name] if by else rows
         shown = group[group[y].between(*limits)]
         # Limits end on a break, so a point at the limit would be cut in half by the panel's edge.
-        ax.scatter(shown[x], shown[y], color=palette[name] if by else lone_color(),
+        ax.scatter(shown[x], shown[y], color=palette[name],
                    label=coarse[name] if by else "_nolegend_", clip_on=False)
 
 

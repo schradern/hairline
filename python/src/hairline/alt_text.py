@@ -10,10 +10,11 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from hairline.numbers import format_number, locale_symbols, word
+from hairline.numbers import format_number, locale_symbols, snap_noise, word
 from hairline.tokens import load_tokens
 
-# Values equal to this many decimals are a tie: shares divided in Python and R may differ in their last bits.
+# Lengths, distances and counts equal to this many decimals are a tie: divided in Python and R they may differ in their
+# last bits. Values of the data, which may be tiny, tie by snap_noise().
 TIE_DIGITS = 9
 
 
@@ -40,7 +41,7 @@ def extremes(entries: Sequence[tuple[str, float, str]], locale: str | None, word
     """The highest and lowest of (name, value, value as written) in reading order, ties named together; one value
     on its own, or every value when they are all the same, in `words` with any further `fields`. Missing values
     are left out."""
-    known = [(name, round(value, TIE_DIGITS), text) for name, value, text in entries if math.isfinite(value)]
+    known = [(name, snap_noise(value), text) for name, value, text in entries if math.isfinite(value)]
     both, one, same = words
     if not known:
         return ""
@@ -60,7 +61,7 @@ def grid_extremes(grid: np.ndarray, tips: dict, titles: dict[str, str], locale: 
     reading row by row."""
     known = np.isfinite(grid)
     high, low = float(np.max(grid[known])), float(np.min(grid[known]))
-    if round(high, TIE_DIGITS) == round(low, TIE_DIGITS):
+    if snap_noise(high) == snap_noise(low):
         row, column = np.argwhere(known)[0]
         return word("all_same", locale, value=tips["z"][row][column])
 

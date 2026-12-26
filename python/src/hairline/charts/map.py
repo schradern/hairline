@@ -10,15 +10,24 @@ from collections.abc import Mapping, Sequence
 import pandas as pd
 
 from hairline.alt_text import described, named
+from hairline.charts.common import with_caption
 from hairline.charts.diagrams_alt import largest
 from hairline.charts.map_geometry import map_drawing
 from hairline.charts.map_projection import circle
 from hairline.charts.map_shapes import contains, read_collection, regions_from
-from hairline.charts.map_spec import base_parts, isochrone_parts, mark_parts, region_groups, ring_parts, route_parts
+from hairline.charts.map_spec import (
+    base_parts,
+    isochrone_parts,
+    mark_parts,
+    places_missing,
+    region_groups,
+    ring_parts,
+    route_parts,
+)
 from hairline.drawing import fit_height
 from hairline.figure import HairlineFigure, figure
 from hairline.marks import lone_color
-from hairline.numbers import auto_digits, format_number, word
+from hairline.numbers import format_number, given_places, word
 from hairline.settings import current_settings
 from hairline.tokens import load_tokens
 
@@ -72,7 +81,8 @@ def map_spec(regions: object = "germany_states", *, points: pd.DataFrame | None 
     region_colors = region_groups(shapes, region_group, colors)
     spec = {"regions": shapes, "region_colors": region_colors,
             "attribution": attribution, "center": center, "center_name": center_name, "kind": kind,
-            "marks": marks, "groups": groups, "rings": ring_parts(rings, speed), "route_color": lone_color(),
+            "marks": marks, "missing": places_missing(points, columns), "groups": groups,
+            "rings": ring_parts(rings, speed), "route_color": lone_color(),
             "routes": route_parts(routes, columns, center, speed, center_name),
             "isochrones": isochrone_parts(isochrones, isochrone_minutes, load_tokens()["map"]["isochrone_ramp"]),
             "bases": served, "reach": float(reach) if reach is not None and served else None, "areas": areas}
@@ -85,23 +95,21 @@ def map_description(spec: dict, locale: str) -> str:
     """'Map. Largest: Kassel (1,234). Rings at 25, 50 and 100 km around Christoph 7.'"""
     findings = []
     if spec["marks"] and spec["kind"] != "dot":
-        digits = auto_digits([mark["value"] for mark in spec["marks"]])
+        digits = spec["marks"][0]["digits"]
         findings.append(word("map_largest", locale, items=largest([(mark["name"], mark["value"])
                                                                    for mark in spec["marks"]], digits, locale)))
     if spec["rings"]:
         radii = [ring["radius"] for ring in spec["rings"]]
-        distances = named([format_number(radius, auto_digits(radii), locale) for radius in radii], locale)
+        distances = named([format_number(radius, given_places(radius), locale) for radius in radii], locale)
         findings.append(word("map_rings", locale, distances=distances,
                              center=spec["center_name"] or word("map_base", locale)))
     return described("kind_map", " ".join(findings), locale)
 
 
-def attributed(caption: str | None, attribution: str | None) -> str | None:
-    """The caption with the bundled boundaries' source after it."""
-    if attribution is None:
-        return caption
-    note = word("map_attribution", None, source=attribution)
-    return f"{caption} {note}" if caption else note
+def attributed(caption: str | None, spec: dict) -> str | None:
+    """The caption, the places without a value, and the bundled boundaries' source."""
+    source = spec["attribution"]
+    return with_caption(caption, spec["missing"], word("map_attribution", None, source=source) if source else None)
 
 
 def map_legend(spec: dict) -> list[tuple[str, str, str]]:
@@ -123,13 +131,19 @@ def map(regions: object = "germany_states", *, points: pd.DataFrame | None = Non
     """A map: boundaries, reach rings (km) and flight routes from a base at `center`, the areas several `bases`
     serve (within `reach` km in one colour, or by nearest base in a colour per `by` group), driving-time areas, and
     circles, bars or donuts on `points`; `region_group` colours boundaries by a property (a district's hospital).
-    See the guide (docs/guide/map.md) for every option."""
+    See the guide (docs/guide/map.md) for every option.
+
+    Example::
+
+        hospitals = pd.DataFrame({"name": ["Göttingen", "Fulda"], "lon": [9.92, 9.68], "lat": [51.54, 50.56]})
+        hl.map(routes=hospitals, center=(9.48, 51.31), center_name="Base", rings=[25, 50, 100])
+    """
     columns = {"lon": lon, "lat": lat, "name": name, "value": value, "previous": previous, "group": group}
     spec = map_spec(regions, points=points, columns=columns, kind=kind, period=period, center=center,
                     center_name=center_name, rings=rings, speed=speed, routes=routes, isochrones=isochrones,
                     isochrone_minutes=isochrone_minutes, region_name=region_name, colors=colors, bases=bases, by=by,
                     reach=reach, region_group=region_group)
-    result = figure(title or word("kind_map"), subtitle=subtitle, caption=attributed(caption, spec["attribution"]),
+    result = figure(title or word("kind_map"), subtitle=subtitle, caption=attributed(caption, spec),
                     size=size)
     items = map_legend(spec)
     if items:

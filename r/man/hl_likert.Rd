@@ -34,7 +34,8 @@ hl_likert(
 
 \item{item, rating}{Columns: the statement and its rating.}
 
-\item{levels}{The scale's levels; by default the ratings found.}
+\item{levels}{Every level of the scale. Without it the scale runs from the lowest to the highest rating found, with
+a warning naming it: a level at an end that nobody chose is then missing.}
 
 \item{split}{Where the scale divides; by default its middle (the middle level of an odd scale is centred).}
 

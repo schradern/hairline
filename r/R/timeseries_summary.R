@@ -11,11 +11,12 @@ timeseries_summary <- function(summary) {
 
 # Per panel and x, in order: the centre and the interval's ends (NaN where an SD or CI has one value only).
 summary_series <- function(data, marks) {
+  shares <- are_shares(data$.y)
   present <- data[!is.na(data$.y), , drop = FALSE]
   keys <- unique(present[order(present$.group, present$.x), c(".group", ".x")])
   rows <- lapply(seq_len(nrow(keys)), function(index) {
     values <- present$.y[present$.group == keys$.group[index] & present$.x == keys$.x[index]]
-    found <- summary_values(values)
+    found <- summary_values(values, shares = shares)
     ends <- if (is.null(marks$interval)) c(NaN, NaN) else interval_of(found, marks$interval)
     data.frame(.group = keys$.group[index], .x = keys$.x[index], .centre = found[[marks$centre]], .low = ends[1],
                .high = ends[2])
@@ -55,13 +56,17 @@ summary_series_legend <- function(marks) {
   items
 }
 
-# A panel's key numbers: any shared measure (stats =) and the share at or above `threshold`.
-panel_stats <- function(values, stats, percent, threshold, share_label) {
+# A panel's key numbers: any shared measure (stats =) and the share at or above `threshold`, in the decimals `every`
+# value of the chart sets, so its panels read alike.
+panel_stats <- function(values, stats, percent, threshold, share_label, shares = FALSE, digits = NULL,
+                        every = values) {
   names <- as_names(stats, "timeseries", "stats", timeseries_stats)
+  every <- as.numeric(every[!is.na(every)])
   values <- as.numeric(values[!is.na(values)])
   measures <- setdiff(names, "share_above")
   found <- if (length(values)) {
-    stats::setNames(stat_pairs(values, measures, measure_numbers(values, percent, NULL)), measures)
+    numbers <- measure_numbers(every, percent, digits)
+    stats::setNames(stat_pairs(values, measures, numbers, shares = shares), measures)
   } else {
     stats::setNames(lapply(measures, function(name) c(stat_label(name), "\u2013")), measures)
   }

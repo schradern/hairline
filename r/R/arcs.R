@@ -23,7 +23,7 @@ arcs_spec <- function(data, source, target, value = NULL, order = NULL, key_titl
   for (key in names(totals)[totals > 0]) {
     rows <- which(keys == key)
     links[[length(links) + 1]] <- list(source = low[rows[1]], target = high[rows[1]], value = totals[[key]],
-                                       value_text = hl_format_number(totals[[key]], digits),
+                                       value_text = amount_text(totals[[key]], digits),
                                        pair = arcs_pair_text(first[rows], second[rows]))
   }
   list(nodes = as.list(names), links = links, color = lone_colour(), key = arcs_key(values, digits), key_title = title)
@@ -36,12 +36,13 @@ arcs_pair_text <- function(first, second) {
   paste(directions$first[1], if (nrow(directions) > 1) "\u2194" else "\u2192", directions$second[1])
 }
 
-# Key widths for the largest link, half of it and the smallest, each once and above zero, in the data's decimals.
+# Key widths for the largest link, half of it and the smallest, each once and above zero, in the data's decimals (half
+# of a largest link of 1 is 0.5, not 0).
 arcs_key <- function(values, digits) {
-  # round() halves to even in R, as Python's round() does
-  shown <- sort(unique(c(max(values), round(max(values) / 2, digits), min(values))))
+  half <- as.numeric(fixed_text(max(values) / 2, digits))
+  shown <- sort(unique(c(max(values), half, min(values))))
   shown <- shown[shown > 0]
-  lapply(shown, function(amount) list(value = amount, text = hl_format_number(amount, digits)))
+  lapply(shown, function(amount) list(value = amount, text = amount_text(amount, digits)))
 }
 
 arc_stroke <- function(value, largest, style, rules) {
@@ -155,9 +156,11 @@ hl_arcs <- function(data, source, target, value = NULL, title = NULL, subtitle =
                     key_title = NULL) {
   spec <- arcs_spec(data, source, target, value, order, key_title)
   label <- if (is.null(value)) word("count_column") else humanise(value)
+  missing <- if (!is.null(value)) flows_missing(data, c(source, target), value)
   plot <- ggplot2::ggplot() + ggplot2::geom_blank() +
     ggplot2::labs(title = title %||% titled("from_to", value = label, source = joined(source), target = joined(target)),
-                  subtitle = subtitle, caption = caption, x = NULL, y = NULL) + theme_hairline(axes = FALSE)
+                  subtitle = subtitle, caption = with_caption(caption, missing), x = NULL, y = NULL) +
+    theme_hairline(axes = FALSE)
   plot@meta$hairline_drawing <- function(box, measure, style) arcs_drawing(spec, box, measure, style)
   plot@meta$hairline_fit_height <- TRUE
   plot@meta$hairline_description <- arcs_description(spec)

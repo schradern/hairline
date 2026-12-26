@@ -74,6 +74,11 @@ reserved_colours <- function(dimension) {
 # poles. As Python's ordered_colors().
 ordered_colours <- function(names, ramp_name) {
   names <- unique(as.character(names))
+  if (startsWith(ramp_name, "#") && is_colour(ramp_name)) {
+    stop(sprintf(paste("hairline: colors gives one colour, '%s', for the groups %s; give each its own (c(name =",
+                       "colour)) or name a ramp such as 'blues'"), ramp_name, paste(names, collapse = ", ")),
+         call. = FALSE)
+  }
   if (ramp_kind(ramp_name) == "diverging") return(stats::setNames(hl_ramp(ramp_name, length(names)), names))
   stats::setNames(hl_ramp(ramp_name, length(names) + 2)[-(1:2)], names)
 }
@@ -81,12 +86,19 @@ ordered_colours <- function(names, ramp_name) {
 # A chart's own colours are ones the device can draw; a misspelt one is named here, not deep in a drawing.
 check_colours <- function(colours) {
   for (name in names(colours)) {
-    known <- tryCatch(is.matrix(grDevices::col2rgb(colours[[name]])), error = function(error) FALSE)
-    if (!known) {
+    if (!is_colour(colours[[name]])) {
       stop(sprintf("hairline: colors gives '%s' the colour '%s', which is not a colour; use a hex code such as %s",
                    name, colours[[name]], "'#0a6ddd' or a colour name"), call. = FALSE)
     }
   }
+}
+
+# Colours of which none names a group here do nothing (a name spelt otherwise); some may, since one mapping can serve
+# several charts.
+warn_unmatched <- function(override, names) {
+  if (!length(override) || !length(names) || any(names(override) %in% as.character(names))) return(invisible())
+  warning(sprintf("hairline: colors names %s, none of which is a group here (%s), so it changes nothing",
+                  paste(names(override), collapse = ", "), paste(names, collapse = ", ")), call. = FALSE)
 }
 
 # The colours of one chart's groups; names seen for the first time are remembered for later charts, a chart's own
@@ -99,6 +111,7 @@ colours_for <- function(names, colors = NULL, dimension = NULL) {
   if (is.character(colors) && length(colors) == 1 && is.null(names(colors))) colors <- ordered_colours(names, colors)
   override <- if (length(colors)) stats::setNames(tolower(unname(colors)), names(colors)) else character()
   check_colours(override)
+  warn_unmatched(override, names)
   mapping <- chart_colours(settings$palette, settings$palette_label, state$fixed, state$auto, override,
                            as.character(names), reserved_colours(dimension), dimension)
   fresh <- setdiff(names(mapping), c(names(override), names(state$fixed), names(state$auto)))

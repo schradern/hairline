@@ -7,11 +7,12 @@ decimals_for <- function(step) {
 }
 
 # Locale labels with the decimals the step needs; numbers from 10^9 on in one short-scale unit for the whole axis
-# (0, 0.5 tn, 1 tn), so that thirteen digits never crowd an axis.
-axis_labels <- function(percent) {
+# (0, 0.5 tn, 1 tn), so that thirteen digits never crowd an axis. Years are written as years: 2024.
+axis_labels <- function(percent, years = FALSE) {
   function(breaks) {
     values <- breaks[is.finite(breaks)]
     if (length(values) == 0) return(character())
+    if (years) return(ifelse(is.finite(breaks), sprintf("%.0f", breaks), NA_character_))
     step <- if (length(values) > 1) values[2] - values[1] else 1
     unit <- if (percent) NULL else number_unit(values)
     digits <- decimals_for(step * (if (percent) 100 else 1) / (unit$scale %||% 1))
@@ -36,18 +37,33 @@ check_axis_digits <- function(digits) {
   digits
 }
 
-hairline_position_scale <- function(aesthetic, percent, target, digits, ..., margin = 0, whole = FALSE) {
+hairline_position_scale <- function(aesthetic, percent, target, digits, ..., margin = 0, whole = FALSE, years = FALSE) {
   check_axis_digits(digits)
   constructor <- if (aesthetic == "y") ggplot2::scale_y_continuous else ggplot2::scale_x_continuous
   resolved <- target %||% 5
   usable <- function(limits) length(limits) == 2 && all(is.finite(limits))
   breaks <- function(limits) if (usable(limits)) nice_breaks(limits[1], limits[2], resolved, whole) else NULL
   limits <- function(limits) if (usable(limits)) axis_limits(limits[1], limits[2], breaks(limits), margin) else limits
-  scale <- constructor(breaks = breaks, limits = limits, labels = axis_labels(percent),
-                       expand = ggplot2::expansion(0, 0), ...)
+  own <- list(breaks = breaks, limits = limits, labels = axis_labels(percent, years),
+              expand = ggplot2::expansion(0, 0))
+  scale <- do.call(constructor, given_scale_arguments(own, list(...), resolved, whole))
   scale$hairline <- list(percent = percent, digits = digits, target_given = !is.null(target), target = target,
-                         margin = margin, whole = whole, arguments = list(...))
+                         margin = margin, whole = whole, years = years, arguments = list(...))
   scale
+}
+
+# Hairline's scale arguments with the user's own in their place. Limits given as two numbers are kept to the letter,
+# with the round values inside them as breaks.
+given_scale_arguments <- function(own, given, target, whole) {
+  limits <- given$limits
+  if (is.numeric(limits) && length(limits) == 2 && all(is.finite(limits)) && is.null(given$breaks)) {
+    found <- nice_breaks(min(limits), max(limits), target, whole)
+    own$breaks <- found[found >= min(limits) - 1e-9 & found <= max(limits) + 1e-9]
+  }
+  # Marks that pass the given limits are cut at the plot's edge, not dropped, as Python's set_ylim() does.
+  if (!is.null(limits)) own$oob <- function(values, ...) values
+  own[names(given)] <- NULL
+  c(own, given)
 }
 
 row_target <- function(rows) if (rows == 1) 5 else if (rows == 2) 4 else 3
@@ -63,7 +79,8 @@ row_target <- function(rows) if (rows == 1) 5 else if (rows == 2) 4 else 3
 #' @param digits Decimals of the values a reader looks up (tooltips of interactive output), so that 89.6 %
 #'   never reads as 90 % next to a 90 % target; `NULL` follows the shared digits rule. Axis labels keep their own
 #'   decimals, set by the step between breaks.
-#' @param ... Passed to [ggplot2::scale_y_continuous()] or [ggplot2::scale_x_continuous()].
+#' @param ... Passed to [ggplot2::scale_y_continuous()] or [ggplot2::scale_x_continuous()], in place of hairline's own
+#'   values where you give them: `limits = c(0, 100)` fixes the axis, `breaks =` and `labels =` set its ticks.
 #' @return A ggplot2 scale.
 #' @examples
 #' shares <- data.frame(unit = c("A", "B", "C"), share = c(0.42, 0.65, 0.81))
@@ -81,11 +98,52 @@ scale_x_hairline <- function(percent = FALSE, target = NULL, digits = NULL, ...)
   hairline_position_scale("x", percent, target, digits, ...)
 }
 
-is_date_scale <- function(scale) inherits(scale, "ScaleContinuousDate") && !is.null(scale$range$range)
+is_date_scale <- function(scale) {
+  inherits(scale, c("ScaleContinuousDate", "ScaleContinuousDatetime")) && !is.null(scale$range$range)
+}
 
 hairline_date_scale <- function() {
-  breaks <- function(limits) if (length(limits) == 2 && all(is.finite(limits))) month_breaks(limits[1], limits[2])
-  ggplot2::scale_x_date(breaks = breaks, labels = function(days) month_label(days), expand = ggplot2::expansion(0, 0))
+  breaks <- function(limits) {
+    if (length(limits) != 2 || !all(is.finite(limits))) return(NULL)
+    range <- as.numeric(limits) * 86400
+    as.Date(date_breaks(range[1], range[2], daily = TRUE) / 86400, origin = "1970-01-01")
+  }
+  ggplot2::scale_x_date(breaks = breaks, labels = function(days) date_labels(as.numeric(days) * 86400),
+                        expand = ggplot2::expansion(0, 0))
+}
+
+# The same for points in time, in the data's own zone: a clock reading there is taken for one in UTC and back.
+hairline_time_scale <- function(zone, daily) {
+  zone <- if (length(zone) && nzchar(zone[1])) zone[1] else "UTC"
+  to_clock <- function(times) {
+    round(as.numeric(as.POSIXct(format(as.POSIXct(times, tz = zone), "%Y-%m-%d %H:%M:%S", tz = zone), tz = "UTC")))
+  }
+  from_clock <- function(seconds) as.POSIXct(format(as_clock(seconds), "%Y-%m-%d %H:%M:%S"), tz = zone)
+  breaks <- function(limits) {
+    if (length(limits) != 2 || !all(is.finite(limits))) return(NULL)
+    range <- to_clock(limits)
+    from_clock(date_breaks(range[1], range[2], daily))
+  }
+  labels <- function(times) {
+    found <- rep(NA_character_, length(times))
+    found[!is.na(times)] <- date_labels(to_clock(times[!is.na(times)]))
+    found
+  }
+  ggplot2::scale_x_datetime(breaks = breaks, labels = labels, timezone = zone, expand = ggplot2::expansion(0, 0))
+}
+
+# The x values the plot's lines and points are drawn at.
+drawn_x_values <- function(built) {
+  marks <- vapply(built@plot@layers, function(layer) inherits(layer$geom, c("GeomPath", "GeomPoint")), logical(1))
+  unlist(lapply(built@data[marks], function(layer) as.numeric(layer$x)), use.names = FALSE)
+}
+
+default_date_scale <- function(built) {
+  scale <- built@layout$panel_scales_x[[1]]
+  if (inherits(scale, "ScaleContinuousDate")) return(hairline_date_scale())
+  zone <- scale$timezone
+  times <- as.POSIXct(drawn_x_values(built), origin = "1970-01-01", tz = zone %||% "UTC")
+  hairline_time_scale(zone, length(times) > 0 && all(format(times[!is.na(times)], "%H:%M:%S") == "00:00:00"))
 }
 
 is_plain_continuous <- function(scale) {
@@ -101,7 +159,8 @@ adjusted_scale <- function(plot, aesthetic, target, margin) {
   wanted <- if (scale$hairline$target_given) scale$hairline$target else target
   if (identical(wanted, scale$hairline$target %||% 5) && margin == scale$hairline$margin) return(NULL)
   do.call(hairline_position_scale, c(list(aesthetic, scale$hairline$percent, wanted, scale$hairline$digits),
-                                     scale$hairline$arguments, list(margin = margin, whole = scale$hairline$whole)))
+                                     scale$hairline$arguments, list(margin = margin, whole = scale$hairline$whole,
+                                                                    years = isTRUE(scale$hairline$years))))
 }
 
 # The share of an axis the largest mark's half-size takes on the least plot height: points (their radius) and censor
@@ -124,13 +183,15 @@ default_position_scales <- function(plot, built) {
   } else if (!is.null(replacement <- adjusted_scale(plot, "y", row_target(rows), margin))) {
     scales[[length(scales) + 1]] <- replacement
   }
-  columns <- fitting_target(plot, built, row_target(max(built@layout$layout$COL)), margin)
+  years <- is_plain_continuous(built@layout$panel_scales_x[[1]]) && are_years(drawn_x_values(built))
+  columns <- fitting_target(plot, built, row_target(max(built@layout$layout$COL)), margin, years)
   if (!plot@scales$has_scale("x") && is_plain_continuous(built@layout$panel_scales_x[[1]])) {
-    scales[[length(scales) + 1]] <- hairline_position_scale("x", FALSE, columns, NULL, margin = margin)
+    scales[[length(scales) + 1]] <- hairline_position_scale("x", FALSE, columns, NULL, margin = margin, whole = years,
+                                                              years = years)
   } else if (!is.null(replacement <- adjusted_scale(plot, "x", columns, margin))) {
     scales[[length(scales) + 1]] <- replacement
   } else if (!plot@scales$has_scale("x") && is_date_scale(built@layout$panel_scales_x[[1]])) {
-    scales[[length(scales) + 1]] <- hairline_date_scale()
+    scales[[length(scales) + 1]] <- default_date_scale(built)
   }
   scales
 }
@@ -166,7 +227,7 @@ labels_fit <- function(breaks, labels, limits, width, settings) {
 
 # The largest tick target for the x axis, from the panel grid's down to three, whose labels stand apart on the plot's
 # estimated width. As Python's fitting_target().
-fitting_target <- function(plot, built, target, margin) {
+fitting_target <- function(plot, built, target, margin, years = FALSE) {
   scale <- built@layout$panel_scales_x[[1]]
   range <- if (is_plain_continuous(scale)) scale$range$range else NULL
   if (is.null(range) || !all(is.finite(range)) || grDevices::dev.cur() == 1) return(target)
@@ -175,10 +236,11 @@ fitting_target <- function(plot, built, target, margin) {
   settings <- plot@meta$hairline_settings %||% hl_settings()
   width <- estimated_plot_width(built, settings)
   percent <- isTRUE(given$percent)
-  whole <- isTRUE(given$whole)
+  years <- years && is.null(given)
+  whole <- isTRUE(given$whole) || years
   for (candidate in seq(target, 3)) {
     breaks <- nice_breaks(range[1], range[2], candidate, whole)
-    labels <- axis_labels(percent)(breaks)
+    labels <- axis_labels(percent, years)(breaks)
     if (labels_fit(breaks, labels, axis_limits(range[1], range[2], breaks, margin), width, settings)) {
       return(candidate)
     }
@@ -192,8 +254,12 @@ fitting_target <- function(plot, built, target, margin) {
 wrapped_names_scale <- function(plot, built) {
   params <- built@layout$panel_params[[1]]$x
   if (is.null(params) || grDevices::dev.cur() == 1 || !plot@scales$has_scale("x")) return(NULL)
+  # Hairline's own number scale holds no names, though its labels may have letters ("2 bn").
+  own <- plot@scales$get_scales("x")$hairline
+  if (!is.null(own$margin) && is.null(own$arguments$labels)) return(NULL)
   labels <- tryCatch(as.character(params$get_labels()), error = function(error) character())
-  if (!length(labels) || !any(grepl("[[:alpha:]]", labels)) || inherits(params$scale, "ScaleContinuousDate")) {
+  dated <- inherits(params$scale, c("ScaleContinuousDate", "ScaleContinuousDatetime"))
+  if (!length(labels) || !any(grepl("[[:alpha:]]", labels)) || dated) {
     return(NULL)
   }
   settings <- plot@meta$hairline_settings %||% hl_settings()

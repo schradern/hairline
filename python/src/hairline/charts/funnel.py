@@ -91,7 +91,13 @@ def funnel_spec(data: pd.DataFrame, estimate: str, se: str, *, ratio: bool = Tru
 def funnel(data: pd.DataFrame, estimate: str, se: str, *, title: str | None = None, subtitle: str | None = None,
            caption: str | None = None, ratio: bool = True, pooled: float | None = None, x_title: str | None = None,
            size: str = "onehalf") -> HairlineFigure:
-    """Funnel plot with the pooled estimate and Egger's test for small-study effects as key numbers."""
+    """Funnel plot with the pooled estimate and Egger's test for small-study effects as key numbers.
+
+    Example::
+
+        trials = pd.DataFrame({"estimate": [0.82, 0.95, 0.70], "se": [0.16, 0.10, 0.31]})
+        hl.funnel(trials, "estimate", "se")
+    """
     spec = funnel_spec(data, estimate, se, ratio=ratio, pooled=pooled, x_title=x_title)
     locale = current_settings().locale
     result = figure(title or titled("funnel", estimate=lowered(spec["x_title"])), subtitle=subtitle, caption=caption,

@@ -113,7 +113,8 @@ hl_partition <- function(data, levels, value = NULL, title = NULL, subtitle = NU
     list(kind = "square", colour = segment$color, label = segment$name)
   })
   plot <- ggplot2::ggplot() + ggplot2::geom_blank() +
-    ggplot2::labs(title = title, subtitle = subtitle, caption = caption, x = NULL, y = NULL) +
+    ggplot2::labs(title = title, subtitle = subtitle,
+                  caption = with_caption(caption, slices_missing(data, levels, value)), x = NULL, y = NULL) +
     theme_hairline(axes = FALSE) + hl_legend(items)
   plot@meta$hairline_drawing <- function(box, measure, style) partition_drawing(spec, box, measure, style)
   plot@meta$hairline_fit_height <- TRUE

@@ -8,7 +8,7 @@ from hairline.charts.donut_geometry import Measure, baseline_for, line_height, t
 from hairline.charts.forest_geometry import axis_shapes, fitted_axis, x_scale
 from hairline.charts.spread_geometry import axis_title_shape, heading_shapes, pair_texts, section_lines, spread_layout
 from hairline.layout.geometry import Box
-from hairline.numbers import format_percent
+from hairline.numbers import share_text
 from hairline.tokens import load_tokens
 
 
@@ -42,7 +42,7 @@ def row_bars(row: dict, bins: list[dict], centre: float, line: float, scale, sty
                                                      [right, centre + half], [left, centre + half]],
                        "fill": entry["color"], "edge": style["neutral"]["surface"], "edge_width": rules["gap_pt"],
                        "role": "bar", "series": entry["name"],
-                       "tip": f"{row['name']}: {entry['name']}, {format_percent(share / 100, 0)}",
+                       "tip": f"{row['name']}: {entry['name']}, {share_text(share / 100)}",
                        "tip_at": [(left + right) / 2, centre - half]})
     return shapes
 

@@ -15,6 +15,11 @@ test_that("Welch matches t.test and the shift its rank interval", {
   expect_equal(c(found$estimate, found$low, found$high, found$p), c(2.65, 0.3, 5.2, 0.0205128205), tolerance = 1e-8)
 })
 
+test_that("groups that do not vary have no p", {
+  expect_true(is.nan(welch_difference(rep(0.1, 7), rep(0.1, 9))$p))
+  expect_true(is.nan(welch_difference(rep(0.1, 7), rep(0.3, 9))$low))
+})
+
 test_that("compare names a group or adjacent", {
   expect_null(check_compare(NULL, "A", "spread"))
   expect_error(check_compare("all", c("A", "B"), "spread"), "would need a number for every pair")
@@ -30,6 +35,30 @@ test_that("spread writes differences and names the test that follows the centre"
   spec <- spread_spec(compare_units(), "unit", "days", compare = "adjacent", summary = c("mean", "ci"))
   expect_equal(spec$rows[[1]]$pairs[[length(spec$rows[[1]]$pairs)]], c("p", "–"))
   expect_match(spec$notes[length(spec$notes)], "Welch's t-test")
+})
+
+test_that("a difference takes the decimals that show it", {
+  writer <- function(digits) function(value) hl_format_number(value, digits, "en")
+  cases <- list(list(c(0.6, 0.1, 1.2), c("0.6", "0.1", "1.2")), list(c(2.4, 1.1, 3.6), c("2", "1", "4")),
+                list(c(1, 0, 1), c("1", "0", "1")), list(c(0.6, 0.04, 1.2), c("0.60", "0.04", "1.20")),
+                list(c(0.6, 0.0004, 1.2), c("0.6", "0.0", "1.2")), list(c(5.3, 5.1, 12), c("5.3", "5.1", "12.0")),
+                list(c(-0.6, -1.2, -0.1), c("\u22120.6", "\u22121.2", "\u22120.1")))
+  for (case in cases) {
+    expect_equal(interval_texts(case[[1]], writer(0), writer), case[[2]])
+    expect_equal(interval_texts(case[[1]], writer(0)), vapply(case[[1]], writer(0), character(1)))
+  }
+})
+
+test_that("a difference keeps the decimals a reader set", {
+  # Ages from 40 to 80 read whole; 0.8 years more in a large group would read 1 [0; 1].
+  ages <- seq(40.2, 79.9, length.out = 3200)
+  data <- data.frame(arm = rep(c("A", "B"), each = 3200), age = c(ages, ages + 0.8))
+  shown <- function(digits) {
+    spec <- spread_spec(data, "arm", "age", compare = "A", summary = c("mean", "ci"), stats = "mean", digits = digits)
+    vapply(spec$rows[[2]]$pairs[1:2], `[[`, character(1), 2)
+  }
+  expect_equal(shown(NULL), c("61", "0.8 [0.2; 1.4]"))
+  expect_equal(shown(0), c("61", "1 [0; 1]"))
 })
 
 test_that("comparisons on raincloud, ridgeline and dot plot stay clear", {

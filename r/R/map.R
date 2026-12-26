@@ -59,7 +59,8 @@ map_spec <- function(regions = "germany_states", points = NULL, columns, kind = 
                            region_group, colors)
   spec <- list(regions = grouped$regions, region_colors = grouped$colors,
                attribution = read$attribution, center = center, center_name = center_name, kind = marks$kind,
-               marks = marks$marks, groups = marks$groups, rings = ring_parts(rings, speed),
+               marks = marks$marks, missing = places_missing(points, columns), groups = marks$groups,
+               rings = ring_parts(rings, speed),
                route_color = lone_colour(), routes = route_parts(routes, columns, center, speed, center_name),
                isochrones = isochrone_parts(isochrones, isochrone_minutes, hl_tokens()$map$isochrone_ramp),
                bases = served$bases, reach = if (!is.null(reach) && length(served$bases)) as.numeric(reach) else NULL,
@@ -75,20 +76,20 @@ map_description <- function(spec) {
   if (length(spec$marks) && spec$kind != "dot") {
     values <- vapply(spec$marks, `[[`, numeric(1), "value")
     names <- vapply(spec$marks, `[[`, character(1), "name")
-    findings <- c(findings, word("map_largest", items = alt_largest(names, values, auto_digits(values))))
+    findings <- c(findings, word("map_largest", items = alt_largest(names, values, spec$marks[[1]]$digits)))
   }
   if (length(spec$rings)) {
     radii <- vapply(spec$rings, `[[`, numeric(1), "radius")
-    distances <- alt_named(vapply(radii, hl_format_number, character(1), digits = auto_digits(radii)))
+    distances <- alt_named(vapply(radii, function(radius) hl_format_number(radius, given_places(radius)), ""))
     findings <- c(findings, word("map_rings", distances = distances, center = spec$center_name %||% word("map_base")))
   }
   alt_described("kind_map", paste(findings, collapse = " "))
 }
 
-map_attributed <- function(caption, attribution) {
-  if (is.null(attribution)) return(caption)
-  note <- word("map_attribution", source = attribution)
-  if (is.null(caption)) note else paste(caption, note)
+# The caption, the places without a value, and the bundled boundaries' source.
+map_attributed <- function(caption, spec) {
+  with_caption(caption, c(spec$missing,
+                          if (!is.null(spec$attribution)) word("map_attribution", source = spec$attribution)))
 }
 
 map_legend <- function(spec) {
@@ -139,12 +140,13 @@ hl_map <- function(regions = "germany_states", points = NULL, lon = "lon", lat =
                    rings = NULL, speed = NULL, routes = NULL, isochrones = NULL, isochrone_minutes = "minutes",
                    region_name = "name", colors = NULL, bases = NULL, by = NULL, reach = NULL,
                    region_group = NULL, title = NULL, subtitle = NULL, caption = NULL) {
+  hairline_state$crowded_labels <- NULL
   columns <- list(lon = lon, lat = lat, name = name, value = value, previous = previous, group = group)
   spec <- map_spec(regions, points, columns, kind, period, center, center_name, rings, speed, routes, isochrones,
                    isochrone_minutes, region_name, colors, bases, by, reach, region_group)
   plot <- ggplot2::ggplot() + ggplot2::geom_blank() +
     ggplot2::labs(title = title %||% word("kind_map"), subtitle = subtitle,
-                  caption = map_attributed(caption, spec$attribution), x = NULL, y = NULL) +
+                  caption = map_attributed(caption, spec), x = NULL, y = NULL) +
     theme_hairline(axes = FALSE)
   items <- map_legend(spec)
   if (length(items)) plot <- plot + hl_legend(items)

@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from hairline.numbers import auto_digits, format_number
+from hairline.numbers import auto_digits, format_number, places_showing
 
 
 def anchor(shape: dict) -> list[float]:
@@ -27,6 +27,7 @@ def tip_measures(marks, stats) -> tuple[str, ...]:
     return tuple(dict.fromkeys([*marks, *stats, "n"]))
 
 
-def amount_text(value: float) -> str:
-    """An amount with the shared digits rule (whole numbers whole)."""
-    return format_number(value, auto_digits([value]))
+def amount_text(value: float, digits: int | None = None) -> str:
+    """An amount in the chart's own decimals (`digits`), or those the shared rule gives it alone; one that would read
+    as zero keeps the decimals that show it."""
+    return format_number(value, auto_digits([value]) if digits is None else places_showing(value, digits))

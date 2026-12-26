@@ -81,7 +81,12 @@ def venn(data: Mapping[str, Iterable] | pd.DataFrame, columns: Sequence[str] | N
          title: str | None = None, subtitle: str | None = None, caption: str | None = None,
          colors: Mapping[str, str] | None = None, proportional: bool = False, size: str = "onehalf") -> HairlineFigure:
     """Overlap of two or three sets: named sets ({name: members}) or membership columns (one row per member;
-    `columns` names them, by default every column of the table)."""
+    `columns` names them, by default every column of the table).
+
+    Example::
+
+        hl.venn({"Diabetes": [1, 2, 3, 5, 8], "Hypertension": [2, 3, 4, 8, 9, 10], "Obesity": [3, 5, 9, 11]})
+    """
     if isinstance(data, pd.DataFrame) and not columns:
         columns = list(data.columns)
     spec = venn_spec(data, columns, colors=colors, proportional=proportional)

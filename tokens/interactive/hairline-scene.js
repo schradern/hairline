@@ -79,9 +79,13 @@ var hairlineSceneShapes = (function () {
       : function (v) { return [near[0], v, floor]; };
     var middle = project(edge(0)), centre = project([0, 0, floor]);
     var direction = unit([middle[0] - centre[0], middle[1] - centre[1]]), placed = placement(direction, scene);
+    // A tick at the corner the height axis stands on moves a little along its own edge, clear of its lowest number.
+    var upright = frame.zCorner, own = axis === "x" ? 0 : 1, meets = upright[1 - own] === near[1 - own];
+    var meeting = project(edge(upright[own])), inward = unit([middle[0] - meeting[0], middle[1] - meeting[1]]);
     var labels = scene.ticks[axis].map(function (tick) {
-      return label(project(edge(tick.at)), [direction[0] * gap, direction[1] * gap], tick.text, tick.width,
-        scene.text.ticks, "tick", placed);
+      var shift = meets && Math.abs(tick.at - upright[own]) <= 1e-9 ? scene.corner : 0;
+      return label(project(edge(tick.at)), [direction[0] * gap + inward[0] * shift,
+        direction[1] * gap + inward[1] * shift], tick.text, tick.width, scene.text.ticks, "tick", placed);
     });
     var title = scene.titles[axis];
     if (!title.text) { return labels; }

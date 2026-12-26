@@ -6,11 +6,16 @@ important ones get the closest places. Pure; mirrored in R's map_labels.R."""
 
 from __future__ import annotations
 
+import math
+import warnings
+from collections.abc import Sequence
+
 from hairline.charts.donut_geometry import Measure, baseline_for, line_height, text
+from hairline.numbers import listed
 
 DIRECTIONS = [(1, 0), (-1, 0), (0, -1), (0, 1), (1, -1), (1, 1), (-1, -1), (-1, 1)]
-# A round mark's edge towards a corner direction lies at cos(45°) of its radius from its centre on each axis.
-DIAGONAL = 0.7071067811865476
+# Between those, for a label no place in the eight directions keeps clear.
+FINER_DIRECTIONS = [(1, -0.5), (1, 0.5), (-1, -0.5), (-1, 0.5), (0.5, -1), (0.5, 1), (-0.5, -1), (-0.5, 1)]
 
 
 def block_size(lines: list[dict], measure: Measure, style: dict) -> tuple[float, float]:
@@ -25,7 +30,7 @@ def block_texts(lines: list[dict], left: float, top: float, width: float, align:
                  line["color"], align, line.get("weight")) for index, line in enumerate(lines)]
 
 
-def attached(point: list[float], direction: tuple[int, int], size: tuple[float, float]) -> tuple[float, float, str]:
+def attached(point: list[float], direction: tuple[float, float], size: tuple[float, float]) -> tuple[float, float, str]:
     """Left and top of a block attached at `point` on the side `direction` points to, and its text alignment."""
     width, height = size
     left = point[0] if direction[0] > 0 else point[0] - width if direction[0] < 0 else point[0] - width / 2
@@ -34,16 +39,16 @@ def attached(point: list[float], direction: tuple[int, int], size: tuple[float, 
     return left, top, align
 
 
-def reach(request: dict, direction: tuple[int, int], distance: float) -> list[float]:
+def reach(request: dict, direction: tuple[float, float], distance: float) -> list[float]:
     """The point `distance` beyond the mark's edge in `direction` (its half extents on each axis)."""
     cx, cy = request["center"]
     return [cx + direction[0] * (request["half"][0] + distance), cy + direction[1] * (request["half"][1] + distance)]
 
 
-def mark_edge(request: dict, direction: tuple[int, int]) -> list[float]:
-    """Where a leader leaves the mark: its edge, at 45° on a round mark's rim."""
+def mark_edge(request: dict, direction: tuple[float, float]) -> list[float]:
+    """Where a leader leaves the mark: its edge, on a round mark's rim."""
     cx, cy = request["center"]
-    share = DIAGONAL if request["round"] and direction[0] and direction[1] else 1.0
+    share = 1.0 / math.hypot(*direction) if request["round"] else 1.0
     return [cx + direction[0] * request["half"][0] * share, cy + direction[1] * request["half"][1] * share]
 
 
@@ -84,13 +89,14 @@ def crossings(rect: list[float], lines: list[list[list[float]]]) -> int:
     return sum(segment_crosses(rect, line[index], line[index + 1]) for line in lines for index in range(len(line) - 1))
 
 
-def candidates(request: dict, size: tuple[float, float], rules: dict, base: float) -> list[dict]:
-    """Places next to the mark, then out on leaders of growing length."""
+def candidates(request: dict, steps: int, rules: dict, base: float,
+               directions: Sequence[tuple[float, float]] = DIRECTIONS) -> list[dict]:
+    """Places next to the mark, then out on leaders of growing length, up to `steps`."""
     gap, step = rules["label_gap"] * base, rules["leader_step"] * base
     found = [{"point": reach(request, direction, gap), "direction": direction, "leader": None}
-             for direction in DIRECTIONS]
-    for count in range(1, rules["leader_steps"] + 1 if request["leader"] else 1):
-        for direction in DIRECTIONS:
+             for direction in directions]
+    for count in range(1, steps + 1 if request["leader"] else 1):
+        for direction in directions:
             end = reach(request, direction, count * step)
             found.append({"point": reach(request, direction, count * step + gap), "direction": direction,
                           "leader": [mark_edge(request, direction), end]})
@@ -103,14 +109,20 @@ def own_rect(request: dict) -> list[float]:
 
 
 def is_free(option: dict, rect: list[float], context: dict, strict: bool) -> bool:
-    """Inside the area, clear of every placed rectangle, its leader crossing none but its own mark's, and (when
-    `strict`) clear of the drawn lines."""
+    """Inside the area, clear of every placed rectangle, its leader crossing none but its own mark's and those its
+    mark lies on, and (when `strict`) clear of the drawn lines."""
     if not inside(rect, context["area"]) or any(overlaps(rect, other) for other in context["taken"]):
         return False
     if option["leader"] and any(segment_crosses(other, *option["leader"]) for other in context["taken"]
-                                if other != context["own"]):
+                                if not holds(other, context["own"])):
         return False
     return not strict or context["halo"] or not crosses(rect, context["lines"])
+
+
+def holds(rect: list[float], own: list[float]) -> bool:
+    """Whether the mark `own` is the rectangle's or has its centre in it (a small circle on a large one)."""
+    x, y = (own[0] + own[2]) / 2, (own[1] + own[3]) / 2
+    return rect == own or (rect[0] <= x <= rect[2] and rect[1] <= y <= rect[3])
 
 
 def option_rect(option: dict, size: tuple[float, float]) -> list[float]:
@@ -118,15 +130,15 @@ def option_rect(option: dict, size: tuple[float, float]) -> list[float]:
     return [left, top, left + size[0], top + size[1]]
 
 
-def chosen_place(options: list[dict], size: tuple[float, float], context: dict) -> dict:
+def chosen_place(options: list[dict], size: tuple[float, float], context: dict) -> dict | None:
     """The first place clear of everything; else, of the places clear of labels and marks, the one crossing the
-    fewest drawn line segments (the first of equals); else the first."""
+    fewest drawn line segments (the first of equals); None when every place meets a label or mark."""
     for option in options:
         if is_free(option, option_rect(option, size), context, True):
             return option
     loose = [option for option in options if is_free(option, option_rect(option, size), context, False)]
     if not loose:
-        return options[0]
+        return None
     return min(loose, key=lambda option: crossings(option_rect(option, size), context["lines"]))
 
 
@@ -134,13 +146,20 @@ def place_labels(requests: list[dict], obstacles: list[list[float]], area: list[
                  style: dict, rules: dict, lines: list[list[list[float]]] | None = None) -> list[dict]:
     """Texts (and leader lines) for every request {center, half, round, leader, lines, halo}, clear of the
     obstacles' rectangles and, where any place allows, of the drawn `lines` (rings, routes); a request with `halo`
-    may sit on lines, on a surface halo."""
-    taken, shapes = [list(rect) for rect in obstacles], []
+    may sit on lines, on a surface halo. Where no place near the mark is free the leader reaches further; a label
+    that finds none at all stays beside its mark, with a warning."""
+    taken, shapes, crowded = [list(rect) for rect in obstacles], [], []
     for request in requests:
         size = block_size(request["lines"], measure, style)
         context = {"area": area, "taken": taken, "lines": lines or [], "own": own_rect(request),
                    "halo": request.get("halo", False)}
-        chosen = chosen_place(candidates(request, size, rules, style["base"]), size, context)
+        near = candidates(request, rules["leader_steps"], rules, style["base"])
+        chosen = chosen_place(near, size, context) or \
+            chosen_place(candidates(request, rules["leader_steps_far"], rules, style["base"],
+                                    DIRECTIONS + FINER_DIRECTIONS), size, context)
+        if chosen is None:
+            chosen = near[0]
+            crowded.append(request["lines"][0]["text"])
         left, top, align = attached(chosen["point"], chosen["direction"], size)
         taken.append([left, top, left + size[0], top + size[1]])
         if chosen["leader"]:
@@ -150,6 +169,9 @@ def place_labels(requests: list[dict], obstacles: list[list[float]], area: list[
         if context["halo"] or crosses(taken[-1], context["lines"]):
             shapes.append(halo_shape(taken[-1], rules["halo_pad"] * style["base"], style))
         shapes += block_texts(request["lines"], left, top, size[0], align, style)
+    if crowded:
+        warnings.warn(f"hairline: map: no free place for the label of {listed(crowded)}, which overlaps another; draw "
+                      "the map larger, or label fewer places", stacklevel=2)
     return shapes
 
 

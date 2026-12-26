@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import math
 import numbers
+import warnings
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 
 import numpy as np
 import pandas as pd
 
-from hairline.numbers import locale_symbols, word
+from hairline.numbers import listed, locale_symbols, word
+from hairline.tokens import load_tokens
 
 
 @contextmanager
@@ -26,11 +28,32 @@ def errors_named(chart: str, part: str) -> Iterator[None]:
         raise ValueError(f"hairline: {chart}:{str(error)[len(prefix):]}") from error
 
 
+# Where a data frame remembers the column with_counts() added.
+COUNTED = "hairline_counted"
+
+
 def check_columns(data: pd.DataFrame, columns: Sequence[str | None]) -> None:
+    check_frame(data)
     for column in columns:
-        if column is not None and column not in data.columns:
-            known = ", ".join(map(str, data.columns))
-            raise ValueError(f"hairline: column {column!r} is not in the data; columns: {known}")
+        if isinstance(column, (list, set, dict, np.ndarray, pd.Series, pd.Index)):
+            raise ValueError(f"hairline: a column argument takes one column's name; got {type(column).__name__} "
+                             f"{listed(map(str, column))}. To compare several columns, stack them first: "
+                             f"data.melt(value_vars=[...]) gives the columns 'variable' and 'value'")
+        if column is None or column in data.columns:
+            continue
+        if column in data.index.names:
+            raise ValueError(f"hairline: '{column}' is the data's index, not a column; use data.reset_index()")
+        known = ", ".join(str(name) for name in data.columns if name != data.attrs.get(COUNTED))
+        raise ValueError(f"hairline: column {column!r} is not in the data; columns: {known}")
+
+
+def check_frame(data: object) -> None:
+    if isinstance(data, pd.DataFrame):
+        return
+    hint = "use data.reset_index(), which gives a column per name" if isinstance(data, pd.Series) else \
+        "pd.DataFrame(data) makes one"
+    raise TypeError(f"hairline: the data must be a pandas data frame with one row per observation; got "
+                    f"{type(data).__name__}; {hint}")
 
 
 def check_labels(data: pd.DataFrame, columns: Sequence[str | None], chart: str) -> None:
@@ -73,8 +96,18 @@ def check_numeric(data: pd.DataFrame, columns: Sequence[str], chart: str) -> Non
     for column in columns:
         values = data[column]
         if not pd.api.types.is_numeric_dtype(values) or pd.api.types.is_bool_dtype(values):
-            raise ValueError(f"hairline: {chart}: '{column}' holds {values.dtype} values; it needs numbers")
+            raise ValueError(f"hairline: {chart}: '{column}' holds {values.dtype} values; it needs numbers"
+                             f"{decimal_comma_hint(values)}")
         check_finite(data, column, chart)
+
+
+def decimal_comma_hint(values: pd.Series) -> str:
+    """How to read a column whose text is numbers with a decimal comma ("12,4"); empty for other text."""
+    texts = values.dropna().astype(str)
+    commas = texts.str.fullmatch(r"\s*[-−]?\d+,\d+\s*")
+    if not commas.mean() > 0.5:
+        return ""
+    return f". They are written with a decimal comma ('{texts[commas].iloc[0]}'): read the file with decimal=\",\""
 
 
 def check_finite(data: pd.DataFrame, column: str, chart: str) -> None:
@@ -91,6 +124,22 @@ def check_present(data: pd.DataFrame, column: str, chart: str) -> None:
     """Something to draw: at least one row with a value."""
     if not data[column].notna().any():
         raise ValueError(f"hairline: {chart}: no values to draw; '{column}' is empty or missing in every row")
+
+
+def warn_percent(data: pd.DataFrame, columns: Sequence[str], chart: str) -> None:
+    """percent=True reads shares, so 45 would be 4,500 %: a median far above 1 is most likely percent already. A
+    warning only, as an occupancy above 100 % is real."""
+    for column in columns:
+        middle = float(pd.to_numeric(data[column], errors="coerce").abs().median())
+        if middle > load_tokens()["study"]["percent_median"]:
+            warnings.warn(f"hairline: {chart}: percent=True reads '{column}' as shares (0.12 is 12%), but its median "
+                          f"is {middle:g}; divide it by 100, or leave out percent", stacklevel=4)
+
+
+def check_digits(digits: int | None, chart: str) -> None:
+    """Decimals as a whole number of 0 or more; None leaves them to the values."""
+    if digits is not None and (isinstance(digits, bool) or not isinstance(digits, numbers.Integral) or digits < 0):
+        raise ValueError(f"hairline: {chart}: digits must be a whole number of 0 or more; got {digits!r}")
 
 
 def group_names(values: pd.Series) -> list[str]:
@@ -146,6 +195,11 @@ def flow_rows(data: pd.DataFrame, source: str, target: str, value: str, chart: s
     return rows, ordered_names(pairs, order, chart, f"{source}' or '{target}", complete=True)
 
 
+def flows_missing(data: pd.DataFrame, columns: Sequence[str], value: str) -> str | None:
+    """The caption note naming flows without a value, and those that add up only some of their rows."""
+    return missing_notes(missing_cells(data[value], [data[column] for column in columns], " → "))
+
+
 def fold_other(labels: Sequence[str], values: Sequence[float], keep: int = 7,
                other: str | None = None) -> tuple[list[str], list[float]]:
     """More than `keep` entries: the `keep - 1` largest stay in given order, the rest sum into `other` ('Other' in
@@ -195,11 +249,14 @@ def count_column(data: pd.DataFrame) -> str:
 
 
 def with_counts(data: pd.DataFrame, value: str | None) -> tuple[pd.DataFrame, str]:
-    """Raw rows count one each when no value column is given; the count never overwrites a data column."""
+    """Raw rows count one each when no value column is given; the count never overwrites a data column, and a message
+    about the reader's columns leaves it out."""
     if value is not None:
         return data, value
     name = count_column(data)
-    return data.assign(**{name: 1}), name
+    counted = data.assign(**{name: 1})
+    counted.attrs[COUNTED] = name
+    return counted, name
 
 
 def coarse_groups(data: pd.DataFrame, group: str | None, coarse: str, chart: str) -> dict[str, str]:
@@ -230,9 +287,45 @@ def with_caption(caption: str | None, *notes: str | None) -> str | None:
     return " ".join(parts) if parts else None
 
 
+def name_list(names: Sequence[str], locale: str | None = None) -> str:
+    """Names for a caption: the first few, and how many more there are."""
+    shown = load_tokens()["study"]["caption_names"]
+    if len(names) <= shown + 1:
+        return listed(names)
+    return word("more_names", locale, names=listed(names[:shown]), n=len(names) - shown)
+
+
+def missing_notes(cells: Sequence[tuple[str, int, int]], locale: str | None = None) -> str | None:
+    """What missing values keep off a chart, for its caption, from (name, missing, rows) per mark: marks without any
+    value are not shown, and those that sum or describe only some of their rows are incomplete."""
+    from hairline.numbers import format_number, word
+    empty = [name for name, missing, rows in cells if missing and missing == rows]
+    partly = [word("incomplete_item", locale, name=name, missing=format_number(missing, 0, locale),
+                   n=format_number(rows, 0, locale)) for name, missing, rows in cells if 0 < missing < rows]
+    return with_caption(None, word("not_shown_missing", locale, items=name_list(empty, locale)) if empty else None,
+                        word("incomplete", locale, items=name_list(partly, locale)) if partly else None)
+
+
+def missing_cells(values: pd.Series, keys: Sequence[pd.Series],
+                  between: str = " · ") -> list[tuple[str, int, int]]:
+    """(name, missing, rows) per combination of `keys`, in order of first appearance: "2025 · Unit A"."""
+    names = [between.join(dict.fromkeys(parts)) for parts in zip(*(key.astype(str) for key in keys), strict=True)]
+    found = pd.DataFrame({"name": names, "missing": values.isna().to_numpy()})
+    counted = found.groupby("name", sort=False)["missing"].agg(["sum", "size"])
+    return [(str(name), int(row["sum"]), int(row["size"])) for name, row in counted.iterrows()]
+
+
+def groups_with_values(groups: list[tuple[str, np.ndarray]], chart: str,
+                       value: str) -> tuple[list[tuple[str, np.ndarray]], str | None]:
+    """The groups that have a value, and the caption note naming the others."""
+    kept = [(name, values) for name, values in groups if len(values)]
+    if not kept:
+        raise ValueError(f"hairline: {chart}: no values to draw; '{value}' is empty or missing in every row")
+    return kept, missing_notes([(name, 1, 1) for name, values in groups if not len(values)])
+
+
 def partial_caption(partial: Mapping[str, str] | None, locale: str | None = None) -> str | None:
     """'Incomplete, drawn lighter: 2021 (2 months), 2026 (10 months).' in the locale."""
-    from hairline.numbers import listed, word
     if not partial:
         return None
     return word("partial", locale, items=listed([f"{name} ({note})" for name, note in partial.items()]))
@@ -247,7 +340,7 @@ def drop_small(groups: list[tuple[str, np.ndarray]], min_n: int | None, chart: s
                locale: str | None = None) -> tuple[list[tuple[str, np.ndarray]], str | None]:
     """Groups with fewer than `min_n` values are not drawn (a distribution of one value says nothing); the caption
     names them. All of them too small is an error, as an empty chart would be."""
-    from hairline.numbers import format_number, listed, word
+    from hairline.numbers import format_number
     check_min_n(min_n, chart)
     if min_n is None:
         return groups, None
@@ -291,18 +384,33 @@ def clip_limits(values: np.ndarray, clip: float | tuple[float | None, float | No
     return -math.inf, quantiles(values, [float(clip)])[0]
 
 
-def clip_caption(values: np.ndarray, limits: tuple[float, float], clip_stats: bool,
-                 locale: str | None = None) -> str | None:
-    """'3 values above 2,400 not drawn; the statistics use every value.' in the locale; None when none is hidden."""
-    from hairline.numbers import auto_digits, count_text, format_number, word
+def limit_text(limit: float, values: np.ndarray, given: bool, percent: bool, locale: str | None) -> str:
+    """A clip limit: as `given`, or, from a quantile, in the decimals of the values (one between two whole numbers, so
+    9.6 does not read as the 10 it hides)."""
+    from hairline.numbers import auto_digits, format_number, format_percent, given_places, is_whole, snap_noise
+    if not math.isfinite(limit):
+        return ""
+    scale = 100.0 if percent else 1.0
+    digits = given_places(limit * scale)
+    if not given:
+        scaled = values * scale
+        most = max(1, auto_digits(scaled, percent)) if is_whole(scaled) else auto_digits(scaled, percent)
+        digits = min(most, given_places(limit * scale, most))
+    return format_percent(limit, digits, locale) if percent else format_number(snap_noise(limit), digits, locale)
+
+
+def clip_caption(values: np.ndarray, limits: tuple[float, float], clip: float | tuple | None, clip_stats: bool,
+                 locale: str | None = None, percent: bool = False) -> str | None:
+    """'3 values above 2,400 not drawn; the statistics use every value.' in the locale; None when none is hidden.
+    `values` are those of the groups drawn, `clip` the reader's argument: a quantile, or the limits themselves."""
+    from hairline.numbers import count_text, word
     low, high = limits
     hidden = int(((values < low) | (values > high)).sum())
-    if not hidden:
+    if clip is None or not hidden:
         return None
-    digits = auto_digits(values)
-    shown = [format_number(limit, digits, locale) for limit in (low, high)]
-    where = word("outside", locale, low=shown[0], high=shown[1]) if math.isfinite(low) and math.isfinite(high) else \
-        word("above", locale, limit=shown[1]) if math.isfinite(high) else word("below", locale, limit=shown[0])
+    shown = [limit_text(limit, values, not isinstance(clip, numbers.Real), percent, locale) for limit in (low, high)]
+    where = word("outside", locale, low=shown[0], high=shown[1]) if all(shown) else \
+        word("above", locale, limit=shown[1]) if shown[1] else word("below", locale, limit=shown[0])
     stats = word("stats_drawn" if clip_stats else "stats_every", locale)
     sentence = word("clipped", locale, values=count_text(hidden, locale), where=where, stats=stats)
     return sentence[:1].upper() + sentence[1:]

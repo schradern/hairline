@@ -6,6 +6,7 @@
 # points. As Python's series_line().
 timeseries_alt_line <- function(rows, marks) {
   if (is.null(marks)) {
+    rows <- one_row_per_x(rows)
     line <- data.frame(x = rows$.x, value = rows$.mean)
   } else {
     found <- if (any(!is.na(rows$.y))) summary_series(rows, marks)
@@ -20,6 +21,7 @@ timeseries_alt_line <- function(rows, marks) {
 timeseries_alt_moments <- function(values) {
   if (inherits(values, "Date")) return(format(values, locale_symbols(NULL)$date_format))
   if (inherits(values, "POSIXct")) return(datetime_texts(as.numeric(values), attr(values, "tzone")))
+  if (are_years(values)) return(sprintf("%.0f", values))
   interactive_numbers(as.numeric(values), FALSE)
 }
 
@@ -28,7 +30,7 @@ timeseries_alt_moments <- function(values) {
 timeseries_alt_course <- function(name, xs, values, line) {
   suffix <- if (nzchar(name)) "" else "_alone"
   if (nrow(line) == 1) return(word(paste0("line_point", suffix), name = name, value = values[1], when = xs[1]))
-  peak <- which.max(round(line$value, alt_tie_digits))
+  peak <- which.max(snap_noise(line$value))
   last <- nrow(line)
   highest <- if (peak == 1) word("peak_start") else if (peak == last) word("peak_end") else
     word("peak_at", peak = values[peak], when = xs[peak])
@@ -39,13 +41,13 @@ timeseries_alt_course <- function(name, xs, values, line) {
 # "Line chart. ICU: from 41 (2025-01-01) to 52 (2025-12-01), highest 55 (2025-08-01). …" for the first
 # `alt_text.max_series` series with points, then how many more; the values share one digits rule. As Python's
 # timeseries_description().
-timeseries_description <- function(names, lines, percent) {
+timeseries_description <- function(names, lines, percent, digits = NULL) {
   shown <- vapply(lines, nrow, integer(1)) > 0
   names <- names[shown]
   lines <- lines[shown]
   if (!length(lines)) return(alt_described("kind_lines", ""))
   xs <- timeseries_alt_moments(do.call(c, lapply(lines, `[[`, "x")))
-  values <- interactive_numbers(unlist(lapply(lines, `[[`, "value")), percent)
+  values <- interactive_numbers(unlist(lapply(lines, `[[`, "value")), percent, digits)
   most <- hl_tokens()$alt_text$max_series
   ends <- cumsum(vapply(lines, nrow, integer(1)))
   starts <- ends - vapply(lines, nrow, integer(1)) + 1

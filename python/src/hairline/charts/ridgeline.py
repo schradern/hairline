@@ -11,16 +11,19 @@ import pandas as pd
 from hairline import deprecations
 from hairline.charts.common import (
     check_columns,
+    check_digits,
     check_numeric,
     check_present,
     clip_caption,
     clip_limits,
     drop_small,
+    groups_with_values,
     humanise,
     joined,
     labels_with_n,
     series_colors,
     titled,
+    warn_percent,
     with_caption,
     within,
 )
@@ -84,10 +87,10 @@ def frame_panel(result: HairlineFigure, index: int, panel: str | None, labels: l
 
 
 def ridge_rows(panels: list[list], measures: Sequence[str], every: np.ndarray, percent: bool, compare: str | None,
-               marks: Sequence[str], locale: str) -> tuple[list[dict], dict, str | None]:
+               marks: Sequence[str], locale: str, digits: int | None) -> tuple[list[dict], dict, str | None]:
     """Every ridge's measures as key-number pairs and, with `compare`, its Δ and p against the reference or the
     ridge above, within its panel; the values by row key; and the caption note naming the test."""
-    numbers = measure_numbers(every, percent, None)
+    numbers = measure_numbers(every, percent, digits)
     rows = [{"name": f"{index}\x1f{name}", "section": index, "count": len(groups), "position": position,
              "pairs": stat_pairs(values, measures, numbers, locale=locale) if len(values) else []}
             for index, groups in enumerate(panels) for position, (name, values) in enumerate(groups)]
@@ -98,10 +101,11 @@ def ridge_rows(panels: list[list], measures: Sequence[str], every: np.ndarray, p
 
 
 def ridge_numbers(panels: list[list], stats: Sequence[str], every: np.ndarray, percent: bool, compare: str | None,
-                  marks: Sequence[str], locale: str) -> tuple[list[list[tuple[float, str, str]]], str | None]:
+                  marks: Sequence[str], locale: str,
+                  digits: int | None = None) -> tuple[list[list[tuple[float, str, str]]], str | None]:
     """Each panel's numbers column: every ridge's measures and, with `compare`, its Δ and p, at its baseline (a
     group without values in a panel has none); and the caption note naming the test."""
-    rows, values, note = ridge_rows(panels, stats, every, percent, compare, marks, locale)
+    rows, values, note = ridge_rows(panels, stats, every, percent, compare, marks, locale, digits)
     columns = [[(float(row["count"] - 1 - row["position"]), label, text) for row in rows
                 if row["section"] == index and len(values[row["name"]]) for label, text in row["pairs"]]
                for index in range(len(panels))]
@@ -109,10 +113,10 @@ def ridge_numbers(panels: list[list], stats: Sequence[str], every: np.ndarray, p
 
 
 def ridge_tips(panels: list[list], stats: Sequence[str], every: np.ndarray, percent: bool, compare: str | None,
-               marks: Sequence[str], locale: str) -> list[dict[str, str]]:
+               marks: Sequence[str], locale: str, digits: int | None = None) -> list[dict[str, str]]:
     """Each panel's ridge tooltips by group: the marks it draws and the numbers beside it, its n, and its Δ and p
     with `compare`, in the numbers column's digits; a group without values in a panel has none."""
-    rows, values, _ = ridge_rows(panels, tip_measures(marks, stats), every, percent, compare, marks, locale)
+    rows, values, _ = ridge_rows(panels, tip_measures(marks, stats), every, percent, compare, marks, locale, digits)
     return [{row["name"].split("\x1f", 1)[1]: pairs_tip(row["name"].split("\x1f", 1)[1], row["pairs"])
              for row in rows if row["section"] == index and len(values[row["name"]])} for index in range(len(panels))]
 
@@ -126,7 +130,8 @@ def ridgeline(data: pd.DataFrame, group: str, value: str, *, title: str | None =
               x_title: str | None = None, reference: Reference = None, reference_legend: bool = False,
               highlight: Sequence[str] | str | None = None, key_title: str | None = None, facet: str | None = None,
               columns: int | None = None, panel_columns: int | None = None, summary: str | Sequence[str] | None = None,
-              stats: str | Sequence[str] = (), compare: str | None = None) -> HairlineFigure:
+              stats: str | Sequence[str] = (), compare: str | None = None,
+              digits: int | None = None) -> HairlineFigure:
     """Distributions per group as overlapping ridges, the first group on top; all ridges share one height scale.
     `show_n` writes each group's n after its name; `min_n`, `clip`, `color_by` and `dimension` work as in `spread()`:
     groups too small are named in the caption, and so are the values clipped off. Shared with the other charts: `sort`
@@ -141,19 +146,33 @@ def ridgeline(data: pd.DataFrame, group: str, value: str, *, title: str | None =
     `compare` adds each ridge's difference against one group or the ridge above ("adjacent"), with its 95 % CI and
     p, to that column (within each panel); the caption names the test, which follows the centre as in spread().
 
+    `digits` sets the decimals of every number written, tooltips included; by default the values' size and spread
+    decide.
+
     `columns` is the old name of `panel_columns`; it still works until hairline 0.7, with a warning. Without
-    `show_n`, it warns that from 0.7 the n is written by default."""
+    `show_n`, it warns that from 0.7 the n is written by default.
+
+    Example::
+
+        stays = pd.DataFrame({"unit": ["A"] * 8 + ["B"] * 8,
+                              "days": [2, 3, 3, 4, 5, 6, 8, 12, 4, 5, 6, 7, 8, 9, 13, 15]})
+        hl.ridgeline(stays, "unit", "days", show_n=True)
+    """
+    check_digits(digits, "ridgeline")
     columns = deprecations.renamed("ridgeline", "columns", "panel_columns", columns, panel_columns)
     show_n = deprecations.default_show_n("ridgeline", show_n)
     check_columns(data, [group, value, color_by, facet])
     check_present(data, value, "ridgeline")
     check_numeric(data, [value], "ridgeline")
+    if percent:
+        warn_percent(data, [value], "ridgeline")
     marks = (("median",) if medians else ()) if summary is None else check_summary(summary, "ridgeline", CENTRES, WHY)
     stats = as_names(stats, "ridgeline", "stats", STAT_NAMES)
     locale = current_settings().locale
     rules = load_tokens()["ridgeline"]
     framed = groups_of(data, group, order, "ridgeline")
     groups = [(name, rows[value].dropna().astype(float).to_numpy()) for name, rows in framed]
+    groups, empty_groups = groups_with_values(groups, "ridgeline", value)
     groups, small = drop_small(groups, min_n, "ridgeline", locale)
     groups = sorted_groups(groups, sort, "ridgeline")
     names = [name for name, _ in groups]
@@ -167,11 +186,12 @@ def ridgeline(data: pd.DataFrame, group: str, value: str, *, title: str | None =
     peak = max((max(curve[1]) for here in curves for curve in here if curve), default=1.0)
     scale = (1 + rules["overlap"]) / peak
     statistics = drawn if clip_stats else counted
-    numbers, compared = ridge_numbers(statistics, stats, every, percent, compare, marks, locale)
-    tips = ridge_tips(statistics, stats, every, percent, compare, marks, locale)
+    numbers, compared = ridge_numbers(statistics, stats, every, percent, compare, marks, locale, digits)
+    tips = ridge_tips(statistics, stats, every, percent, compare, marks, locale, digits)
     # Labels named in the legend row take no room above the ridges.
     drawn_references = legend_references(reference, reference_legend, "ridgeline")[0]
-    notes = [small, clip_caption(every, limits, clip_stats, locale) if clip is not None else None, compared]
+    clipped = clip_caption(every, limits, clip, clip_stats, locale, percent)
+    notes = [empty_groups, small, clipped, compared]
     result = figure(title or titled("by", value=humanise(value), group=joined([group])), subtitle=subtitle,
                     caption=with_caption(caption, *notes), size=size, panels=len(panels),
                     layout="grid" if facet else "rows", columns=columns or (min(len(panels), 2) if facet else 1))
@@ -196,7 +216,7 @@ def ridgeline(data: pd.DataFrame, group: str, value: str, *, title: str | None =
             result.numbers_column(index, numbers[index])
     result.description = distribution_description("kind_ridgeline", facet_named(list(zip(panels, statistics,
                                                                                          strict=True))),
-                                                  marks, every, percent, locale)
+                                                  marks, every, percent, locale, digits)
     # A mean diamond on a flat bottom ridge would reach below the panel on a short plot: the plot grows instead.
     result.min_plot = mean_plot_height(lifts, top, math.ceil(len(panels) / result.columns))
     legend = [("square", color, label) for label, color in

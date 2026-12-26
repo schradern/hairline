@@ -50,7 +50,7 @@ funnel_check_inputs <- function(estimates, errors, estimate, se, ratio) {
 }
 
 funnel_spec <- function(data, estimate, se, ratio = TRUE, pooled = NULL, x_title = NULL) {
-  check_columns(data, c(estimate, se))
+  check_columns(data, list(estimate, se))
   check_numeric(data, c(estimate, se), "funnel")
   funnel_check_inputs(data[[estimate]], data[[se]], estimate, se, ratio)
   if (!is.null(pooled) && !(is.numeric(pooled) && length(pooled) == 1 && is.finite(pooled) && (!ratio || pooled > 0))) {

@@ -28,7 +28,8 @@ hl_dotplot(
   summary = NULL,
   compare = NULL,
   numbers = "auto",
-  reference_legend = FALSE
+  reference_legend = FALSE,
+  interval = NULL
 )
 }
 \arguments{
@@ -47,11 +48,12 @@ hl_dotplot(
 \item{reference}{Reference lines on the value axis: a value, several, or a named vector whose names label the
 lines, e.g. \code{c(Target = 0.9)}.}
 
-\item{digits}{Decimals of the numbers; \code{NULL} gives two, or more for small or close values.}
+\item{digits}{Decimals of the numbers; \code{NULL} gives two, or more for small or close values, and with \code{summary} lets
+the values' size and spread decide.}
 
 \item{n}{Column holding each row's n, written after its label in the locale ("Medical (n = 1,010)").}
 
-\item{percent}{\code{TRUE} draws shares (0.15) as percent (15), the heading naming the unit.}
+\item{percent}{\code{TRUE} draws shares (0.15) as percent (15), the heading naming the unit; \code{reference} is a share too.}
 
 \item{order}{Row order instead of sorting by value.}
 
@@ -79,6 +81,9 @@ row (\code{"auto"}), always beside them (\code{"right"}), or always under each r
 
 \item{reference_legend}{Name the labelled reference in the legend row, as a dashed entry, instead of at its
 line; one labelled reference at most.}
+
+\item{interval}{What \code{low} and \code{high} are, for the heading: "95\% CI" unless their columns are called q1 and q3 (or
+p25 and p75: "IQR") or min and max ("Range"); any other text is taken as given (\code{interval = "90\% CI"}).}
 }
 \value{
 A ggplot with the hairline frame.

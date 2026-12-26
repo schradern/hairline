@@ -87,10 +87,9 @@ test_that("a folded Other slice uses the scheme's context grey", {
 })
 
 test_that("a leader keeps its corner off the ring", {
-  entry <- list(anchor = c(-5, -102), knee = c(-6, -110))
-  direct <- leader_points(entry, -108, c(0, 0), 100, -130, -110)
+  entry <- list(anchor = c(-5, -102), knee = c(-6, -110), end_x = -130)
+  direct <- leader_points(c(entry, y = -108), c(0, 0), 100)
   expect_equal(unname(direct), rbind(c(-5, -102), c(-6, -108), c(-130, -108)))
-  pushed <- leader_points(entry, -60, c(0, 0), 100, -130, -110)
-  expect_equal(unname(pushed), rbind(c(-5, -102), c(-6, -110), c(-110, -110), c(-110, -60), c(-130, -60)))
-  expect_true(clear_of_ring(pushed, c(0, 0), 100))
+  expect_true(clear_of_ring(direct, c(0, 0), 100))
+  expect_null(leader_points(c(entry, y = -60), c(0, 0), 100))
 })

@@ -98,7 +98,7 @@ def pack_rows(items: Sequence[LegendItem], left: float, right: float, style: dic
               key: Sequence[LegendItem] = ()) -> list[PlacedItem]:
     """Place items left to right; start a new row when the next item would cross `right`. The `key` (a binned
     colour key) follows the items, from the same left edge as every legend, and moves to a new row as a whole
-    when it does not fit beside them."""
+    when it does not fit beside them; only a key wider than a whole row is broken."""
     base, placed, row, cursor = style["base"], [], 0, left
     gap = spacing["legend_item"] * base
     for item in items:
@@ -112,6 +112,8 @@ def pack_rows(items: Sequence[LegendItem], left: float, right: float, style: dic
     if widths and cursor > left and cursor + key_width > right:
         row, cursor = row + 1, left
     for item, width in zip(key, widths, strict=True):
+        if key_width > right - left and cursor > left and cursor + width > right:
+            row, cursor = row + 1, left
         placed.append(PlacedItem(item, row, cursor, cursor + width))
         cursor += width + gap
     return placed

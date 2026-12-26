@@ -8,6 +8,29 @@
 \description{
 A design system for 'ggplot2' figures: one frame for titles, legends, panels and captions, a fixed spacing and type scale, colour-vision checked palettes, brand files in the 'brand.yml' format, and print-ready export. Produces output matching the 'hairline' Python package.
 }
+\section{Charts, by the question they answer}{
+
+\itemize{
+\item How often, or how much: \code{\link[=hl_bars]{hl_bars()}}; parts of a whole: \code{\link[=hl_donut]{hl_donut()}}, \code{\link[=hl_waffle]{hl_waffle()}}, \code{\link[=hl_partition]{hl_partition()}}; answers on a
+rating scale: \code{\link[=hl_likert]{hl_likert()}}.
+\item How values spread: \code{\link[=hl_raincloud]{hl_raincloud()}} for a few groups, \code{\link[=hl_spread]{hl_spread()}} for many, \code{\link[=hl_ridgeline]{hl_ridgeline()}} for ordered ones;
+estimates with intervals: \code{\link[=hl_dotplot]{hl_dotplot()}}.
+\item How measures go together: \code{\link[=hl_scatter]{hl_scatter()}}, \code{\link[=hl_correlation]{hl_correlation()}}, \code{\link[=hl_heatmap]{hl_heatmap()}}, \code{\link[=hl_surface]{hl_surface()}}.
+\item Over time: \code{\link[=hl_timeseries]{hl_timeseries()}}, \code{\link[=hl_levels]{hl_levels()}}, \code{\link[=hl_lanes]{hl_lanes()}}, \code{\link[=hl_swimlanes]{hl_swimlanes()}}.
+\item Survival and evidence: \code{\link[=hl_kaplan_meier]{hl_kaplan_meier()}}, \code{\link[=hl_forest]{hl_forest()}}, \code{\link[=hl_funnel]{hl_funnel()}}, \code{\link[=hl_risk_of_bias]{hl_risk_of_bias()}}, \code{\link[=hl_prisma]{hl_prisma()}}.
+\item Flows and overlaps: \code{\link[=hl_sankey]{hl_sankey()}}, \code{\link[=hl_chord]{hl_chord()}}, \code{\link[=hl_arcs]{hl_arcs()}}, \code{\link[=hl_process]{hl_process()}}, \code{\link[=hl_venn]{hl_venn()}}.
+\item Places: \code{\link[=hl_map]{hl_map()}}. Numbers to look up: \code{\link[=hl_table]{hl_table()}}.
+}
+
+Not sure? \code{\link[=hl_study]{hl_study()}} describes a data set and draws a fitting chart for each column.
+}
+
+\section{Around every chart}{
+
+\code{\link[=hl_use]{hl_use()}} sets the language, size and colours, \code{\link[=hl_save]{hl_save()}} writes the files, \code{\link[=hl_rows]{hl_rows()}} stacks charts,
+\code{\link[=hl_report]{hl_report()}} collects them, and \code{\link[=hl_check_layout]{hl_check_layout()}} finds texts that collide. \code{?hairline_colours} covers colour.
+}
+
 \seealso{
 Useful links:
 \itemize{

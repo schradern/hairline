@@ -69,6 +69,12 @@ test_that("chord specs and geometry match the shared fixture", {
   expect_equal(flat_shapes(shapes), flat_shapes(case$shapes), tolerance = 1e-6)
 })
 
+test_that("tooltips write amounts with the decimals of the labels", {
+  expect_equal(c(amount_text(0.04, 0), amount_text(12.7), amount_text(1234.5678, 0)), c("0.04", "12.7", "1,235"))
+  expect_equal(chord_spec(data.frame(from = c("A", "B", "C"), to = c("B", "C", "A"), amount = c(40.4, 118.5, 512.5)),
+                          "from", "to", "amount")$digits, 0)
+})
+
 test_that("Venn specs and geometry match the shared fixture", {
   hl_use(brand = FALSE)
   fixture <- flows_fixture()

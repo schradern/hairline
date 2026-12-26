@@ -75,10 +75,13 @@ def widest_line(lines: list[str], measure: Measure, role: str = "label", weight:
     return max((measure(line, role, weight) for line in lines), default=0.0)
 
 
-def spread_blocks(positions: list[float], heights: list[float], top: float, bottom: float) -> list[float]:
+def spread_blocks(positions: list[float], heights: list[float], top: float, bottom: float,
+                  in_order: bool = False) -> list[float]:
     """Centres of blocks `heights` tall, without overlap, as close to `positions` as possible, between `top` and
-    `bottom`. Blocks that do not fit stack down from `top` (the figure then grows to hold them)."""
-    order = sorted(range(len(positions)), key=lambda index: (positions[index], index))
+    `bottom`. Blocks that do not fit stack down from `top` (the figure then grows to hold them). They follow their
+    positions, or with `in_order` the order they are given in."""
+    order = list(range(len(positions))) if in_order else \
+        sorted(range(len(positions)), key=lambda index: (positions[index], index))
     offsets, total = [], 0.0
     for rank, index in enumerate(order):
         if rank:

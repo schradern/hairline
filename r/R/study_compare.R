@@ -86,13 +86,13 @@ hl_distribution <- function(study, variable, stats = "median_iqr") {
          call. = FALSE)
   }
   study_require_one_row(study, "distribution")
-  digits <- study_digits(study_numbers(study$data[[variable]]))
+  writing <- study_writing(study, variable)
   label <- study_label_unit(study, variable)
-  whole <- is_whole(study_numbers(study$data[[variable]]))
   found <- study_part_summaries(study_subsets(study), variable, stats)
   rows <- lapply(names(found), function(name) {
     c(name, hl_format_number(found[[name]]$n, 0),
-      vapply(stats, summary_text, character(1), found = found[[name]], digits = digits, whole = whole))
+      vapply(stats, summary_text, character(1), found = found[[name]], digits = writing$digits, whole = writing$whole,
+             halves = writing$halves))
   })
   table <- as.data.frame(do.call(rbind, rows), stringsAsFactors = FALSE)
   names(table) <- c(word("study_group"), "n", vapply(stats, study_stat_label, "", USE.NAMES = FALSE))
@@ -103,7 +103,7 @@ hl_distribution <- function(study, variable, stats = "median_iqr") {
   figure <- study_figure("distribution", names, "groups", function() {
     hl_spread(data, study_group_key(study), variable, order = names,
               title = study_by_title(study, study_label(study, variable)), x_title = study_measure(study, variable),
-              show_n = FALSE)
+              show_n = FALSE, digits = study$digits[[variable]])
   })
   shown <- if (is.null(study$roles$group)) rows else rows[-length(rows)]
   counted <- study_counted_rows(study, c(list(variable = variable), study_group_role(study)), in_overall = TRUE)
@@ -153,15 +153,14 @@ study_group_parts <- function(study) utils::head(study_subsets(study), -1)
 compare_numeric <- function(study, variable) {
   data <- study_present_rows(study, variable)
   label <- study_label_unit(study, variable)
-  digits <- study_digits(study_numbers(data[[variable]]))
   parts <- study_group_parts(study)
   found <- study_part_summaries(parts, variable, "median_iqr")
   names <- Filter(function(name) found[[name]]$n > 0, study$groups)
   study_require_values(names, variable, "compare")
   test <- numeric_test(lapply(parts[study$groups %in% names], function(part) study_numbers(part$rows[[variable]])))
-  whole <- is_whole(study_numbers(data[[variable]]))
-  summaries <- vapply(found[names], summary_text, character(1), stat = "median_iqr", digits = digits,
-                      whole = whole, USE.NAMES = FALSE)
+  writing <- study_writing(study, variable)
+  summaries <- vapply(found[names], summary_text, character(1), stat = "median_iqr", digits = writing$digits,
+                      whole = writing$whole, halves = writing$halves, USE.NAMES = FALSE)
   rows <- lapply(seq_along(names), function(index) {
     c(names[index], hl_format_number(found[[names[index]]]$n, 0), summaries[index])
   })
@@ -174,7 +173,8 @@ compare_numeric <- function(study, variable) {
   figure <- study_figure("compare", names, "groups", function() {
     hl_spread(data, study_group_key(study), variable, order = names,
               title = study_by_title(study, study_label(study, variable)),
-              subtitle = if (!is.null(test)) test_text(test), x_title = study_measure(study, variable), show_n = FALSE)
+              subtitle = if (!is.null(test)) test_text(test), x_title = study_measure(study, variable), show_n = FALSE,
+              digits = study$digits[[variable]])
   })
   counted <- study_counted_rows(study, c(list(variable = variable), study_group_role(study)))
   text <- paste0(label, ", ", study_stat_label("median_iqr"), ": ", listed_text(paste(names, summaries)),

@@ -14,6 +14,7 @@ hl_effects(
   high = "high",
   exponentiate = NULL,
   digits = 2,
+  ratio = NULL,
   ...
 )
 }
@@ -29,6 +30,9 @@ hl_effects(
 \item{exponentiate}{Exponentiate model terms; default for \code{glm} and \code{coxph}.}
 
 \item{digits}{Decimals of the estimates.}
+
+\item{ratio}{Whether the estimates are ratios, drawn on a log axis around 1; \code{NULL} lets the model or the name in
+\code{measure} decide (\code{"OR"}, \code{"aHR"}, \code{"adjusted odds ratio"}).}
 
 \item{...}{Passed to \code{\link[=hl_forest]{hl_forest()}}.}
 }

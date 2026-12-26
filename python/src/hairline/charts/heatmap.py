@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 
 from hairline.alt_text import described, grid_extremes
-from hairline.charts.common import humanise
+from hairline.charts.common import humanise, warn_percent
 from hairline.charts.grid_values import color_scale, fills, grid_tips, inner_ticks, read_grid
 from hairline.charts.heatmap_geometry import heatmap_scene, heatmap_shapes
 from hairline.charts.heatmap_margins import check_margins, margin_spec
@@ -30,7 +30,7 @@ def cell_edges(values: np.ndarray) -> np.ndarray:
 def edge_ticks(values: np.ndarray, edges: np.ndarray, locale: str) -> list[dict]:
     """Round values within the axis's range, placed on 0 to 1 from its first to its last cell edge."""
     low, high = float(edges[0]), float(edges[-1])
-    return inner_ticks(float(values[0]), float(values[-1]), locale, lambda tick: (tick - low) / (high - low))
+    return inner_ticks(values, locale, lambda tick: (tick - low) / (high - low))
 
 
 def flat_spec(xs: np.ndarray, ys: np.ndarray, grid: np.ndarray, scale: dict, titles: dict[str, str],
@@ -50,6 +50,8 @@ def heatmap_spec(data: pd.DataFrame, x: str, y: str, z: str, *, titles: dict[str
     """Everything the heatmap draws, independent of the font."""
     check_margins(margins, CHART)
     xs, ys, grid = read_grid(data, x, y, z, CHART)
+    if percent:
+        warn_percent(data, [z], CHART)
     breaks = nice_breaks(float(np.nanmin(grid)), float(np.nanmax(grid)), load_tokens()["surface"]["ticks"])
     spec = flat_spec(xs, ys, grid, color_scale(grid, breaks, colors, gradient), titles, percent)
     locale = current_settings().locale
@@ -68,7 +70,14 @@ def heatmap(data: pd.DataFrame, x: str, y: str, z: str, *, title: str | None = N
     colour along the ramp instead. `percent` reads `z` as shares. `margins="mean"` puts each column's mean of `z` in a
     bar above it and each row's in a bar to its right, the largest of each written at its end; `margins="sum"` their
     sums, for counts. In the HTML export a row highlights as one series (its bar with it) and each cell and bar
-    names its x, y and value."""
+    names its x, y and value.
+
+    Example::
+
+        arrivals = pd.DataFrame([(day, hour, day * hour % 7) for day in range(1, 8) for hour in range(8, 18)],
+                                columns=["day", "hour", "patients"])
+        hl.heatmap(arrivals, "hour", "day", "patients")
+    """
     titles = {"x": x_title or humanise(x), "y": y_title or humanise(y), "z": z_title or humanise(z)}
     spec = heatmap_spec(data, x, y, z, titles=titles, colors=colors, percent=percent, gradient=gradient,
                         margins=margins)

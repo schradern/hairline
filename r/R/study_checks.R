@@ -16,6 +16,14 @@ study_rows <- c("row", "rows")
 # "1 patient", "40 patients".
 counted_text <- function(count, nouns) paste(hl_format_number(count, 0), if (count == 1) nouns[1] else nouns[2])
 
+# "1 error, 5 warnings", without a kind that has none.
+study_findings_count <- function(checks) {
+  errors <- sum(vapply(checks, function(finding) finding$level == "error", logical(1)))
+  counts <- c(errors, length(checks) - errors)
+  nouns <- list(c("error", "errors"), c("warning", "warnings"))
+  paste(mapply(counted_text, counts, nouns)[counts > 0], collapse = ", ")
+}
+
 missing_value_findings <- function(data, column, limit) {
   mask <- study_is_missing(data[[column]])
   if (!any(mask)) return(list())

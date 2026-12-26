@@ -9,8 +9,8 @@ from collections.abc import Mapping, Sequence
 import pandas as pd
 
 from hairline.alt_text import TIE_DIGITS
-from hairline.charts.common import humanise, joined, titled, with_counts
-from hairline.charts.donut import donut_rings
+from hairline.charts.common import humanise, joined, titled, with_caption, with_counts
+from hairline.charts.donut import donut_rings, slices_missing
 from hairline.charts.donut_alt import donut_description
 from hairline.charts.donut_geometry import Measure, hierarchical_key, key_right, key_rows, square
 from hairline.charts.tips import tagged
@@ -67,11 +67,17 @@ def waffle(data: pd.DataFrame, label: str, value: str | None = None, *, title: s
     """Shares of a whole as 100 cells, one per percent, with each slice's name and share in a key beside the grid.
     More than seven slices fold into "Other", as on the donut. Cells round by the largest remainder, so they add up
     to 100 and a slice may take one cell more or less than its share in the key. Without `value`, every row counts
-    once."""
+    once.
+
+    Example::
+
+        discharge = pd.DataFrame({"route": ["Home", "Rehabilitation", "Died"], "patients": [120, 30, 8]})
+        hl.waffle(discharge, "route", "patients")
+    """
     data, value = with_counts(data, value)
     ring = donut_rings(data, label, value, None, chart="waffle", colors=colors, order=order)[0]
     result = figure(title or titled("by", value=humanise(value), group=joined([label])), subtitle=subtitle,
-                    caption=caption, size=size)
+                    caption=with_caption(caption, slices_missing(data, [label], value)), size=size)
     result.description = donut_description(ring, None, None, current_settings().locale, "kind_waffle")
     result.draw(0, lambda box, measure, style: waffle_drawing({"ring": ring}, box, measure, style))
     return fit_height(result)

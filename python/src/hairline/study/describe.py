@@ -16,7 +16,7 @@ from hairline.charts.summaries import measure_numbers, stat_pairs
 from hairline.charts.tips import pairs_tip
 from hairline.figure import HairlineFigure, figure
 from hairline.marks import FIXED_ID, STATIC_ID, lone_color
-from hairline.numbers import format_number, format_percent, is_whole, word
+from hairline.numbers import format_number, format_percent, word
 from hairline.stats.density import median_gap, quantiles
 from hairline.study.columns import is_missing, level_texts, levels, numbers
 from hairline.study.result import Result, figure_for
@@ -24,7 +24,6 @@ from hairline.study.summaries import (
     check_stats,
     count_share,
     counted_text,
-    digits_for,
     listed,
     overall_only_text,
     share_of,
@@ -85,13 +84,13 @@ def warn_median_gaps(study: Study, name: str, parts: list, digits: int) -> None:
 
 def numeric_rows(study: Study, name: str, parts: list, stats: Sequence[str],
                  locale: str | None = None) -> tuple[list[list[str]], dict, dict]:
-    digits, whole = digits_for(numbers(study.data[name])), is_whole(numbers(study.data[name]))
+    writing = study.writing(name)
     found = {label: summary_numbers(numbers(rows_[name]), tuple(stats), int(is_missing(rows_[name]).sum()))
              for label, rows_ in parts}
     if "median_iqr" in stats:
-        warn_median_gaps(study, name, parts, digits)
+        warn_median_gaps(study, name, parts, writing["digits"])
     rows = [[f"{study.label_unit(name)}, {stat_label(stat, locale)}",
-             *[summary_text(found[label], stat, digits, whole) for label, _ in parts]] for stat in stats]
+             *[summary_text(found[label], stat, **writing) for label, _ in parts]] for stat in stats]
     return rows, {name: dict(zip(found, rows[0][1:], strict=True))}, found
 
 
@@ -173,9 +172,9 @@ def overview_row(ax, values, y: float, color: str, style: dict) -> tuple[list[di
     return marks, (middle, y + rules["band"] / 2)
 
 
-def overview_tip(name: str, values, every, locale: str) -> str:
+def overview_tip(name: str, values, every, locale: str, digits: int | None) -> str:
     """A row's tooltip: the median, IQR and range it draws and its n, in the variable's digits."""
-    numbers = measure_numbers(every, False, None)
+    numbers = measure_numbers(every, False, digits)
     return pairs_tip(name, stat_pairs(values, ("median", "iqr", "range", "n"), numbers, locale=locale))
 
 
@@ -202,12 +201,12 @@ def overview(study: Study, parts: list, size: str) -> HairlineFigure | None:
         colors = entities.colors_for(names, None) if study.group else {names[0]: lone_color(result.settings)}
         for index, name in enumerate(numeric):
             ax = result.axes[index]
-            every = numbers(study.data[name])
+            every = study.values_drawn(name)
             for position, (label, subset) in enumerate(shown):
                 values = numbers(subset[name])
                 drawn = overview_row(ax, values, len(shown) - 1 - position, colors[label], style)
                 if drawn is not None:
-                    tip = overview_tip(label, values, every, result.settings.locale)
+                    tip = overview_tip(label, values, every, result.settings.locale, study.digits.get(name))
                     result.target(index, label, colors[label], drawn[0], [{"at": drawn[1], "text": tip}])
             result.categories(index, list(reversed(names)), "y")
             result.panel_header(index, study.label(name), x_title=study.measure(name))

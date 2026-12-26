@@ -16,6 +16,42 @@ study_check_kinds <- function(kinds) {
   }
 }
 
+# Decimals by variable: columns of the data, each with a whole number.
+study_check_digits <- function(data, digits) {
+  if (length(digits) && (is.null(names(digits)) || !all(nzchar(names(digits))))) {
+    stop(sprintf("hairline: study: digits names each variable's decimals (c(haemoglobin = 1)); got %s",
+                 paste(format(unlist(digits)), collapse = ", ")), call. = FALSE)
+  }
+  digits <- as.list(digits)
+  for (name in names(digits)) {
+    if (!name %in% names(data)) {
+      stop(sprintf("hairline: study: digits names '%s', which is not in the data; columns: %s", name,
+                   paste(names(data), collapse = ", ")), call. = FALSE)
+    }
+    check_digits(digits[[name]], "study")
+  }
+  digits
+}
+
+# A variable's values in the rows the figures draw: those of the study's groups, or all without a group.
+study_values_drawn <- function(study, column) {
+  found <- study_numbers(study$data[[column]])
+  if (is.null(study$roles$group)) return(found)
+  groups <- study$data[[study$roles$group]]
+  labels <- ifelse(study_is_missing(groups), NA, level_text(groups))
+  grouped <- study_numbers(study$data[[column]][labels %in% study$groups])
+  if (length(grouped)) grouped else found
+}
+
+# How summary_text() writes a variable, from the values drawn (or `values`), the same in tables, texts and figures: its
+# decimals (as given to hl_study(), else by the values' size and spread), one more for the mean of whole numbers, and
+# halves for their medians unless the decimals were given. As Python's Study.writing().
+study_writing <- function(study, column, values = study_values_drawn(study, column)) {
+  whole <- is_whole(values)
+  given <- column %in% names(study$digits)
+  list(digits = if (given) study$digits[[column]] else study_digits(values), whole = whole, halves = whole && !given)
+}
+
 # The variable's type; a role column (follow-up time) is typed from its values.
 study_kind <- function(study, column, endpoint) {
   if (!column %in% names(study$data)) {
@@ -45,6 +81,8 @@ study_kind <- function(study, column, endpoint) {
 #'   singular and plural pair, e.g. `c("mouse", "mice")`.
 #' @param units Named units of numeric columns, e.g. `c(age = "years", lactate = "mmol/l")`; tables, panel
 #'   headers and texts name them.
+#' @param digits Named decimals of variables, e.g. `c(haemoglobin = 1)`, for every table, text and figure of the
+#'   study; otherwise the size and spread of a variable's values decide.
 #' @return A `hairline_study`.
 #' @examples
 #' set.seed(1)
@@ -57,7 +95,7 @@ study_kind <- function(study, column, endpoint) {
 #' study
 #' @export
 hl_study <- function(data, group = NULL, time = NULL, event = NULL, id = NULL, variables = NULL, labels = NULL,
-                     types = NULL, order = NULL, unit = NULL, units = NULL) {
+                     types = NULL, order = NULL, unit = NULL, units = NULL, digits = NULL) {
   if (!is.data.frame(data)) {
     stop(sprintf("hairline: study: data must be a data frame; got %s", class(data)[1]), call. = FALSE)
   }
@@ -92,12 +130,12 @@ hl_study <- function(data, group = NULL, time = NULL, event = NULL, id = NULL, v
   nouns <- unit_nouns(unit %||% hl_tokens()$study$unit)
   study <- structure(list(data = data, roles = roles, variables = variables, labels = as.list(labels), types = kinds,
                           groups = groups, unit = nouns[2], unit_one = nouns[1], checks = checks,
-                          units = as.list(units), unit_default = is.null(unit)),
+                          units = as.list(units), unit_default = is.null(unit),
+                          digits = study_check_digits(data, digits)),
                      class = "hairline_study")
   if (length(checks)) {
-    errors <- sum(vapply(checks, function(finding) finding$level == "error", logical(1)))
-    warning(sprintf("hairline: study: %d errors, %d warnings; print the study to read them", errors,
-                    length(checks) - errors), call. = FALSE)
+    warning(sprintf("hairline: study: %s; print the study to read %s", study_findings_count(checks),
+                    if (length(checks) == 1) "it" else "them"), call. = FALSE)
   }
   study
 }
@@ -233,19 +271,4 @@ print.hairline_result <- function(x, ...) {
   # In a session someone reads (RStudio, the console) the figure shows in the plot pane too; a script draws nothing.
   if (interactive() && !is.null(x$figure)) print(x$figure)
   invisible(x)
-}
-
-#' Show a result in R Markdown and Quarto
-#'
-#' A chunk that ends with a result shows its figure, then its sentence, then its table (as [knitr::kable()] writes it
-#' for the document's format), as the Python package shows a result in a notebook.
-#'
-#' @param x A `hairline_result`.
-#' @param ... Unused.
-#' @return Output for knitr.
-#' @exportS3Method knitr::knit_print
-knit_print.hairline_result <- function(x, ...) {
-  if (!is.null(x$figure)) print(x$figure)
-  table <- paste(knitr::kable(x$table, row.names = FALSE), collapse = "\n")
-  knitr::asis_output(paste0("\n\n", x$text, "\n\n", table, "\n\n"))
 }

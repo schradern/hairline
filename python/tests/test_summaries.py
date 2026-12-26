@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 import hairline as hl
-from hairline.charts.summaries import check_paired, check_summary, stat_pairs, summary_values
+from hairline.charts.summaries import Numbers, check_paired, check_summary, stat_pairs, summary_values
 from hairline.charts.timeseries import panel_stats
 from hairline.errors import HairlineLayoutError
 
@@ -40,11 +40,19 @@ def test_measures_match_their_definitions():
 
 
 def test_numbers_are_named_in_the_locale():
-    numbers = (lambda value: f"{value:.1f}", lambda value: f"{value:.2f}")
+    numbers = Numbers(lambda value: f"{value:.1f}", lambda value: f"{value:.2f}")
     pairs = stat_pairs(np.arange(1.0, 11.0), ["median", "iqr", "sd", "ci", "n"], numbers)
     assert pairs == [["Median", "5.5"], ["IQR", "3.2–7.8"], ["SD", "3.03"], ["95% CI", "3.33–7.67"], ["n", "10"]]
     hl.use(brand=False, locale="de")
     assert [label for label, _ in stat_pairs([1.0, 2.0], ["range", "ci"], numbers)] == ["Spannweite", "95 %-KI"]
+
+
+def test_the_panels_of_a_time_series_share_their_decimals():
+    icu, ward = [80.2, 81.4, 82.1, 84.3], [60.9, 63.6, 64.0, 66.2]
+    data = pd.DataFrame({"day": [1, 2, 3, 4] * 2, "unit": ["ICU"] * 4 + ["Ward"] * 4, "beds": icu + ward})
+    figure = hl.timeseries(data, "day", "beds", by="unit", window=1, stats=["median"])
+    assert [dict(figure.headers[index].stats)["Median"] for index in (0, 1)] == ["82", "64"]
+    assert panel_stats(pd.Series(icu), ["median"], False, None, "") == [("Median", "81.8")]
 
 
 def test_summaries_are_checked_before_drawing():

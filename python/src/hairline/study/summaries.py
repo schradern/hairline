@@ -1,4 +1,4 @@
-"""Formatted summaries for study tables and values: digits by magnitude, median (IQR), mean (SD), n (%)."""
+"""Formatted summaries for study tables and values: the shared digits rule, median (IQR), mean (SD), n (%)."""
 
 from __future__ import annotations
 
@@ -61,9 +61,10 @@ def mean_text(mean: float, digits: int, whole: bool) -> str:
     return format_number(snap_noise(mean), digits + (1 if whole else 0))
 
 
-def summary_text(found: dict, stat: str, digits: int, whole: bool = False) -> str:
+def summary_text(found: dict, stat: str, digits: int, whole: bool = False, halves: bool | None = None) -> str:
     """One statistic as text from summary_numbers(); `whole` (the variable holds whole numbers) gives means one more
-    decimal."""
+    decimal, and `halves` (as `whole` by default) a median between two of them."""
+    halves = whole if halves is None else halves
     if stat == "n_missing":
         return format_number(found["missing"], 0)
     if not found["n"]:
@@ -71,7 +72,7 @@ def summary_text(found: dict, stat: str, digits: int, whole: bool = False) -> st
 
     def number(value: float) -> str:
         # Snap away float noise first: R and numpy reach the same quantile by different arithmetic.
-        return format_number(snap_noise(value), quantile_places(value, digits, whole))
+        return format_number(snap_noise(value), quantile_places(value, digits, halves))
     if stat == "median_iqr":
         return f"{number(found['median'])} ({number(found['q1'])}{EMPTY}{number(found['q3'])})"
     if stat == "mean_sd":

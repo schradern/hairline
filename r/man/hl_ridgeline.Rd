@@ -32,7 +32,8 @@ hl_ridgeline(
   stats = character(),
   compare = NULL,
   reference_legend = FALSE,
-  panel_columns = NULL
+  panel_columns = NULL,
+  digits = NULL
 )
 }
 \arguments{
@@ -88,6 +89,9 @@ and p, to that column (within each panel); the caption names the test, which fol
 line; one labelled reference at most.}
 
 \item{panel_columns}{Panels per row with \code{facet} (two by default).}
+
+\item{digits}{Decimals of every number written, tooltips included; by default the values' size and spread
+decide.}
 }
 \value{
 A ggplot with the hairline frame.

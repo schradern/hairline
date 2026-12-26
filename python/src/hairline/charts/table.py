@@ -12,7 +12,7 @@ from hairline.charts.table_alt import table_description
 from hairline.charts.table_geometry import table_drawing
 from hairline.drawing import fit_height
 from hairline.figure import HairlineFigure, figure
-from hairline.numbers import auto_digits, format_number, word
+from hairline.numbers import auto_digits, format_number, significant_places, word
 from hairline.settings import current_settings
 
 ALIGNS = ("left", "right", "center")
@@ -26,8 +26,14 @@ def column_texts(values: pd.Series, digits: int | None, locale: str) -> list[str
     if pd.api.types.is_numeric_dtype(values) and not pd.api.types.is_bool_dtype(values):
         numbers = values.to_numpy(dtype=float, na_value=float("nan"))
         places = auto_digits(numbers) if digits is None else digits
-        return [format_number(value, places, locale) for value in numbers]
+        return [format_number(value, shown_places(value, places) if digits is None else places, locale)
+                for value in numbers]
     return ["" if pd.isna(value) else str(value) for value in values]
+
+
+def shown_places(value: float, places: int) -> int:
+    """The column's decimals, or as many as a value needs that would round to zero: 0.0004 among 0.05 and 0.01."""
+    return significant_places(value) if value and round(value, places) == 0 else places
 
 
 def is_number_column(values: pd.Series) -> bool:
@@ -100,7 +106,12 @@ def table(data: pd.DataFrame, title: str | None = None, *, subtitle: str | None 
     (each column with its own decimals, or `digits`), text left-aligned; leading pairs of spaces indent a row
     (as in describe()'s table, which passes straight in). `bold_rows` (positions, or values of the first column)
     marks a chosen row; `footnotes` go under the table, each on its own line, before the caption. The first column
-    wraps when the table is wider than the figure. `save()` writes it as PDF, PNG, SVG, and as an HTML table."""
+    wraps when the table is wider than the figure. `save()` writes it as PDF, PNG, SVG, and as an HTML table.
+
+    Example::
+
+        hl.table(pd.DataFrame({"Year": ["2024", "2025"], "Cases": [1841, 2010]}), "Cases per year")
+    """
     spec = table_spec(data, digits=digits, align=align, bold_rows=bold_rows)
     notes = "\n".join([*(footnotes or ()), *([caption] if caption else [])]) or None
     result = figure(title or word("table"), subtitle=subtitle, caption=notes, size=size)
@@ -114,9 +125,10 @@ def escaped(content: str) -> str:
     return content.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
 
-def table_html(owner: HairlineFigure) -> str:
+def table_html(owner: HairlineFigure, titled: bool = True) -> str:
     """The table as one self-contained <figure> with a real <table>: a document tool that drops images or Markdown
-    tables keeps it as a table, in hairline's font, sizes, inks and rules."""
+    tables keeps it as a table, in hairline's font, sizes, inks and rules. `titled=False` leaves out its title,
+    where the document writes it."""
     from hairline.interactive import font_faces
     from hairline.settings import role_size
     from hairline.tokens import load_tokens
@@ -136,6 +148,7 @@ def table_html(owner: HairlineFigure) -> str:
                                     for content, align in zip(row, spec["align"], strict=True)) + "</tr>"
                    for index, row in enumerate(spec["rows"]))
     notes = "".join(f"<p>{escaped(line)}</p>" for line in (owner.caption or "").split("\n") if line)
+    heading = f"<figcaption>{escaped(owner.title)}</figcaption>" if titled else ""
     subtitle = f'<p class="hl-subtitle">{escaped(owner.subtitle)}</p>' if owner.subtitle else ""
     style = (f"{font_faces(settings.font)}"
              f".hl-table{{font-family:'{settings.font}',sans-serif;color:{neutral['ink']};margin:0}}"
@@ -150,6 +163,6 @@ def table_html(owner: HairlineFigure) -> str:
              f"vertical-align:top}}"
              f".hl-table .hl-notes{{font-size:{role_size(settings, 'caption'):g}pt;color:{neutral['faint']}}}"
              f".hl-table .hl-notes p{{margin:0.3em 0}}")
-    return (f'<figure class="hl-table"><style>{style}</style><figcaption>{escaped(owner.title)}</figcaption>'
+    return (f'<figure class="hl-table"><style>{style}</style>{heading}'
             f'{subtitle}<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>'
             f'<div class="hl-notes">{notes}</div></figure>')

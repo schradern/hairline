@@ -146,7 +146,17 @@ raincloud_panel_layers <- function(drawn, counted, comparisons, names, palette,
   }
   spans <- lapply(pairs, function(pair) match(pair[1:2], names) - 1)
   list(layers = c(layers, raincloud_bracket_layers(pairs, names, unlist(drawn, use.names = FALSE), rules)),
-       levels = if (length(spans)) max(bracket_levels(spans)) + 1 else 0, groups = groups)
+       levels = if (length(spans)) max(bracket_levels(spans)) + 1 else 0, groups = groups,
+       tested = if (is.character(comparisons)) length(pairs) else sum(lengths(comparisons) == 2))
+}
+
+# Names the test behind the brackets' p values and that they are not adjusted, unless the `compare` rows' own note
+# says so already. As Python's bracket_note().
+bracket_note <- function(tested, compared) {
+  if (!tested) return(NULL)
+  noted <- paste(compared, collapse = " ")
+  unadjusted <- word("unadjusted")
+  c(if (!nzchar(noted)) word("rank_sum_p"), if (tested > 1 && !grepl(unadjusted, noted, fixed = TRUE)) unadjusted)
 }
 
 # Each group's tooltip targets on panel `panel`: its summary tip first (the one a keyboard focus shows), then a value
@@ -266,6 +276,8 @@ resolve_comparisons <- function(comparisons, data, group, value, names) {
 #'   `"range"`, `"sd"`, `"ci"`.
 #' @param compare Rows with each group's difference against one group or the group to its left (`"adjacent"`),
 #'   its 95% CI and p; the caption names the test, which follows the centre as in [hl_spread()].
+#' @param digits Decimals of the numbers and tooltips (the mean of whole numbers takes one more; a clip limit is
+#'   written as it is); by default the values' size and spread decide.
 #' @inheritParams chart_option_params
 #' @return A ggplot with the hairline frame.
 #' @examples
@@ -279,22 +291,27 @@ hl_raincloud <- function(data, group, value = NULL, title = NULL, subtitle = NUL
                          clip_stats = FALSE, color_by = NULL, dimension = NULL, sort = NULL, percent = FALSE,
                          show_n = TRUE, x_title = NULL, reference = NULL, highlight = NULL, key_title = NULL,
                          facet = NULL, columns = NULL, summary = NULL, stats = character(), compare = NULL,
-                         reference_legend = FALSE, panel_columns = NULL) {
+                         reference_legend = FALSE, panel_columns = NULL, digits = NULL) {
+  check_digits(digits, "raincloud")
   columns <- renamed_argument("raincloud", "columns", "panel_columns", columns, panel_columns)
   if (inherits(group, "formula")) {
     sides <- formula_sides(group)
     value <- deparse(sides$left)
     group <- sides$right[1]
   }
-  check_columns(data, c(group, value, color_by, facet))
+  check_columns(data, list(group, value, color_by, facet))
   marks <- if (is.null(summary)) raincloud_default_summary else check_summary(summary, "raincloud")
   stats <- raincloud_check_stats(stats, facet)
   check_present(data, value, "raincloud")
   check_numeric(data, value, "raincloud")
-  data <- data[!is.na(data[[value]]), , drop = FALSE]
+  if (percent) warn_percent(data, value, "raincloud")
+  # Groups are taken before rows without a value go, so `order` may name one that has none, and the caption does.
   names <- chart_groups(data, group, order, "raincloud")
+  data <- data[!is.na(data[[value]]), , drop = FALSE]
   groups <- stats::setNames(lapply(names, function(name) data[[value]][as.character(data[[group]]) == name]), names)
-  dropped <- drop_small(groups, min_n, "raincloud")
+  filled <- groups_with_values(groups, "raincloud", value)
+  own_order <- names(filled$groups)
+  dropped <- drop_small(filled$groups, min_n, "raincloud")
   groups <- dropped$groups[sorted_names(names(dropped$groups), function(name) dropped$groups[[name]], sort,
                                         "raincloud")]
   names <- names(groups)
@@ -303,13 +320,14 @@ hl_raincloud <- function(data, group, value = NULL, title = NULL, subtitle = NUL
   counted <- if (clip_stats) drawn else groups
   title <- title %||% titled("by", value = humanise(value), group = joined(group))
   # Colours follow the groups' own order, not the sort: a unit keeps its colour however the clouds run.
-  coloured <- series_colours(intersect(chart_groups(data, group, order, "raincloud"), names), data, group, color_by,
+  coloured <- series_colours(intersect(own_order, names), data, group, color_by,
                              colors, dimension, "raincloud", highlight, named = TRUE)
   coloured <- lapply(coloured, function(item) item[names])
   panels <- if (is.null(facet)) "" else chart_groups(data, facet, NULL, "raincloud")
   plot <- ggplot2::ggplot()
   levels <- 0
-  compared <- raincloud_compare_rows(counted, compare, facet, marks, percent)
+  tested <- 0
+  compared <- raincloud_compare_rows(counted, compare, facet, marks, percent, digits)
   every_counted <- unlist(counted, use.names = FALSE)
   targets <- list()
   described <- list()
@@ -321,10 +339,11 @@ hl_raincloud <- function(data, group, value = NULL, title = NULL, subtitle = NUL
                                     marks)
     plot <- plot + if (is.null(facet)) built$layers else in_facet(built$layers, panel, panels)
     levels <- max(levels, built$levels)
+    tested <- tested + built$tested
     groups <- stats::setNames(if (clip_stats) shown else values, names)
     described[[length(described) + 1]] <- list(name = if (!is.null(facet)) panel, groups = groups)
     tips <- raincloud_group_tips(stats::setNames(if (clip_stats) shown else values, names), every_counted, marks,
-                                 stats, compared$pairs, percent)
+                                 stats, compared$pairs, percent, digits)
     targets <- c(targets, raincloud_targets(match(panel, panels), built$groups, tips, coloured$palette))
     if (!is.null(facet)) {
       total <- sum(lengths(if (clip_stats) shown else values))
@@ -333,7 +352,8 @@ hl_raincloud <- function(data, group, value = NULL, title = NULL, subtitle = NUL
     }
   }
   counts <- vapply(counted, function(values) word("n_equals", n = hl_format_number(length(values), 0)), character(1))
-  notes <- c(dropped$note, if (!is.null(clip)) clip_caption(data[[value]], limits, clip_stats), compared$note)
+  notes <- c(filled$note, dropped$note, clip_caption(unlist(groups), limits, clip, clip_stats, percent = percent),
+             compared$note, bracket_note(tested, compared$note))
   plot <- plot +
     ggplot2::scale_x_continuous(breaks = seq_along(names) - 1, labels = names, limits = c(-0.6, length(names) - 0.4),
                                 expand = c(0, 0)) +
@@ -350,16 +370,17 @@ hl_raincloud <- function(data, group, value = NULL, title = NULL, subtitle = NUL
               compact = list(label = "n", text = vapply(counted, function(values) hl_format_number(length(values), 0),
                                                         character(1), USE.NAMES = FALSE))))
   }
-  table <- c(table, raincloud_stat_rows(counted, stats, percent), compared$rows)
+  table <- c(table, raincloud_stat_rows(counted, stats, percent, digits), compared$rows)
   if (length(table)) plot@meta$hairline_table <- list(heading = NULL, rows = table)
   if (percent) plot <- plot + scale_y_hairline(percent = TRUE)
   # A short plot (one column of a two-column page) would stack the p labels into the brackets above them.
   plot@meta$hairline_min_plot <- bracket_plot_height(levels)
   plot@meta$hairline_targets <- targets
+  if (!is.null(digits)) plot@meta$hairline_chart_digits <- list(percent = percent, digits = digits)
   plot <- chart_options(plot, "raincloud", names, x_title = x_title, reference = reference,
                         reference_legend = reference_legend, key_title = key_title)
   plot@meta$hairline_description <- distribution_description("kind_raincloud",
                                                              distribution_facet_named(described), marks,
-                                                             every_counted, percent)
+                                                             every_counted, percent, digits)
   plot
 }

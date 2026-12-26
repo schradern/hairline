@@ -35,20 +35,22 @@ def checked_summary(summary: str | Sequence[str] | None) -> tuple[str, str | Non
     return None if summary is None else check_paired(check_summary(summary, "timeseries"), "timeseries")
 
 
-def summary_series(rows: pd.DataFrame, x: str, y: str, centre: str, interval: str | None) -> pd.DataFrame:
+def summary_series(rows: pd.DataFrame, x: str, y: str, centre: str, interval: str | None,
+                   shares: bool = False) -> pd.DataFrame:
     """Per x, in order: the centre and the interval's ends (NaN where an SD or CI has one value only)."""
     found = []
     for position, part in rows.dropna(subset=[y]).groupby(x, sort=True):
-        values = summary_values(part[y].to_numpy(dtype=float))
+        values = summary_values(part[y].to_numpy(dtype=float), shares=shares)
         low, high = interval_of(values, interval) if interval else (math.nan, math.nan)
         found.append({x: position, "centre": values[centre], "low": low, "high": high})
     return pd.DataFrame(found, columns=[x, "centre", "low", "high"])
 
 
-def draw_summary_series(ax, rows: pd.DataFrame, x: str, y: str, color: str, marks: tuple[str, str | None]) -> None:
+def draw_summary_series(ax, rows: pd.DataFrame, x: str, y: str, color: str, marks: tuple[str, str | None],
+                        shares: bool = False) -> None:
     """The interval as a band in the series' colour, the centre as its line over it."""
     lines, base = load_tokens()["lines"], current_settings().base_size
-    series = summary_series(rows, x, y, *marks)
+    series = summary_series(rows, x, y, *marks, shares)
     if marks[1]:
         ax.fill_between(series[x], series["low"], series["high"], color=color, alpha=lines["band_opacity"],
                         linewidth=0, label="_nolegend_")
@@ -67,13 +69,16 @@ def summary_legend_items(marks: tuple[str, str | None]) -> list[tuple[str, str, 
 
 
 def panel_stats(values: pd.Series, stats: Sequence[str], percent: bool, threshold: float | None,
-                share_label: str) -> list[tuple[str, str]]:
-    """A panel's key numbers: any shared measure (stats=) and the share at or above `threshold`."""
+                share_label: str, shares: bool = False, digits: int | None = None,
+                every: np.ndarray | None = None) -> list[tuple[str, str]]:
+    """A panel's key numbers: any shared measure (stats=) and the share at or above `threshold`, in the decimals
+    `every` value of the chart sets, so its panels read alike."""
     names = as_names(stats, "timeseries", "stats", TIMESERIES_STATS)
     clean = values.dropna().to_numpy(dtype=float)
     measures = [name for name in names if name != "share_above"]
-    found = dict(zip(measures, stat_pairs(clean, measures, measure_numbers(clean, percent, None)), strict=True)) \
-        if len(clean) else {name: [stat_label(name), DASH] for name in measures}
+    numbers = measure_numbers(clean if every is None else every, percent, digits)
+    found = dict(zip(measures, stat_pairs(clean, measures, numbers, shares=shares), strict=True)) if len(clean) else \
+        {name: [stat_label(name), DASH] for name in measures}
     pairs = []
     for name in names:
         if name == "share_above":

@@ -2,14 +2,13 @@
 # charts/grid_values.py: reading the grid, the colour scale (bands or a gradient) with its key, and the texts a pointer
 # reads.
 
-# Values with the shared digits rule (percentages for shares). As Python's value_texts().
-grid_value_texts <- function(values, percent) {
+# Values with `digits` decimals or the shared digits rule (percentages for shares). As Python's value_texts().
+grid_value_texts <- function(values, percent, digits = NULL) {
   values <- as.numeric(values)
+  digits <- digits %||% auto_digits(if (percent) values * 100 else values, percent)
   if (percent) {
-    digits <- auto_digits(values * 100)
     return(vapply(values, function(value) hl_format_percent(snap_noise(value), digits), ""))
   }
-  digits <- auto_digits(values)
   vapply(values, function(value) hl_format_number(snap_noise(value), digits), "")
 }
 
@@ -26,7 +25,7 @@ grid_check_pairs <- function(rows, x, y, z, chart) {
 
 # The distinct x and y values in order and z on their grid (rows y, columns x). As Python's read_grid().
 read_grid <- function(data, x, y, z, chart) {
-  check_columns(data, c(x, y, z))
+  check_columns(data, list(x, y, z))
   check_numeric(data, c(x, y, z), chart)
   for (column in c(x, y)) check_present(data, column, chart)
   rows <- data[!is.na(data[[x]]) & !is.na(data[[y]]), c(x, y, z), drop = FALSE]
@@ -111,22 +110,58 @@ grid_corner_means <- function(grid) {
      grid[-1, -columns, drop = FALSE]) / 4
 }
 
+# The fewest decimals, up to `surface.place_digits`, that write every place of a grid as it was given (1.25, not 1.3);
+# NULL where that takes more. As Python's own_places().
+grid_own_places <- function(values) {
+  step <- if (length(values) > 1) min(abs(diff(values))) else 1
+  tolerance <- max(min(1e-9, 1e-6 * step), 1e-15 * max(abs(values)))
+  for (places in 0:hl_tokens()$surface$place_digits) {
+    if (all(abs(round(values, places) - values) <= tolerance)) return(places)
+  }
+  NULL
+}
+
+# How far the steps of an evenly spaced grid may differ, as a share of the first. As Python's EVEN_STEPS.
+even_steps <- 1e-5
+
+grid_evenly_spaced <- function(values) {
+  steps <- diff(values)
+  all(abs(steps - steps[1]) <= even_steps * abs(steps[1]))
+}
+
+# The grid's places as they were given; those with more decimals than grid_own_places() allows are written by the
+# shared digits rule. As Python's place_texts().
+grid_place_texts <- function(values) {
+  values <- as.numeric(values)
+  digits <- grid_own_places(values) %||% auto_digits(values)
+  vapply(values, function(value) hl_format_number(snap_noise(value), digits), "")
+}
+
 # What a pointer reads at each grid point: its x, its y and its value. As Python's grid_tips().
 grid_tips <- function(xs, ys, grid, percent) {
   known <- grid[is.finite(grid)]
-  digits <- auto_digits(if (percent) known * 100 else known)
+  digits <- auto_digits(if (percent) known * 100 else known, percent)
   write <- if (percent) function(value) hl_format_percent(snap_noise(value), digits) else
     function(value) hl_format_number(snap_noise(value), digits)
-  list(x = as.list(grid_value_texts(xs, FALSE)), y = as.list(grid_value_texts(ys, FALSE)),
+  list(x = as.list(grid_place_texts(xs)), y = as.list(grid_place_texts(ys)),
        z = lapply(seq_len(nrow(grid)), function(row) {
          lapply(grid[row, ], function(value) if (is.finite(value)) write(value) else "")
        }))
 }
 
-# Round values within low to high, each placed by `place(value)`. As Python's inner_ticks().
-grid_inner_ticks <- function(low, high, place) {
-  breaks <- nice_breaks(low, high, hl_tokens()$surface$ticks)
+# The axis's `values` themselves where they are few, evenly spaced and short to write, else round values within their
+# range, with the decimals their step needs and whole where the values are; each placed by `place(value)`. As Python's
+# inner_ticks().
+grid_inner_ticks <- function(values, place) {
+  low <- values[1]
+  high <- values[length(values)]
+  target <- hl_tokens()$surface$ticks
+  if (length(values) <= target + 1 && grid_evenly_spaced(values) && !is.null(grid_own_places(values))) {
+    texts <- grid_place_texts(values)
+    return(lapply(seq_along(values), function(index) list(at = place(values[index]), text = texts[index])))
+  }
+  breaks <- nice_breaks(low, high, target, is_whole(values))
+  digits <- if (length(breaks) > 1) decimals_for(breaks[2] - breaks[1]) else auto_digits(breaks)
   inside <- breaks[breaks >= low - 1e-9 & breaks <= high + 1e-9]
-  texts <- grid_value_texts(inside, FALSE)
-  lapply(seq_along(inside), function(k) list(at = place(inside[k]), text = texts[[k]]))
+  lapply(inside, function(tick) list(at = place(tick), text = hl_format_number(snap_noise(tick), digits)))
 }

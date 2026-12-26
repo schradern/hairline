@@ -21,6 +21,9 @@ def escaped(content: str) -> str:
     return content.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
 
+MM_PER_INCH = 25.4
+
+
 @dataclass
 class Report:
     """Items in the order added: (figure, caption). Tables (from `table()`) and figures are numbered apart."""
@@ -30,20 +33,21 @@ class Report:
     dpi: int = 200
 
     def add(self, figure: HairlineFigure, caption: str | None = None) -> Report:
-        """Add a figure or a table; `caption` is the sentence after its number (default: its title)."""
+        """Add a figure or a table; `caption` is the sentence after its number. Without one a table takes its title
+        there, and a figure, which shows its title itself, stands with its number alone."""
         if not isinstance(figure, HairlineFigure):
             raise ValueError(f"hairline: report: add() takes a hairline figure or table; got {type(figure).__name__}")
         self.items.append((figure, caption))
         return self
 
-    def numbered(self) -> list[tuple[HairlineFigure, str, str]]:
-        """Each item with its label ("Figure 2", "Tabelle 1") and caption, in the figure's own locale."""
+    def numbered(self) -> list[tuple[HairlineFigure, str, str | None]]:
+        """Each item with its label ("Figure 2", "Tabelle 1") in the figure's own locale, and the caption given."""
         counts, found = {"figure": 0, "table": 0}, []
         for figure, caption in self.items:
             kind = "table" if figure.table_data is not None else "figure"
             counts[kind] += 1
             label = f"{word(kind, figure.settings.locale)} {counts[kind]}"
-            found.append((figure, label, caption or figure.title))
+            found.append((figure, label, caption or None))
         return found
 
     def locale(self) -> str:
@@ -71,8 +75,8 @@ class Report:
     def markdown(self) -> str:
         lines = [f"# {self.title}", ""] if self.title else []
         for figure, label, caption in self.numbered():
-            lines += [f"![{escaped(label)}](data:image/png;base64,{self.image(figure)})", "",
-                      f"**{label}.** {caption}", ""]
+            text = f"**{label}.** {caption}" if caption else f"**{label}.**"
+            lines += [f"![{markdown_alt(figure, label)}](data:image/png;base64,{self.image(figure)})", "", text, ""]
         return "\n".join(lines)
 
     def html(self, download: bool = True) -> str:
@@ -83,12 +87,16 @@ class Report:
         parts = [f"<h1>{escaped(self.title)}</h1>"] if self.title else []
         figures = [figure for figure, _ in self.items if figure.table_data is None]
         for figure, label, caption in self.numbered():
-            caption_html = f"<figcaption><b>{escaped(label)}.</b> {escaped(caption)}</figcaption>"
-            if figure.table_data is not None:
-                parts.append(f'<section class="hl-item">{caption_html}{table_html(figure)}</section>')
+            table = figure.table_data is not None
+            said = caption or (figure.title if table else None)
+            caption_html = f"<figcaption><b>{escaped(label)}.</b>{' ' + escaped(said) if said else ''}</figcaption>"
+            if table:
+                shown = table_html(figure, titled=caption is not None)
+                parts.append(f'<section class="hl-item">{caption_html}{shown}</section>')
             else:
                 shown = interactive_figure(figure, assets=False, download=download)
-                parts.append(f'<figure class="hl-item">{shown}{caption_html}</figure>')
+                parts.append(f'<figure class="hl-item" style="max-width:{width_share(figure):g}%">{shown}{caption_html}'
+                             '</figure>')
         assets = shared_assets([figure.settings.font for figure in figures],
                                any(figure.scenes for figure in figures)) if figures else ""
         locale, below = self.locale(), load_tokens()["phone"]["below_px"]
@@ -97,9 +105,24 @@ class Report:
                 f'<meta name="viewport" content="width=device-width, initial-scale=1"><title>{title}</title>'
                 f'<style>body{{margin:0 auto;max-width:760px;padding:24px;font-family:sans-serif}}'
                 f'.hl-item{{margin:0 0 32px}}figcaption{{font-size:0.9em;margin-top:6px}}'
-                f'@media(max-width:{below}px){{body{{padding:12px 4px}}'
+                f'@media(max-width:{below}px){{body{{padding:12px 4px}}.hl-item{{max-width:none!important}}'
                 f'h1,.hl-item>figcaption{{margin-left:22px}}}}</style>{assets}</head>'
                 f'<body>{"".join(parts)}</body></html>\n')
+
+
+def markdown_alt(figure: HairlineFigure, label: str) -> str:
+    """The image's alt text: its number and the figure's own description, on one line and with square brackets
+    escaped, since they would end it."""
+    from hairline.export import figure_alt
+    text = f"{label}. {figure_alt(figure)}".strip()
+    return " ".join(text.split()).replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
+
+
+def width_share(figure: HairlineFigure) -> float:
+    """The figure's width in percent of the report's column, which is as wide as the `double` size: so the text of
+    every figure is equally large, whatever its size."""
+    column = load_tokens()["sizes"]["double"]["width_mm"]
+    return round(min(figure.figure.get_size_inches()[0] * MM_PER_INCH / column, 1) * 100, 1)
 
 
 def report(title: str | None = None, dpi: int = 200) -> Report:

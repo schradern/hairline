@@ -18,7 +18,8 @@ scale_x_hairline(percent = FALSE, target = NULL, digits = NULL, ...)
 never reads as 90 \% next to a 90 \% target; \code{NULL} follows the shared digits rule. Axis labels keep their own
 decimals, set by the step between breaks.}
 
-\item{...}{Passed to \code{\link[ggplot2:scale_y_continuous]{ggplot2::scale_y_continuous()}} or \code{\link[ggplot2:scale_x_continuous]{ggplot2::scale_x_continuous()}}.}
+\item{...}{Passed to \code{\link[ggplot2:scale_y_continuous]{ggplot2::scale_y_continuous()}} or \code{\link[ggplot2:scale_x_continuous]{ggplot2::scale_x_continuous()}}, in place of hairline's own
+values where you give them: \code{limits = c(0, 100)} fixes the axis, \verb{breaks =} and \verb{labels =} set its ticks.}
 }
 \value{
 A ggplot2 scale.

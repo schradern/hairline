@@ -33,7 +33,10 @@ survival_rows <- function(estimates, overall) {
 
 # The log-rank test over the groups shown (in column `key`); p is NA when no event makes it undefined.
 study_logrank <- function(data, time, event, key) {
-  found <- logrank_test(data[[time]], data[[event]], data[[key]])
+  named_test(logrank_test(data[[time]], data[[event]], data[[key]]))
+}
+
+named_test <- function(found) {
   list(method = "Log-rank", statistic = found$chisq, df = found$df, p = found$p)
 }
 
@@ -66,8 +69,9 @@ survival_text <- function(study, rows, grouped, test) {
 #'
 #' Kaplan–Meier curves with the log-rank test; the table gives n, events and
 #' the median per group. A fit already made (`survival::survfit`) can be
-#' passed as `fit`; it keeps its own intervals, and the log-rank test comes
-#' from the study's own time, event and group columns when they are set.
+#' passed as `fit`; it keeps its own intervals. The log-rank test always
+#' compares the curves drawn: a fit's own groups, left out where the fit is
+#' weighted or people enter late.
 #'
 #' @param study A study from [hl_study()].
 #' @param fit Optional `survival::survfit`.
@@ -95,19 +99,25 @@ hl_survival <- function(study, fit = NULL) {
     study_require_one_row(study, "survival")
   }
   data <- if (has_data) study_follow_up_rows(study) else NULL
-  estimated <- survival_rows(survival_estimates(study, data, fit), study_overall(study))
+  estimates <- survival_estimates(study, data, fit)
+  estimated <- survival_rows(estimates, study_overall(study))
   group_key <- study_group_key(study)
   rows <- estimated$rows
   grouped <- length(rows) > 1
   names <- names(estimated$numbers)
-  test <- if (grouped && has_data && !is.null(study$roles$group)) {
-    study_logrank(if (is.null(fit)) data[data[[group_key]] %in% names, , drop = FALSE] else data, time, event,
-                  group_key)
+  # A fit may hold other groups or other people than the study: what describes the study's rows is said only of them.
+  own <- is.null(fit) || all(names %in% (if (length(study$groups)) study$groups else study_overall(study)))
+  complete <- has_data && own && (is.null(fit) ||
+                                    sum(vapply(estimates, `[[`, numeric(1), "total")) == nrow(data))
+  test <- if (grouped && !is.null(fit)) {
+    named_test(logrank_from_tables(lapply(estimates, `[[`, "table")))
+  } else if (grouped && !is.null(study$roles$group)) {
+    study_logrank(data[data[[group_key]] %in% names, , drop = FALSE], time, event, group_key)
   }
   p <- if (is.null(test) || is.na(test$p)) NULL else format_p(test$p)
   values <- c(list(groups = stats::setNames(lapply(rows, `[[`, 4), names)),
               if (!is.null(p)) list(test = word("km_log_rank"), p = p))
-  grouped_by <- grouped && !is.null(study$roles$group)
+  grouped_by <- grouped && !is.null(study$roles$group) && own
   title <- if (grouped_by) {
     titled("by", value = titled("survival"), group = study_in_sentence(study, study$roles$group))
   } else {
@@ -126,10 +136,10 @@ hl_survival <- function(study, fit = NULL) {
   table <- as.data.frame(do.call(rbind, rows), stringsAsFactors = FALSE)
   names(table) <- c(word("study_group"), "n", word("study_events"), word("median"))
   # Time and event cannot be missing: the study's checks block hl_survival() then.
-  found <- c(if (has_data) list(rows = study_counted_rows(study, study_group_role(study))),
+  found <- c(if (complete) list(rows = study_counted_rows(study, study_group_role(study))),
              list(groups = estimated$numbers),
              if (!is.null(test)) list(test = test))
-  text <- paste0(survival_text(study, rows, grouped, p), if (has_data) left_out_text(found$rows, study_nouns(study)))
+  text <- paste0(survival_text(study, rows, grouped, p), if (complete) left_out_text(found$rows, study_nouns(study)))
   study_result(figure, table, values, text, found)
 }
 
@@ -147,6 +157,32 @@ model_references <- function(model) {
   stats::setNames(lapply(treated, function(name) model$xlevels[[name]][1]), as.character(treated))
 }
 
+# Whether a measure's name says ratio: "OR", "aHR", "adjusted odds ratio", in any case. As Python's ratio_measure().
+ratio_measure <- function(measure) {
+  if (is.null(measure)) return(FALSE)
+  rules <- hl_tokens()$study
+  name <- gsub("\\s+", " ", trimws(tolower(measure)))
+  for (qualifier in rules$measure_qualifiers) {
+    if (startsWith(name, paste0(qualifier, " "))) name <- substring(name, nchar(qualifier) + 2)
+  }
+  known <- rules$ratio_measures
+  name %in% known || (substr(name, 1, 1) %in% rules$measure_prefixes && substring(name, 2) %in% known)
+}
+
+# Whether the estimates are ratios: as `ratio` says, else by the model or the measure's name. A table whose limits are
+# all above zero could be either, so without a name that settles it the choice is said aloud.
+effect_scale <- function(modelled, exponentiated, measure, ratio, rows) {
+  if (!is.null(ratio)) return(isTRUE(ratio))
+  if (exponentiated || ratio_measure(measure)) return(TRUE)
+  if (!modelled && all(rows$low > 0)) {
+    named <- if (is.null(measure)) "no measure says" else sprintf("measure '%s' does not say", measure)
+    warning(sprintf(paste("hairline: effects: every interval lies above 0 and %s whether these are ratios;",
+                          "drawn as differences around 0. Pass ratio = TRUE for ratios (OR, HR, RR) or ratio = FALSE",
+                          "to keep this"), named), call. = FALSE)
+  }
+  FALSE
+}
+
 #' Effects with 95 % intervals
 #'
 #' From a fitted `lm`, `glm` or `coxph` model, or a table with estimate and
@@ -158,6 +194,8 @@ model_references <- function(model) {
 #' @param study_column,estimate,low,high Columns of a table.
 #' @param exponentiate Exponentiate model terms; default for `glm` and `coxph`.
 #' @param digits Decimals of the estimates.
+#' @param ratio Whether the estimates are ratios, drawn on a log axis around 1; `NULL` lets the model or the name in
+#'   `measure` decide (`"OR"`, `"aHR"`, `"adjusted odds ratio"`).
 #' @param ... Passed to [hl_forest()].
 #' @return A `hairline_result`.
 #' @examples
@@ -172,7 +210,7 @@ model_references <- function(model) {
 #' hl_effects(study, model, "OR")$values
 #' @export
 hl_effects <- function(study, model_or_table, measure = NULL, study_column = "study", estimate = "estimate",
-                       low = "low", high = "high", exponentiate = NULL, digits = 2, ...) {
+                       low = "low", high = "high", exponentiate = NULL, digits = 2, ratio = NULL, ...) {
   fit <- study_effect_rows(model_or_table, study_column, estimate, low, high, exponentiate)
   rows <- fit$table
   terms <- vapply(rows$term, function(term) if (term %in% names(study$data)) study_label(study, term) else term,
@@ -190,12 +228,12 @@ hl_effects <- function(study, model_or_table, measure = NULL, study_column = "st
     hl_format_interval(item$estimate, item$low, item$high, digits = digits)
   }, character(1)))
   shown <- data.frame(study = terms, estimate = rows$estimate, low = rows$low, high = rows$high)
-  ratio <- fit$ratio || (!is.null(measure) && measure %in% hl_tokens()$study$ratio_measures)
+  modelled <- inherits(model_or_table, c("lm", "coxph"))
+  ratio <- effect_scale(modelled, fit$ratio, measure, ratio, rows)
   figure <- hl_forest(shown, ratio = ratio, digits = digits, ...)
   table <- data.frame(terms, texts, check.names = FALSE, stringsAsFactors = FALSE)
   names(table)[1] <- word("study_term")
   names(table)[2] <- word("interval", name = word("estimate"))
-  modelled <- inherits(model_or_table, c("lm", "coxph"))
   found <- list(scale = if (ratio) "ratio" else "difference",
                 reference = if (modelled) model_references(model_or_table) else stats::setNames(list(), character()),
                 terms = stats::setNames(estimates, terms))

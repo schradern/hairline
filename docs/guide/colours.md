@@ -2,7 +2,7 @@
 
 hairline picks colours for you: every chart function colours its groups, amounts and highlights on its own.
 This guide shows which colour sets there are, how to choose another one, and how to keep a group's colour the
-same across a whole report. Every example runs as it is, in Python and in R.
+same across a whole report. Every example runs as it is from the root of this repository, in Python and in R.
 
 ![Every colour set](images/colour-sets.png)
 
@@ -26,6 +26,7 @@ use. `swatches()` draws them, as in the figure above; give it names to compare a
 
 ```python
 import hairline as hl
+import pandas as pd
 
 hl.use(brand=False)
 hl.palettes()                    # a data frame: name, kind, slots, active, use, colors
@@ -76,6 +77,9 @@ hl.use(palette="calm")
 hl_use(palette = "calm")
 ```
 
+Each call sets the whole style and replaces the one before: `use(palette=...)` after `use(locale="de")` is back in
+English, so name everything in one call. `use()` alone returns to the brand or the defaults.
+
 ## Colour by count
 
 The number of groups decides the colours, the same in every chart: two groups take the first two colours,
@@ -115,13 +119,15 @@ unrelated colours. Name a ramp instead of colours, and the groups take its steps
 chart's order (from the middle of a sequential ramp, so the lightest group still reads as a dot or a line):
 
 ```python
-hl.scatter(patients, "SOFA score", "Lactate (mmol/l)", by="group",
-           order=["Low risk", "Medium risk", "High risk"], colors="oranges")
+patients = pd.read_csv("gallery/data/scatter.csv")
+hl.scatter(patients, "sofa", "lactate", by="group", order=["Low risk", "Medium risk", "High risk"],
+           colors="oranges", x_title="SOFA score", y_title="Lactate (mmol/l)")
 ```
 
 ```r
-hl_scatter(patients, "SOFA score", "Lactate (mmol/l)", by = "group",
-           order = c("Low risk", "Medium risk", "High risk"), colors = "oranges")
+patients <- read.csv("gallery/data/scatter.csv")
+hl_scatter(patients, "sofa", "lactate", by = "group", order = c("Low risk", "Medium risk", "High risk"),
+           colors = "oranges", x_title = "SOFA score", y_title = "Lactate (mmol/l)")
 ```
 
 Every chart that takes `colors=` takes a ramp name. Counts of people over the day (`levels()`) are shaded in
@@ -154,12 +160,12 @@ defaults:
 ```
 
 ```python
-hl.use(brand=["_brand.yml", "units.yml"])   # institution first, then the project
-hl.brand_report()                           # each colour, the layer it came from, and the check results
+hl.use(brand=["brands/example/_brand.yml", "brands/example/units.yml"])   # institution first, then the project
+hl.brand_report()                 # each colour, the layer it came from, and the check results
 ```
 
 ```r
-hl_use(brand = c("_brand.yml", "units.yml"))
+hl_use(brand = c("brands/example/_brand.yml", "brands/example/units.yml"))
 hl_brand_report()
 ```
 

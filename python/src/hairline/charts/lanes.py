@@ -164,7 +164,14 @@ def lanes(data: pd.DataFrame, row: str, start: str, end: str | None = None, *, g
 
     The x axis is the time of day, cropped to the hours with data (or `hours`); `spans` shades named periods.
     `into` and `panel` draw into a panel of a figure from `hl.figure()`, so lanes, counts and days share one
-    time axis."""
+    time axis.
+
+    Example::
+
+        stays = pd.DataFrame({"place": ["Theatre 1", "Theatre 1"], "start": ["2026-01-05 08:00", "2026-01-06 09:10"],
+                              "end": ["2026-01-05 10:00", "2026-01-06 11:30"]})
+        hl.lanes(stays, "place", "start", "end")
+    """
     if value not in VALUES:
         raise ValueError(f"hairline: lanes: value {value!r} must be one of {', '.join(VALUES)}")
     check_columns(data, [row, start, end, group, amount])

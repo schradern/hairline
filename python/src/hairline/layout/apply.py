@@ -16,9 +16,9 @@ from hairline.layout.frame import compute_frame, kept_height
 from hairline.layout.geometry import FrameInput, FrameLayout, load_font_metrics
 from hairline.layout.legend import TITLE, LegendItem, draw_legend, items_from_axes, pack_rows, ramp_key_items
 from hairline.layout.measure import text_width, wrap
-from hairline.layout.panels import ComposedHeader, compose_header
+from hairline.layout.panels import ComposedHeader, PanelHeader, compose_header
 from hairline.layout.styles import header_gaps, header_styles, role_style
-from hairline.layout.table import draw_table, table_keys, table_label_width, table_lines
+from hairline.layout.table import draw_table, names_above, table_keys, table_label_width, table_lines
 from hairline.layout.ticking import configure_all_ticks
 from hairline.marks import apply_light_slots, line_scale, scale_panel_lines
 from hairline.settings import role_size
@@ -78,6 +78,7 @@ def measure_texts(figure: HairlineFigure, width_pt: float, y_labels: list[list[s
     if figure.legend_heading and legend:
         legend = [LegendItem(TITLE, "#000000", figure.legend_heading), *legend]
     figure.table_keys = table_keys(figure.table_spec, legend)
+    figure.table_names_above = names_above(figure, width_pt)
     widths = column_widths(figure, y_labels)
     return Measured(wrapped(figure.title, "title"), wrapped(figure.subtitle, "subtitle"),
                     wrapped(figure.caption, "caption"), legend, widths[0], tuple(widths), x_tick_rows(figure))
@@ -217,9 +218,16 @@ def header_bounds(layout: FrameLayout, figure: HairlineFigure, index: int) -> tu
     return left, box.x + box.width
 
 
+def panel_headers(figure: HairlineFigure) -> dict[int, PanelHeader]:
+    """Each panel's header; with `panel_letters`, a panel without one gets a header for its letter alone."""
+    if not figure.panel_letters:
+        return figure.headers
+    return {index: figure.headers.get(index, PanelHeader("")) for index in range(len(figure.axes))}
+
+
 def compose_headers(figure: HairlineFigure, layout: FrameLayout) -> dict[int, ComposedHeader]:
     styles, gaps, composed = header_styles(figure.settings), header_gaps(figure.settings), {}
-    for index, header in figure.headers.items():
+    for index, header in panel_headers(figure).items():
         letter = chr(ord("A") + index) if figure.panel_letters else None
         left, right = header_bounds(layout, figure, index)
         composed[index] = compose_header(header, left, right, letter, styles, gaps)
@@ -246,7 +254,7 @@ def plan_layout(figure: HairlineFigure, measured: Measured, size: tuple[float, f
                        ramp_key_items(figure.ramp_key))
     legend_rows = max((entry.row for entry in placed), default=-1) + 1
     metrics = load_font_metrics()
-    provisional = tuple(1 if any(grid_position(figure, i)[0] == row for i in figure.headers) else 0
+    provisional = tuple(1 if any(grid_position(figure, i)[0] == row for i in panel_headers(figure)) else 0
                         for row in range(math.ceil(len(figure.axes) / figure.columns)))
     # The provisional pass only places the headers across; its height merely has to leave the panels room.
     spec = frame_input(figure, measured, size, legend_rows, provisional)

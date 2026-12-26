@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Sequence
+from typing import NamedTuple
 
 import numpy as np
 
@@ -14,14 +15,15 @@ from hairline.numbers import (
     auto_digits,
     format_number,
     format_percent,
-    is_whole,
+    given_places,
     locale_symbols,
     quantile_places,
     snap_noise,
+    takes_halves,
     word,
 )
 from hairline.stats.density import level_quantiles, quantiles, top_levels
-from hairline.stats.distributions import t_quantile
+from hairline.stats.distributions import t_quantile, wilson_interval
 from hairline.tokens import load_tokens
 
 SUMMARY_NAMES = ("median", "mean", "iqr", "range", "sd", "ci")
@@ -36,7 +38,15 @@ DASH = "–"
 LEGEND_KINDS = {"mean": "diamond", "iqr": "bar", "range": "thin", "sd": "slim", "ci": "slim"}
 LEGEND_WORDS = {"median": "median", "mean": "mean", "iqr": "iqr", "range": "range", "sd": "sd_bar", "ci": "ci"}
 
-Numbers = tuple[Callable[[float], str], Callable[[float], str]]
+Writer = Callable[[float], str]
+
+
+class Numbers(NamedTuple):
+    """How a chart writes its numbers: quantiles, means, and, unless the reader chose the decimals, a writer of
+    either with some decimals more (`closer(more, means)`) for a difference that would round away."""
+    quantile: Writer
+    mean: Writer
+    closer: Callable[[int, bool], Writer] | None = None
 
 
 def as_names(value: str | Sequence[str], chart: str, option: str, allowed: Sequence[str]) -> tuple[str, ...]:
@@ -85,16 +95,26 @@ def check_paired(names: Sequence[str], chart: str) -> tuple[str, str | None]:
     return centres[0], interval
 
 
-def summary_values(values: Sequence[float], discrete: bool = False) -> dict:
+def are_shares(values: Sequence[float]) -> bool:
+    """Whether a column holds yes and no (every value 0 or 1), so that its mean is a share. Asked of the whole column:
+    a group without an event must not get another interval than the group beside it."""
+    data = np.asarray(values, dtype=float)
+    data = data[~np.isnan(data)]
+    return bool(len(data)) and bool(np.isin(data, (0.0, 1.0)).all())
+
+
+def summary_values(values: Sequence[float], discrete: bool = False, shares: bool = False) -> dict:
     """Every measure of `values`: n, range, quartiles (on the data's levels when `discrete`), mean, SD and the 95 %
-    CI of the mean (t distribution); SD and CI are NaN below two values."""
+    CI of the mean: by the t distribution, or Wilson's when the values are `shares` (are_shares()). The SD, and the CI
+    by the t distribution, are NaN below two values."""
     data = np.asarray(values, dtype=float)
     low, q1, middle, q3, high = (level_quantiles if discrete else quantiles)(data, [0, 0.25, 0.5, 0.75, 1])
     count, mean = len(data), float(np.mean(data))
     sd = float(np.std(data, ddof=1)) if count > 1 else math.nan
     half = t_quantile(1 - (1 - CI_LEVEL) / 2, count - 1) * sd / math.sqrt(count) if count > 1 else math.nan
+    ends = wilson_interval(float(np.sum(data)), count, CI_LEVEL) if shares else (mean - half, mean + half)
     return {"n": count, "low": low, "q1": q1, "median": middle, "q3": q3, "high": high, "mean": mean, "sd": sd,
-            "ci_low": mean - half, "ci_high": mean + half}
+            "ci_low": ends[0], "ci_high": ends[1]}
 
 
 def interval_of(found: dict, name: str) -> tuple[float, float]:
@@ -109,10 +129,10 @@ def interval_of(found: dict, name: str) -> tuple[float, float]:
 
 
 def number_formatter(values: np.ndarray, percent: bool, digits: int | None, extra: int = 0) -> Callable[[float], str]:
-    """Formats values with digits by magnitude (of the percentage for shares), plus `extra` decimals (one for means
+    """Formats values with the shared digits rule (of the percentage for shares), plus `extra` decimals (one for means
     of whole numbers); float noise snapped first."""
     scale = 100.0 if percent else 1.0
-    places = (digits if digits is not None else auto_digits(values * scale)) + extra
+    places = (digits if digits is not None else auto_digits(values * scale, percent)) + extra
     suffix = locale_symbols(None)["percent_space"] + "%" if percent else ""
     return lambda value: format_number(snap_noise(float(value) * scale), places) + suffix
 
@@ -120,24 +140,27 @@ def number_formatter(values: np.ndarray, percent: bool, digits: int | None, extr
 def level_number(value: float) -> str:
     """A level as given: 12.5 mg stays 12.5 and 50 stays 50 (up to three decimals). On discrete data a rounded level
     would read as a dose nobody gave."""
-    from hairline.figure import exact_places
-    value = snap_noise(float(value))
-    return format_number(value, min(3, exact_places(value)))
+    return format_number(snap_noise(value), given_places(value))
 
 
 def measure_numbers(every: np.ndarray, percent: bool, digits: int | None, discrete: bool = False) -> Numbers:
     """Formatters for quantiles and for means. Of whole numbers a mean takes one more decimal, and a quantile
     between two of them keeps one (a median of 2.5, not 3); on discrete data quantiles are levels as given."""
-    whole = is_whole(every) and not percent
-    plain = number_formatter(every, percent, digits)
-    mean_number = number_formatter(every, percent, digits, 1 if whole else 0)
+    scale = 100.0 if percent else 1.0
+    whole = takes_halves(every * scale, percent)
+    places = digits if digits is not None else auto_digits(every * scale, percent)
+    plain = number_formatter(every, percent, places)
+    mean_number = number_formatter(every, percent, places, 1 if whole else 0)
+
+    def closer(more: int, means: bool) -> Writer:
+        return number_formatter(every, percent, places, more + (1 if whole and means else 0))
     if discrete and digits is None and not percent:
-        return level_number, mean_number
+        return Numbers(level_number, mean_number, closer)
     halves = whole and digits is None
 
     def number(value: float) -> str:
-        return mean_number(value) if quantile_places(value, 0, halves) else plain(value)
-    return number, mean_number
+        return mean_number(value) if quantile_places(value * scale, 0, halves) else plain(value)
+    return Numbers(number, mean_number, closer if digits is None else None)
 
 
 def levels_text(values: np.ndarray, number: Callable[[float], str]) -> str:
@@ -151,12 +174,12 @@ def stat_label(name: str, locale: str | None = None) -> str:
 
 
 def stat_text(name: str, found: dict, numbers: Numbers, values: np.ndarray, locale: str | None = None) -> str:
-    number, mean_number = numbers
+    number, mean_number = numbers.quantile, numbers.mean
     if name == "n":
         return format_number(found["n"], 0, locale)
     if name == "levels":
         return levels_text(values, number)
-    if name in ("sd", "ci") and not math.isfinite(found["sd"]):
+    if not math.isfinite(found.get({"sd": "sd", "ci": "ci_low"}.get(name, ""), 0.0)):
         return DASH
     if name == "median":
         return number(found["median"])
@@ -168,11 +191,16 @@ def stat_text(name: str, found: dict, numbers: Numbers, values: np.ndarray, loca
 
 
 def stat_pairs(values: Sequence[float], names: Sequence[str], numbers: Numbers, discrete: bool = False,
-               locale: str | None = None) -> list[list[str]]:
+               locale: str | None = None, shares: bool = False) -> list[list[str]]:
     """The measures as (label, value) pairs, drawn like a panel header's key numbers: 'Median 12', 'IQR 9–15'."""
     data = np.asarray(values, dtype=float)
-    found = summary_values(data, discrete)
+    found = summary_values(data, discrete, shares)
     return [[stat_label(name, locale), stat_text(name, found, numbers, data, locale)] for name in names]
+
+
+def shares_note(names: Sequence[str | None], shares: bool, locale: str | None = None) -> str | None:
+    """The caption's note naming the interval of a share, when one is shown."""
+    return word("ci_of_shares", locale) if shares and "ci" in names else None
 
 
 def summary_legend(names: Sequence[str], median_kind: str, color: str, locale: str | None = None) -> list[tuple]:

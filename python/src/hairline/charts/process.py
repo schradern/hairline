@@ -171,7 +171,15 @@ def process(steps: pd.DataFrame, flows: pd.DataFrame | None = None, *, lane: str
     runs up or down. `status` ('highlight' or 'tentative', in `steps` and, where it has that column, in `flows`)
     marks what changed and what is absent or open; `note` numbers a step and lists its text below the lanes.
     `section` stacks versions of the process (before, after) on the same lanes; `flows` then needs that column
-    too. `lanes` orders the lanes (the rest follow in data order)."""
+    too. `lanes` orders the lanes (the rest follow in data order).
+
+    Example::
+
+        steps = pd.DataFrame({"lane": ["Ward", "Laboratory", "Ward"],
+                              "step": ["Draw sample", "Analyse", "Read result"]})
+        flows = pd.DataFrame({"source": ["Draw sample", "Analyse"], "target": ["Analyse", "Read result"]})
+        hl.process(steps, flows)
+    """
     columns = {"lane": lane, "step": step, "stage": stage, "section": section, "status": status, "note": note,
                "source": source, "target": target, "label": label}
     spec = process_spec(steps, flows, columns, lanes)

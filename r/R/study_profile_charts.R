@@ -13,7 +13,8 @@ profile_numeric_tile <- function(study, name, groups, legend, columns) {
   found <- summary_numbers(values, "median_iqr", sum(study_is_missing(column)))
   whole <- is_whole(values)
   title <- study_stat_label("median_iqr", NULL)
-  stats <- stats::setNames(summary_text(found, "median_iqr", study_digits(values), whole),
+  writing <- study_writing(study, name)
+  stats <- stats::setNames(summary_text(found, "median_iqr", writing$digits, writing$whole, writing$halves),
                            paste0(toupper(substr(title, 1, 1)), substring(title, 2)))
   header <- hl_panel_header(name = label, qualifier = profile_missing_note(column),
                             x_title = study_measure(study, name), stats = stats)
@@ -28,7 +29,8 @@ profile_numeric_tile <- function(study, name, groups, legend, columns) {
   sizes <- vapply(groups$strata, function(stratum) length(study_numbers(column[stratum$mask])), numeric(1))
   names(sizes) <- vapply(groups$strata, function(stratum) stratum$name %||% ".all", "")
   tip <- function(spot, stratum, count) {
-    span <- paste(c(profile_bin_text(lefts[spot], width, whole, study_digits(values)), study_measure(study, name)),
+    span <- paste(c(profile_bin_text(lefts[spot], width, whole, writing$digits),
+                    study_measure(study, name)),
                   collapse = " ")
     paste0(label, " ", span, profile_in_group(stratum), ": ", count_share(count, sizes[[stratum$name %||% ".all"]]))
   }
@@ -70,9 +72,9 @@ profile_categorical_tile <- function(study, name, groups, legend, columns) {
   stacked <- profile_stack(parts, groups$colours, data.frame(low = spots - half, high = spots + half), TRUE, label,
                            tip)
   settings <- hl_settings()
-  shares <- data.frame(x = stacked$totals, y = spots,
+  shares <- data.frame(value = stacked$totals, y = spots,
                        label = vapply(stacked$totals, hl_format_percent, "", digits = 0))
-  values <- bar_value_text(ggplot2::aes(.data$x, .data$y, label = .data$label), shares, "identity", TRUE, settings)
+  values <- bar_value_text(ggplot2::aes(.data$value, .data$y, label = .data$label), shares, "identity", TRUE, settings)
   slots <- max(length(kinds), rules$min_slots)
   y_scale <- ggplot2::scale_y_continuous(breaks = spots, labels = kinds, expand = c(0, 0),
                                          limits = c(length(kinds) - 0.5 - slots, length(kinds) - 0.5))

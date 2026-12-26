@@ -146,7 +146,7 @@ hl_save(figure, "unit_day", size = "double")
 hl_likert(survey, "statement", "rating", levels = 1:10, group = "section",            # 1-2, 3-5 | 6-8, 9-10
           reverse = "Waited too long on the day")                                     # recoded and marked
 hl_spread(importance, "feature", "rating", section = "area", panel_letters = TRUE,    # a, b, c blocks
-          mean = TRUE, sort = "median")                                               # mean as an open diamond
+          mean = TRUE, sort = "median", show_n = TRUE)                                # mean as an open diamond
 hl_bars(sources, "answer", facet = "question", respondents = "respondent",            # % of respondents, n per panel
         context = "None of these", header = "n")                                      # the exclusive answer in grey
 hl_bars(answers, "question", "count", by = "answer", stacked = TRUE, percent = TRUE,  # each answer named inside,
@@ -217,7 +217,7 @@ reference:
   title = {hairline: Clean, Predictable Figures for Medical and Data Science},
   author = {Nikolas Schrader},
   year = {2026},
-  note = {R package version 0.2.1},
+  note = {R package version 0.6.0},
   doi = {10.5281/zenodo.23456211},
 }
 ```

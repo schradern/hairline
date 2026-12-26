@@ -29,15 +29,15 @@ warn_describe_gaps <- function(study, name, parts, digits) {
 }
 
 describe_numeric <- function(study, name, parts, stats, locale = NULL) {
-  digits <- study_digits(study_numbers(study$data[[name]]))
-  whole <- is_whole(study_numbers(study$data[[name]]))
-  if ("median_iqr" %in% stats) warn_describe_gaps(study, name, parts, digits)
+  writing <- study_writing(study, name)
+  if ("median_iqr" %in% stats) warn_describe_gaps(study, name, parts, writing$digits)
   found <- stats::setNames(lapply(parts, function(part) {
     summary_numbers(study_numbers(part$rows[[name]]), stats, sum(study_is_missing(part$rows[[name]])))
   }), study_part_names(parts))
   rows <- lapply(stats, function(stat) {
     c(paste0(study_label_unit(study, name), ", ", study_stat_label(stat, locale)),
-      vapply(found, summary_text, character(1), stat = stat, digits = digits, whole = whole, USE.NAMES = FALSE))
+      vapply(found, summary_text, character(1), stat = stat, digits = writing$digits, whole = writing$whole,
+             halves = writing$halves, USE.NAMES = FALSE))
   })
   values <- stats::setNames(as.list(rows[[1]][-1]), names(found))
   list(rows = rows, values = stats::setNames(list(values), name), numbers = found)
@@ -168,8 +168,8 @@ study_overview_targets <- function(study, numeric, shown, colours) {
   radius <- tokens$lines$point_radius * settings$base_size
   targets <- list()
   for (panel in seq_along(numeric)) {
-    every <- study_numbers(study$data[[numeric[panel]]])
-    numbers <- measure_numbers(every, FALSE, NULL)
+    every <- study_values_drawn(study, numeric[panel])
+    numbers <- measure_numbers(every, FALSE, study$digits[[numeric[panel]]])
     for (position in seq_along(shown)) {
       name <- shown[[position]]$name
       values <- study_numbers(shown[[position]]$rows[[numeric[panel]]])

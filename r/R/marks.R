@@ -38,6 +38,28 @@ lone_colour <- function(settings = hl_settings()) {
   if (is.null(settings$accent)) settings$palette[1] else point_fill(settings$accent, surface_colour(settings))
 }
 
+# The colour of a chart without groups: the one given as `colors`, else lone_colour(). Named colours are for groups, and
+# there are none to take them, so that is said. As Python's single_color().
+single_colour <- function(colors, chart) {
+  if (is.null(colors)) return(lone_colour())
+  if (is.null(names(colors)) && length(colors) == 1) {
+    if (!is_colour(colors)) {
+      stop(sprintf("hairline: %s: colors gives '%s', which is not a colour; use a hex code such as '#0a6ddd' or %s",
+                   chart, colors, "a colour name"), call. = FALSE)
+    }
+    channels <- grDevices::col2rgb(colors)[, 1]
+    return(tolower(grDevices::rgb(channels[1], channels[2], channels[3], maxColorValue = 255)))
+  }
+  warning(sprintf(paste("hairline: %s: colors names %s, but this chart has no groups, so its one colour stays; give a",
+                        "single colour (colors = \"#0a6ddd\"), or by = to colour by group"), chart,
+                  paste(names(colors) %||% colors, collapse = ", ")), call. = FALSE)
+  lone_colour()
+}
+
+is_colour <- function(value) {
+  tryCatch(is.matrix(grDevices::col2rgb(value)), error = function(error) FALSE)
+}
+
 # Grey for series that recede (highlight), lighter than ink on light surfaces, darker on dark ones.
 context_colour <- function(settings = hl_settings()) {
   hl_tokens()$focus[[if (identical(settings$scheme, "dark")) "context_dark" else "context"]]

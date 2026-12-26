@@ -5,6 +5,23 @@ iso_zone_pattern <- "(Z|[+-][0-9]{2}:?[0-9]{2})$"
 iso_time_pattern <- paste0("^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?",
                            "(Z|[+-][0-9]{2}:?[0-9]{2})?$")
 
+# ISO text written out: 2025 and 2025-9 as the first day, one-digit months, days and hours with their zero, 20250131
+# with its dashes; NA for other text. Digits alone are a year (or a day) only within `ticks$year_range`.
+full_iso_text <- function(text) {
+  limits <- hl_tokens()$ticks$year_range
+  year <- suppressWarnings(as.integer(substr(text, 1, 4)))
+  alone <- grepl("^([0-9]{4}|[0-9]{8})$", text)
+  text[alone & (is.na(year) | year < limits[1] | year > limits[2])] <- NA
+  text <- sub("^([0-9]{4})$", "\\1-01-01", text)
+  text <- sub("^([0-9]{4})([0-9]{2})([0-9]{2})$", "\\1-\\2-\\3", text)
+  text <- sub("^([0-9]{4}-[0-9]{1,2})$", "\\1-01", text)
+  text <- sub("^([0-9]{4})-([0-9])-", "\\1-0\\2-", text)
+  text <- sub("^([0-9]{4}-[0-9]{2})-([0-9])($|[T ])", "\\1-0\\2\\3", text)
+  text <- sub("^([0-9]{4}-[0-9]{2}-[0-9]{2}[T ])([0-9]):", "\\10\\2:", text)
+  real <- !is.na(as.Date(substr(text, 1, 10), format = "%Y-%m-%d"))
+  ifelse(real & (grepl(iso_date_pattern, text) | grepl(iso_time_pattern, text)), text, NA_character_)
+}
+
 # Seconds east of UTC in an ISO zone suffix ("Z", "+01:00", "-0530"); 0 without one.
 iso_offset <- function(text) {
   zone <- ifelse(grepl(iso_zone_pattern, text), sub(".*?(Z|[+-][0-9]{2}:?[0-9]{2})$", "\\1", text, perl = TRUE), "Z")
@@ -23,7 +40,9 @@ iso_offset <- function(text) {
 # ISO date text as dates, or as times (UTC) when any value carries a clock time; anything else is refused, as in
 # the Python package.
 study_iso_dates <- function(values, column) {
-  text <- trimws(as.character(values))
+  given <- trimws(as.character(values))
+  text <- full_iso_text(given)
+  text[is.na(text)] <- given[is.na(text)]
   is_date <- grepl(iso_date_pattern, text)
   has_time <- grepl(iso_time_pattern, text)
   parsed <- if (any(has_time)) {
@@ -37,7 +56,7 @@ study_iso_dates <- function(values, column) {
   bad <- is.na(parsed) | !(is_date | has_time)
   if (any(bad)) {
     stop(sprintf("hairline: over_time: '%s' has '%s', which is not an ISO date (2025-01-31)", column,
-                 text[bad][1]), call. = FALSE)
+                 given[bad][1]), call. = FALSE)
   }
   parsed
 }
@@ -77,28 +96,28 @@ hl_over_time <- function(study, date, value, window = 7) {
     stop(sprintf("hairline: over_time: '%s' is not numeric", value), call. = FALSE)
   }
   data <- study_dated_rows(study, date, value)
-  every <- study_numbers(data[[value]])
-  digits <- study_digits(every)
-  whole <- is_whole(every)
   parts <- if (is.null(study$roles$group)) study_subsets(study) else study_group_parts(study)
   key <- study_group_key(study)
   found <- stats::setNames(lapply(parts, function(part) {
     sample <- study_numbers(data[[value]][data[[key]] == part$name])
     summary_numbers(sample, c("mean_sd", "median_iqr"), nrow(part$rows) - length(sample))
   }), study_part_names(parts))
+  writing <- study_writing(study, value, study_numbers(data[[value]][data[[key]] %in% names(found)]))
   names <- Filter(function(name) found[[name]]$n > 0, names(found))
   study_require_values(names, value, "over_time")
   rows <- lapply(names, function(name) {
-    c(name, hl_format_number(found[[name]]$n, 0), summary_text(found[[name]], "mean_sd", digits, whole),
-      summary_text(found[[name]], "median_iqr", digits, whole))
+    c(name, hl_format_number(found[[name]]$n, 0),
+      vapply(c("mean_sd", "median_iqr"), summary_text, character(1), found = found[[name]], digits = writing$digits,
+             whole = writing$whole, halves = writing$halves, USE.NAMES = FALSE))
   })
-  means <- vapply(found[names], function(group) study_mean_text(group$mean, digits, whole), character(1),
-                  USE.NAMES = FALSE)
+  means <- vapply(found[names], function(group) study_mean_text(group$mean, writing$digits, writing$whole),
+                  character(1), USE.NAMES = FALSE)
   unit <- study_measure(study, value)
   figure <- study_figure("over_time", names, "groups", function() {
     drawn <- hl_timeseries(data[order(data[[date]]), , drop = FALSE], date, value,
                            by = if (!is.null(study$roles$group)) key, order = names, window = window,
-                           title = titled("over_time", value = study_label(study, value)))
+                           title = titled("over_time", value = study_label(study, value)),
+                           digits = study$digits[[value]])
     if (is.null(unit)) drawn else drawn + ggplot2::labs(y = unit)
   })
   table <- as.data.frame(do.call(rbind, rows), stringsAsFactors = FALSE)

@@ -13,15 +13,18 @@ from matplotlib.patches import Polygon, Rectangle
 from hairline import deprecations
 from hairline.charts.common import (
     check_columns,
+    check_digits,
     check_numeric,
     check_present,
     clip_caption,
     clip_limits,
     drop_small,
+    groups_with_values,
     humanise,
     joined,
     series_colors,
     titled,
+    warn_percent,
     with_caption,
 )
 from hairline.charts.distribution_alt import distribution_description, facet_named
@@ -164,7 +167,7 @@ def draw_summary(ax, counted: pd.Series, drawn: tuple[float, float], position: i
 def draw_brackets(ax, comparisons: Sequence[tuple[str, str, str]], names: list[str], values: pd.Series,
                   rules: dict) -> int:
     """The brackets, each on the lowest level free of the others; returns the number of levels."""
-    settings = current_settings()
+    settings = ax.figure.hairline_figure.settings
     top, spread = float(values.max()), float(values.max() - values.min()) or 1.0
     spans = [(names.index(first), names.index(second)) for first, second, _ in comparisons]
     width, color = load_tokens()["reference"]["width"] * settings.base_size, settings.neutral["muted"]
@@ -205,9 +208,10 @@ def check_comparisons(comparisons: Sequence[tuple[str, str, str]], names: list[s
 
 
 def draw_panel(ax, drawn: list, counted: list, comparisons: str | Sequence[tuple], value: str,
-               palette: dict, marks: Sequence[str] = DEFAULT_SUMMARY) -> tuple[int, dict[str, dict]]:
+               palette: dict, marks: Sequence[str] = DEFAULT_SUMMARY) -> tuple[int, dict[str, dict], int]:
     """One panel's groups at their positions (a group without values here is left empty) and its comparisons,
-    tested on this panel's values; returns the bracket levels and what each group drew (see draw_group)."""
+    tested on this panel's values; returns the bracket levels, what each group drew (see draw_group) and how many
+    comparisons were tested here rather than given with their text."""
     rules, names = load_tokens()["raincloud"], [name for name, _ in drawn]
     present = [(name, rows) for name, rows in counted if len(rows)]
     groups = {}
@@ -217,7 +221,18 @@ def draw_panel(ax, drawn: list, counted: list, comparisons: str | Sequence[tuple
     pairs = resolve_comparisons(comparisons, present, value)
     check_comparisons(pairs, [name for name, _ in present])
     shown = pd.concat([rows[value] for _, rows in drawn if len(rows)])
-    return draw_brackets(ax, pairs, names, shown, rules), groups
+    tested = len(pairs) if isinstance(comparisons, str) else sum(len(pair) == 2 for pair in comparisons)
+    return draw_brackets(ax, pairs, names, shown, rules), groups, tested
+
+
+def bracket_note(tested: int, compared: str | None, locale: str) -> str | None:
+    """Names the test behind the brackets' p values and that they are not adjusted, unless the `compare` rows' own
+    note says so already."""
+    if not tested:
+        return None
+    unadjusted = word("unadjusted", locale)
+    test = word("rank_sum_p", locale) if compared is None else None
+    return with_caption(test, unadjusted if tested > 1 and unadjusted not in (compared or "") else None)
 
 
 def group_targets(result: HairlineFigure, index: int, groups: dict[str, dict], tips: dict[str, str],
@@ -240,7 +255,8 @@ def raincloud(data: pd.DataFrame, group: str, value: str, *, title: str | None =
               reference_legend: bool = False,
               highlight: Sequence[str] | str | None = None, key_title: str | None = None, facet: str | None = None,
               columns: int | None = None, panel_columns: int | None = None, summary: str | Sequence[str] | None = None,
-              stats: str | Sequence[str] = (), compare: str | None = None) -> HairlineFigure:
+              stats: str | Sequence[str] = (), compare: str | None = None,
+              digits: int | None = None) -> HairlineFigure:
     """Distributions per group. `comparisons`: "all" or "adjacent" pairs, (group, group) pairs, or
     (group, group, text) with your own result; pairs without a text get a Wilcoxon rank-sum p. Missing values are left
     out, and "n = …" counts the values the statistics use (`show_n=False` leaves it out). `min_n`, `clip`, `color_by`
@@ -257,31 +273,46 @@ def raincloud(data: pd.DataFrame, group: str, value: str, *, title: str | None =
     group's difference against one group or the group to its left ("adjacent"), its 95 % CI and p; the caption
     names the test, which follows the centre as in spread().
 
-    `columns` is the old name of `panel_columns`; it still works until hairline 0.7, with a warning."""
+    `digits` sets the decimals of the numbers and tooltips (the mean of whole numbers takes one more; a clip limit is
+    written as given); by default the values' size and spread decide.
+
+    `columns` is the old name of `panel_columns`; it still works until hairline 0.7, with a warning.
+
+    Example::
+
+        stays = pd.DataFrame({"unit": ["A"] * 8 + ["B"] * 8,
+                              "days": [2, 3, 3, 4, 5, 6, 8, 12, 4, 5, 6, 7, 8, 9, 13, 15]})
+        hl.raincloud(stays, "unit", "days", comparisons="all")
+    """
+    check_digits(digits, "raincloud")
     columns = deprecations.renamed("raincloud", "columns", "panel_columns", columns, panel_columns)
     check_columns(data, [group, value, color_by, facet])
     marks = DEFAULT_SUMMARY if summary is None else check_summary(summary, "raincloud")
     stats = check_raincloud_stats(stats, facet)
     check_present(data, value, "raincloud")
-    data = data[data[value].notna()]
     check_numeric(data, [value], "raincloud")
+    if percent:
+        warn_percent(data, [value], "raincloud")
     locale = current_settings().locale
-    groups = groups_of(data, group, order, "raincloud")
+    # Groups are taken before rows without a value go, so `order` may name one that has none, and the caption does.
+    groups = [(name, rows[rows[value].notna()]) for name, rows in groups_of(data, group, order, "raincloud")]
+    data = data[data[value].notna()]
+    groups, empty_groups = groups_with_values(groups, "raincloud", value)
     kept, small = drop_small([(name, rows[value].to_numpy(dtype=float)) for name, rows in groups], min_n,
                              "raincloud", locale)
     unsorted = [name for name, _ in kept]
     groups = sorted_groups([(name, rows) for name, rows in groups if name in dict(kept)], sort, "raincloud",
                            lambda rows: rows[value].to_numpy(dtype=float))
-    every = data[value].to_numpy(dtype=float)
-    limits = clip_limits(np.concatenate([values for _, values in kept]), clip, "raincloud")
+    every = np.concatenate([values for _, values in kept])
+    limits = clip_limits(every, clip, "raincloud")
     drawn = [(name, rows[rows[value].between(*limits)]) for name, rows in groups]
     counted = drawn if clip_stats else groups
     names = [name for name, _ in groups]
     title = title or titled("by", value=humanise(value), group=joined([group]))
     compared, note, differences = compare_rows([(name, rows[value].to_numpy(dtype=float)) for name, rows in counted],
-                                               compare, facet, marks, percent, locale)
+                                               compare, facet, marks, percent, locale, digits)
     every_counted = np.concatenate([rows[value].to_numpy(dtype=float) for _, rows in counted])
-    notes = [small, clip_caption(every, limits, clip_stats, locale) if clip is not None else None, note]
+    notes = [empty_groups, small, clip_caption(every, limits, clip, clip_stats, locale, percent), note]
     panels = groups_of(data, facet, None, "raincloud") if facet else [(None, data)]
     result = figure(title, subtitle=subtitle, caption=with_caption(caption, *notes), size=size, panels=len(panels),
                     layout="grid" if facet else "rows", columns=columns or (min(len(panels), 2) if facet else 1),
@@ -289,18 +320,18 @@ def raincloud(data: pd.DataFrame, group: str, value: str, *, title: str | None =
     # Colours follow the groups' own order, not the sort: a unit keeps its colour however the clouds run.
     palette, coarse = series_colors(unsorted, data, group, color_by, colors, dimension, "raincloud", highlight,
                                     named=True)
-    levels, described = 0, []
+    levels, tested, described = 0, 0, []
     for index, (panel, _) in enumerate(panels):
         def in_panel(rows: pd.DataFrame, panel: str | None = panel) -> pd.DataFrame:
             return rows if panel is None else rows[rows[facet].astype(str) == panel]
         drawn_here = [(name, in_panel(rows)) for name, rows in drawn]
         counted_here = [(name, in_panel(rows)) for name, rows in counted]
         described.append((panel, [(name, rows[value].to_numpy(dtype=float)) for name, rows in counted_here]))
-        found, groups_here = draw_panel(result.axes[index], drawn_here, counted_here, comparisons, value, palette,
-                                        marks)
-        levels = max(levels, found)
+        found, groups_here, tested_here = draw_panel(result.axes[index], drawn_here, counted_here, comparisons, value,
+                                                     palette, marks)
+        levels, tested = max(levels, found), tested + tested_here
         tips = group_tips([(name, rows[value].to_numpy(dtype=float)) for name, rows in counted_here], every_counted,
-                          marks, stats, differences, percent, locale)
+                          marks, stats, differences, percent, locale, digits)
         group_targets(result, index, groups_here, tips, palette)
         result.categories(index, names)
         result.axes[index].set_xlim(-0.6, len(names) - 0.4)
@@ -309,8 +340,11 @@ def raincloud(data: pd.DataFrame, group: str, value: str, *, title: str | None =
             result.panel_header(index, panel, stats=[("n", format_number(total, 0, locale))] if show_n else None)
         if percent:
             result.percent_axis(index, "y")
+        if digits is not None:
+            result.chart_digits[(index, "y", percent)] = digits
+    result.caption = with_caption(result.caption, bracket_note(tested, note, locale))
     result.description = distribution_description("kind_raincloud", facet_named(described), marks, every_counted,
-                                                  percent, locale)
+                                                  percent, locale, digits)
     # A short plot (one column of a two-column page) would stack the p labels into the brackets above them.
     result.min_plot = bracket_plot_height(levels)
     counts = [format_number(len(rows), 0, locale) for _, rows in counted]
@@ -318,7 +352,7 @@ def raincloud(data: pd.DataFrame, group: str, value: str, *, title: str | None =
                          enumerate(counts)])] if show_n and not facet else []
     # Where "n = 20" under each group would meet, the row reads "n" and then the bare counts.
     compact = [("n", list(enumerate(counts)))] if table else []
-    table += stat_rows([rows[value] for _, rows in counted], stats, percent, locale) + compared
+    table += stat_rows([rows[value] for _, rows in counted], stats, percent, locale, digits) + compared
     if table:
         result.table(table, compact=compact)
     legend = [("square", color, label) for label, color in

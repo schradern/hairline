@@ -16,17 +16,57 @@ check_window <- function(window) {
   }
 }
 
-value_formatter <- function(percent) {
-  if (percent) function(value, digits = 1) hl_format_percent(value, digits) else
-    function(value, digits = 1) hl_format_number(value, digits)
+# The threshold as given: 12.5, not 13, which other values would reach.
+threshold_text <- function(threshold, percent) {
+  if (percent) return(hl_format_percent(threshold, given_places(threshold * 100)))
+  hl_format_number(threshold, given_places(threshold))
 }
 
-# ISO date text on x (2025-01-31, 2025-01-31T10:00) becomes dates, so the axis is a time axis, as hl_over_time()
-# reads it; other text stays as it is.
-with_iso_dates <- function(values) {
-  if (!is.character(values) && !is.factor(values)) return(values)
-  tryCatch(study_iso_dates(values, "x"), error = function(error) values)
+# Rows with a place on the x axis: numbers and dates as they are, text as the dates (2025, 2025-01, 2025-01-31,
+# 2025-01-31T10:00) or numbers it writes. Other text has no order the chart could know, so it is refused; rows without
+# an x are left out with a warning. As Python's with_axis_values().
+with_axis_values <- function(data, x) {
+  placed <- data[!is.na(data[[x]]), , drop = FALSE]
+  if (!nrow(placed)) stop(sprintf("hairline: timeseries: '%s' is missing in every row", x), call. = FALSE)
+  if (nrow(placed) < nrow(data)) {
+    warning(sprintf("hairline: timeseries: %d of %d rows have no '%s' and are left out", nrow(data) - nrow(placed),
+                    nrow(data), x), call. = FALSE)
+  }
+  if (is.character(placed[[x]]) || is.factor(placed[[x]])) placed[[x]] <- text_axis_values(placed[[x]], x)
+  placed
 }
+
+text_axis_values <- function(values, x) {
+  text <- trimws(as.character(values))
+  dated <- !is.na(full_iso_text(text))
+  if (all(dated)) return(study_iso_dates(text, x))
+  numbers <- suppressWarnings(as.numeric(text))
+  if (!anyNA(numbers)) return(numbers)
+  stop(sprintf(paste("hairline: timeseries: '%s' has '%s', which is neither a number nor an ISO date (2025-01-31);",
+                     "convert it first, e.g. as.Date(data$%s, format = \"%%d.%%m.%%Y\")"), x,
+               text[!dated & is.na(numbers)][1], x), call. = FALSE)
+}
+
+# Several rows at one x are averaged for the rolling mean, which is what the reader sees first.
+warn_repeated <- function(data, x) {
+  repeated <- max(table(data$.group, as.numeric(data$.x)))
+  if (repeated > 1) {
+    warning(sprintf(paste("hairline: timeseries: up to %d rows share one '%s'; the rolling mean averages them first.",
+                          "Use by = for a panel per group, or summary = to show their centre and spread"), repeated, x),
+            call. = FALSE)
+  }
+}
+
+# The trailing mean at each row's x: rows that share one are averaged first, so it does not depend on their order.
+rolling_at <- function(xs, values, window) {
+  places <- match(xs, unique(xs))
+  means <- vapply(split(values, places), function(here) {
+    if (all(is.na(here))) NA_real_ else mean(here, na.rm = TRUE)
+  }, numeric(1))
+  rolling_mean(unname(means), window)[places]
+}
+
+one_row_per_x <- function(rows) rows[!duplicated(rows[c(".group", ".x")]), , drop = FALSE]
 
 prepared_series <- function(data, x, y, by, order, window) {
   groups <- chart_groups(data, by, order, "timeseries")
@@ -35,8 +75,9 @@ prepared_series <- function(data, x, y, by, order, window) {
   frame <- data.frame(.x = data[[x]], .y = data[[y]],
                       .group = factor(if (is.null(by)) rep("", nrow(data)) else as.character(data[[by]]),
                                       levels = groups))
-  frame <- frame[order(frame$.group, frame$.x), , drop = FALSE]
-  frame$.mean <- stats::ave(frame$.y, frame$.group, FUN = function(values) rolling_mean(values, window))
+  frame <- frame[order(frame$.group, frame$.x, frame$.y), , drop = FALSE]
+  frame$.mean <- unlist(lapply(split(frame, frame$.group), function(rows) rolling_at(rows$.x, rows$.y, window)),
+                        use.names = FALSE)
   frame
 }
 
@@ -97,7 +138,7 @@ series_layers <- function(data, x, y, raw, colours) {
     raw_layer$hairline_secondary <- TRUE
     layers[[1]] <- raw_layer
   }
-  c(layers, list(ggplot2::geom_line(ggplot2::aes(.data[[x]], .data$.mean, colour = .data$.group),
+  c(layers, list(ggplot2::geom_line(ggplot2::aes(.data[[x]], .data$.mean, colour = .data$.group), data = one_row_per_x,
                                     linewidth = pt_to_linewidth(lines$data * base)),
                  ggplot2::scale_colour_manual(values = colours, guide = "none")))
 }
@@ -126,14 +167,17 @@ timeseries_legend <- function(raw, period_mean, bands, raw_label, mean_label, th
   hl_legend(items)
 }
 
-headers_for <- function(plot, data, y, stats, percent, threshold, share_label, key, key_panels, qualifiers) {
+headers_for <- function(plot, data, y, stats, percent, threshold, share_label, key, key_panels, qualifiers, title,
+                        digits = NULL, every = data[[y]]) {
+  shares <- are_shares(every)
   labels <- c(share_above = share_label, stats::setNames(vapply(stat_names, stat_label, character(1)), stat_names))
   for (name in levels(data$.group)) {
     emphasise <- !is.null(key) && (is.null(key_panels) || name %in% key_panels)
     values <- data[[y]][data$.group == name]
-    plot <- plot + hl_panel_header(panel = if (nzchar(name)) name else NULL, name = name,
-                                   qualifier = qualifiers[[name]],
-                                   stats = panel_stats(values, stats, percent, threshold, share_label),
+    plot <- plot + hl_panel_header(panel = if (nzchar(name)) name, name = if (nzchar(name)) name else title,
+                                   qualifier = if (nzchar(name)) qualifiers[[name]],
+                                   stats = panel_stats(values, stats, percent, threshold, share_label, shares, digits,
+                                                       every),
                                    key = if (emphasise) unname(labels[key] %||% key) else NULL)
   }
   plot
@@ -175,9 +219,11 @@ partial_layer <- function(partial, values) {
 #' and optional period mean, threshold, highlighted periods and events.
 #'
 #' @param data A data frame.
-#' @param x,y,by Column names: time, value and the grouping (one panel per group).
+#' @param x,y,by Column names: time (numbers, dates or ISO text such as `"2025-01-31"`), value and the grouping
+#'   (one panel per group).
 #' @param title,subtitle,caption Frame texts.
-#' @param window Rolling-mean window in rows (trailing, partial windows at the start).
+#' @param window Rolling-mean window in values, not days (trailing, partial windows at the start): a gap in the
+#'   dates does not end it, and rows that share an `x` are averaged into one value first.
 #' @param raw Draw the raw values.
 #' @param period_mean Draw each panel's mean as a dashed line.
 #' @param percent Values are shares; label axis and key numbers as percentages.
@@ -204,6 +250,8 @@ partial_layer <- function(partial, values) {
 #' @param dimension What the groups are, so their colours keep off the slots another dimension holds.
 #' @param clip,clip_stats As in [hl_spread()]: values beyond the limit are not drawn and the caption says so; the
 #'   key numbers use every value unless `clip_stats`.
+#' @param digits Decimals of the key numbers, the tooltips and the alt text (a mean of whole numbers takes one more);
+#'   by default the values' size and spread decide.
 #' @inheritParams chart_option_params
 #' @return A ggplot with the hairline frame; [hl_save()] writes it at the `"double"` size (174 mm) unless told
 #'   otherwise, as the Python package does.
@@ -223,8 +271,9 @@ hl_timeseries <- function(data, x, y, by = NULL, title = NULL, subtitle = NULL, 
                           order = NULL, raw_label = NULL, mean_label = NULL, colors = NULL, partial = NULL,
                           color_by = NULL, dimension = NULL, clip = NULL, clip_stats = FALSE, x_title = NULL,
                           y_title = NULL, reference = NULL, key_title = NULL, summary = NULL,
-                          reference_legend = FALSE) {
-  check_columns(data, c(x, y, by, color_by))
+                          reference_legend = FALSE, digits = NULL) {
+  check_digits(digits, "timeseries")
+  check_columns(data, list(x, y, by, color_by))
   marks <- timeseries_summary(summary)
   if (length(partial) && is.null(names(partial))) {
     stop("hairline: timeseries: partial needs names, such as c(\"2021\" = \"2 months\")", call. = FALSE)
@@ -236,20 +285,25 @@ hl_timeseries <- function(data, x, y, by = NULL, title = NULL, subtitle = NULL, 
   check_window(window)
   check_present(data, y, "timeseries")
   check_numeric(data, y, "timeseries")
-  data[[x]] <- with_iso_dates(data[[x]])
-  every <- data[[y]][!is.na(data[[y]])]
-  limits <- clip_limits(every, clip, "timeseries")
-  if (!is.null(clip)) caption <- with_caption(caption, clip_caption(every, limits, clip_stats))
+  if (percent) warn_percent(data, y, "timeseries")
+  data <- with_axis_values(data, x)
   counted <- prepared_series(data, x, y, by, order, window)
+  # The values of the groups drawn, clipped ones included, decide the limits, the caption and the decimals.
+  every <- counted$.y[!is.na(counted$.y)]
+  limits <- clip_limits(every, clip, "timeseries")
+  caption <- with_caption(caption, clip_caption(every, limits, clip, clip_stats, percent = percent))
+  caption <- with_caption(caption, shares_note(list(marks, stats), are_shares(every)))
+  if (is.null(marks)) warn_repeated(counted, x)
   data[[y]][!is.na(data[[y]]) & (data[[y]] < limits[1] | data[[y]] > limits[2])] <- NA
   data <- prepared_series(data, x, y, by, order, window)
   if (clip_stats) counted <- data
   x <- ".x"
   y <- ".y"
-  colours <- if (is.null(by)) stats::setNames(lone_colour(), levels(data$.group)) else
+  colours <- if (is.null(by)) stats::setNames(single_colour(colors, "timeseries"), levels(data$.group)) else
     series_colours(levels(data$.group), source, by, color_by, colors, dimension, "timeseries")$palette
-  threshold_text <- if (is.null(threshold)) "" else value_formatter(percent)(threshold, 0)
-  share_label <- share_label %||% paste("\u2265", threshold_text)
+  share_label <- share_label %||% paste("\u2265", if (is.null(threshold)) "" else threshold_text(threshold, percent))
+  # Set decimals reach the tooltips and the alt text too; what they write is a mean.
+  mean_digits <- if (!is.null(digits)) digits + takes_halves(every * if (percent) 100 else 1, percent)
   plot <- ggplot2::ggplot(data) + mark_layers(bands, events, data[[x]], levels(data$.group))
   if (period_mean) plot <- plot + period_mean_layer(data, y)
   shown <- if (is.null(marks)) series_layers(data, x, y, raw, colours) else summary_series_layers(data, marks, colours)
@@ -266,7 +320,8 @@ hl_timeseries <- function(data, x, y, by = NULL, title = NULL, subtitle = NULL, 
     list(x = as_axis_value(event$x, data[[x]], "event x"), label = event$label, panels = event$panels)
   })
   plot@meta$hairline_notes <- Filter(function(note) !is.null(note$label), notes)
-  plot <- headers_for(plot, counted, y, stats, percent, threshold, share_label, key, key_panels, qualifiers)
+  plot <- headers_for(plot, counted, y, stats, percent, threshold, share_label, key, key_panels, qualifiers, title,
+                      digits, every)
   # Panels in rows across the page, as the Python package's default size.
   plot@meta$hairline_size <- "double"
   plot <- chart_options(plot, "timeseries", x_title = x_title, y_title = y_title, reference = reference,
@@ -274,6 +329,7 @@ hl_timeseries <- function(data, x, y, by = NULL, title = NULL, subtitle = NULL, 
                         key_title = key_title)
   groups <- levels(data$.group)
   lines <- lapply(groups, function(group) timeseries_alt_line(data[data$.group == group, , drop = FALSE], marks))
-  plot@meta$hairline_description <- timeseries_description(groups, lines, percent)
+  plot@meta$hairline_description <- timeseries_description(groups, lines, percent, mean_digits)
+  if (!is.null(digits)) plot@meta$hairline_chart_digits <- list(percent = percent, digits = mean_digits)
   plot
 }

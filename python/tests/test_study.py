@@ -31,7 +31,7 @@ def quiet(**roles):
 
 def test_checks_report_without_changing_the_data():
     data = cohort()
-    with pytest.warns(UserWarning, match="0 errors, 5 warnings"):
+    with pytest.warns(UserWarning, match="study: 5 warnings; print the study to read them"):
         study = hl.study(data, group="arm", time="months", event="died", id="id",
                          variables=["age", "sex", "sofa", "score"], units={"age": "years", "months": "months"})
     problems = [(finding.column, finding.problem) for finding in study.checks]

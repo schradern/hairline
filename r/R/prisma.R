@@ -28,7 +28,9 @@ prisma_check <- function(counts) {
   }
   if (!is.null(counts[["assessed"]]) && !is.null(counts[["excluded_reasons"]])) {
     reasons <- sum(unlist(counts[["excluded_reasons"]]))
-    checks[[length(checks) + 1]] <- list("included", counts[["assessed"]] - reasons,
+    # Reports are assessed; several can belong to one included study, so the studies only follow without them.
+    ended <- if (!is.null(counts[["reports"]])) "reports" else "included"
+    checks[[length(checks) + 1]] <- list(ended, counts[["assessed"]] - reasons,
                                          sprintf("assessed %s minus excluded %s", number(counts[["assessed"]]),
                                                  number(reasons)))
   }
@@ -37,6 +39,12 @@ prisma_check <- function(counts) {
     if (!is.null(value) && value != check[[2]]) {
       warning(sprintf("hairline: prisma: %s %s is not %s", check[[1]], number(value), check[[3]]), call. = FALSE)
     }
+  }
+  studies <- counts[["included"]]
+  reports <- counts[["reports"]]
+  if (!is.null(studies) && !is.null(reports) && studies > reports) {
+    warning(sprintf("hairline: prisma: included %s studies cannot come from only %s reports", number(studies),
+                    number(reports)), call. = FALSE)
   }
 }
 

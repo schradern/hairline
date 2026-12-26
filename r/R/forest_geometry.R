@@ -24,22 +24,37 @@ forest_scale <- function(axis, ratio, left, right) {
   function(value) left + (transform(value) - low) / (high - low) * (right - left)
 }
 
-# The axis with the most ticks, from its own target down to ticks.min, whose labels (each centred on its break) keep
-# ticks.label_rows_gap apart on the plot's width, as the axes charts thin theirs; the fewest when none does. An axis
-# without `rebuild` is kept. As Python's fitted_axis().
+# Whether the axis's labels, each centred on its break, keep ticks.label_rows_gap apart on the plot's width. As
+# Python's labels_fit().
+forest_labels_fit <- function(axis, ratio, plot, measure, style) {
+  gap <- hl_tokens()$ticks$label_rows_gap * style$sizes$label
+  centres <- vapply(axis$breaks, forest_scale(axis, ratio, plot[1], plot[2]), numeric(1))
+  halves <- vapply(axis$labels, measure, numeric(1), role = "label") / 2
+  all(centres[-1] - halves[-1] - utils::head(centres + halves, -1) >= gap)
+}
+
+# The axis over its own range with every `step`-th power of ten labelled, counted from 1. As Python's every_power().
+forest_every_power <- function(axis, step) {
+  powers <- log10(axis$breaks)
+  kept <- abs(powers - round(powers)) < 1e-9 & round(powers) %% step == 0
+  replace(axis, c("breaks", "labels"), list(axis$breaks[kept], axis$labels[kept]))
+}
+
+# The axis with the most ticks, from its own target down to ticks.min, whose labels fit on the plot's width, as the
+# axes charts thin theirs. Where none does, a ratio axis over many powers of ten labels every second, third, ... of
+# them; any other keeps the fewest. An axis without `rebuild` is kept. As Python's fitted_axis().
 fitted_axis <- function(axis, ratio, plot, measure, style) {
   if (is.null(axis$rebuild)) return(axis)
-  rules <- hl_tokens()$ticks
-  gap <- rules$label_rows_gap * style$sizes$label
+  fits <- function(candidate) forest_labels_fit(candidate, ratio, plot, measure, style)
   candidate <- axis
-  for (target in seq(axis$target, rules$min)) {
+  for (target in seq(axis$target, hl_tokens()$ticks$min)) {
     candidate <- if (target == axis$target) axis else axis$rebuild(target)
-    scale <- forest_scale(candidate, ratio, plot[1], plot[2])
-    centres <- vapply(candidate$breaks, scale, numeric(1))
-    halves <- vapply(candidate$labels, measure, numeric(1), role = "label") / 2
-    ends <- utils::head(centres + halves, -1)
-    starts <- centres[-1] - halves[-1]
-    if (all(starts - ends >= gap)) return(candidate)
+    if (fits(candidate)) return(candidate)
+  }
+  steps <- if (ratio) seq_len(max(length(candidate$breaks) - 1, 0))[-1]
+  for (step in steps) {
+    thinned <- forest_every_power(candidate, step)
+    if (length(thinned$breaks) > 1 && fits(thinned)) return(thinned)
   }
   candidate
 }

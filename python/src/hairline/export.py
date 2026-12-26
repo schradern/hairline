@@ -7,6 +7,7 @@ import io
 import math
 import numbers
 import os
+import sys
 import uuid
 import warnings
 from collections.abc import Iterator, Sequence
@@ -18,6 +19,7 @@ from PIL import Image, TiffImagePlugin, TiffTags
 
 from hairline.errors import HairlineLayoutError
 from hairline.figure import HairlineFigure, check_raster_size
+from hairline.layout.audit import warn_collisions
 from hairline.tokens import load_tokens
 
 METADATA = {
@@ -121,7 +123,10 @@ def write_tiff(fig: Figure, path: Path, dpi: int, options: dict) -> None:
     fig.savefig(buffer, format="png", dpi=dpi, metadata=METADATA["png"], **options)
     buffer.seek(0)
     with Image.open(buffer) as image:
-        image.save(path, format="TIFF", compression="tiff_lzw", dpi=(dpi, dpi), tiffinfo=tiff_tags(figure_name(fig)))
+        # An alpha channel that hides nothing is left out, as R writes it: some journals' systems refuse one.
+        opaque = "A" in image.getbands() and image.getchannel("A").getextrema()[0] == 255
+        (image.convert("RGB") if opaque else image).save(path, format="TIFF", compression="tiff_lzw", dpi=(dpi, dpi),
+                                                             tiffinfo=tiff_tags(figure_name(fig)))
 
 
 def interactive_figure(owner: HairlineFigure, options: dict | None = None, assets: bool = True,
@@ -218,7 +223,11 @@ def save(figure: HairlineFigure | Figure, name: str | os.PathLike, formats: Sequ
     """Write `name.<format>` for each format; returns the paths. Without `formats`, a name ending in a format
     ('fig.png') writes that format alone, any other name PDF and PNG. Parent folders are created. `background` is
     None for the figure's surface, "transparent", or any colour. `download=False` leaves the "Download data (CSV)"
-    link out of the HTML. Nothing is replaced until every format is written."""
+    link out of the HTML. Nothing is replaced until every format is written. A study's result is saved as its own
+    `save()` does it, with its table beside the figure."""
+    results = sys.modules.get("hairline.study.result")
+    if results is not None and isinstance(figure, results.Result):
+        return figure.save(name, formats, dpi=dpi, background=background, download=download)
     requested = validated_formats(formats_for(name, formats) if isinstance(name, str | os.PathLike) else formats)
     if not isinstance(name, str | os.PathLike) or not str(name).strip() or Path(name).name in ("", ".", ".."):
         raise ValueError(f"hairline: save: name must be a file path; got {name!r}")
@@ -248,6 +257,8 @@ def save(figure: HairlineFigure | Figure, name: str | os.PathLike, formats: Sequ
     finally:
         for partial in partials:
             partial.unlink(missing_ok=True)
+    if isinstance(figure, HairlineFigure):
+        warn_collisions(figure, paths[0].name)
     return paths
 
 

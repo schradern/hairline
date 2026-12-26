@@ -1,8 +1,9 @@
+import datetime as dt
 import json
 
 import pytest
 
-from hairline.ticks import nice_breaks
+from hairline.ticks import are_years, date_breaks, date_labels, nice_breaks
 
 
 def test_known_ranges():
@@ -31,16 +32,22 @@ def test_occupancy_above_full_does_not_double_the_axis():
     assert nice_breaks(-0.3, 0.3) == [-0.4, -0.2, 0, 0.2, 0.4]
 
 
-def test_month_breaks_and_labels():
-    import datetime as dt
+def test_date_ticks_match_the_shared_fixture(repo_root):
+    for case in json.loads((repo_root / "tokens/fixtures/date_ticks.json").read_text()):
+        ticks = date_breaks(dt.datetime.fromisoformat(case["low"]), dt.datetime.fromisoformat(case["high"]),
+                            case["daily"])
+        assert [tick.replace(tzinfo=dt.UTC).timestamp() for tick in ticks] == case["ticks"], case["low"]
+        assert {locale: date_labels(ticks, locale) for locale in case["labels"]} == case["labels"], case["low"]
 
-    from hairline.ticks import month_breaks, month_label
-    breaks = month_breaks(dt.date(2025, 1, 1), dt.date(2026, 6, 30))
-    assert breaks == [dt.date(2025, 1, 1), dt.date(2025, 5, 1), dt.date(2025, 9, 1), dt.date(2026, 1, 1),
-                      dt.date(2026, 5, 1)]
-    assert [month_label(day, "en") for day in breaks[:3]] == ["2025", "May", "Sep"]
-    assert month_label(dt.date(2025, 3, 1), "de") == "Mär"
-    assert month_breaks(dt.date(2025, 1, 10), dt.date(2025, 3, 20)) == [dt.date(2025, 2, 1), dt.date(2025, 3, 1)]
+
+def test_month_ticks_start_at_january():
+    ticks = date_breaks(dt.datetime(2025, 1, 1), dt.datetime(2026, 6, 30), daily=True)
+    assert date_labels(ticks, "en") == ["2025", "May", "Sep", "2026", "May"]
+
+
+def test_years_are_whole_numbers_of_this_age():
+    assert are_years([2019, 2020, 2021.0]) and are_years([1994, float("nan"), 2024])
+    assert not are_years([2020, 2020]) and not are_years([2019.5, 2021]) and not are_years([12, 2021])
 
 
 def test_axis_limits_cover_data_and_breaks():

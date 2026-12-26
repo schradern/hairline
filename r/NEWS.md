@@ -1,3 +1,92 @@
+# hairline (unreleased)
+
+Corrections, on results first: several figures showed a number, an interval or a label that the data did not
+support, and now either show the right one or stop with a message. Each change that can alter a figure you already
+have is listed under "Changes to existing figures".
+
+## Changes to existing figures
+
+* Values that lie close together keep one decimal: haemoglobin medians of 12.7 and 13.3 used to read 13 both, beside
+  p = 0.006. This holds on every chart and table for values with decimals from 10 up whose interquartile range is below
+  10 (haemoglobin, BMI, sodium); wider ones (age, operating time), whole numbers, percentages and a map's route
+  distances read as before, except that whole percentages below 10 drop an empty decimal (7%, not 7.0%).
+  `digits = 0` gives whole numbers back on dot plot, spread, raincloud, ridgeline, time series and table, tooltips and
+  alt text included, and `digits = c(haemoglobin = 0)` in a study.
+* A difference takes more decimals where rounding would hide it: "0.6 [0.1; 1.2]" instead of "1 [0; 1]". `digits`,
+  where you set it, is kept.
+* The numbers of one figure agree in their decimals: tooltips with the labels on bars, sankey and chord diagrams,
+  totals above facets, heatmap margins, a map's alt text, the panels of a time series, and bar facets with
+  `scales = "shared"`. The tooltip of a percent bar may be finer than its label (96.3% beside 96%), but reads 0% or
+  100% only for none or all. A study's tables and figures agree when `order` leaves a group out.
+* On a dot plot with `facet = ` each row carries its own n, where every block used to repeat one block's, and
+  `min_n = ` leaves out each row that is too small and names it with its block ("East · B").
+* The caption of `clip = ` states a limit that is true: as you gave it ("above 7.5", not "above 8"), or, from a
+  quantile, with the decimals it needs; in percent on percent charts; and it counts only the groups drawn.
+* A time series writes its threshold as given ("≥ 12.5", not "≥ 13"), and a map its rings and reach.
+* A small flow no longer reads 0 at its node or in an arc diagram, a total that cancels out reads 0 rather than
+  rounding noise, and an arc diagram's key rounds half of its largest link up.
+* The alt text of bars names a counted combination without rows as 0, as the chart draws it, and tells apart values
+  below 0.000000001.
+* Forest plots: `pooled = "random"` estimates tau² by restricted maximum likelihood (REML), as metafor's `rma()` does,
+  instead of a formula that differed from it; estimate, interval, weights and tau² change slightly. I² for random
+  effects comes from that tau² and agrees with it. A fixed effect is unchanged.
+* `hl_effects()` recognises ratios under their longer names ("aOR", "adjusted hazard ratio") and draws them on a log
+  axis around 1 instead of as differences around 0. A table whose intervals all lie above 0 without such a name warns;
+  `ratio = TRUE` or `ratio = FALSE` settles it.
+* Percent bars, dot plots and tables read given values as shares from 0 to 1. Bars stop at a value above 1 (90 for
+  90%); the other charts, where more than 100% can be real, warn when most values are far above 1. Percent
+  references on a dot plot are shares too (`reference = 0.1`); a number above 1 still works until 0.7, with a
+  warning.
+* Stacked percent bars stop at a missing part, whose place the others used to fill, and warn when given shares do not
+  add up to 1.
+* Missing values are named in the caption instead of disappearing into a total: a category, part, flow or place that
+  adds up only some of its rows, and a group without any value on the distribution charts.
+* A single proportion of 0/1 data gets a Wilson interval, which stays within 0 and 100%.
+* A rolling mean on numbers runs over the last x values rather than the last rows, and is called "Rolling mean
+  (7 values)". Dates, hours and years get ticks of their own kind (2021, not 2,021), and text on the x axis of a
+  time series stops with the way to turn it into dates.
+* Small parts read "<1%", and parts just short of the whole ">99%", where they used to read 0% and 100%.
+* `hl_kaplan_meier()` names the level of its bands when a fit holds another than 95%, and always in the alt text.
+* `hl_dotplot()` with `compare =` and `facet =` draws; it used to stop with an error. So did lying bars from 10^9 on,
+  `hl_bars(respondents =)` without `facet =`, and `hl_table()` with `digits =` for some of its columns.
+* A time series with `order =` and `clip =` takes the limit from the groups drawn, as in Python, and with `clip_stats`
+  keeps the decimals of every value.
+* p values above a raincloud's brackets name their test and that they are not adjusted.
+* `hl_heatmap()` and `hl_surface()` write axis numbers with the decimals their step needs, and a small grid by its own
+  values; the two numbers at a surface's corner no longer overlap.
+* Donuts with many small segments take a key when their leader lines would tangle; `labels = "outside"` keeps the
+  lines, which no longer cross. Forest plots over many powers of ten label every second or third; long arm names
+  stand above their numbers at risk instead of taking the curve's room.
+* A chart without groups shows its key numbers in the panel header, as in Python.
+* `hl_rows()` keeps each plot's axis titles and reference labels, hides an upper x axis only where the one below shows
+  the same range, and says when it leaves out numbers under an x axis.
+
+## Clearer calls and messages
+
+* Misspelled group names in `order =`, `colors =` and `highlight =` stop or warn and name the groups there are, on every
+  chart. A single colour (`colors = "#0a6ddd"`) colours a chart without groups.
+* Data in the wrong shape says how to reshape it: several columns, a table, numbers stored as text with decimal
+  commas.
+* `hl_save()` warns when texts overlap or run off the figure, and when limits cut off values.
+* `digits =` sets the decimals of `hl_raincloud()`, `hl_ridgeline()`, `hl_timeseries()` and a study's tables.
+* `labs(fill =)`, `guides()`, `theme(legend.position = "none")` and `scale_y_hairline(limits =, breaks =, labels =)`
+  are honoured; text sizes in `theme()`, which the frame sets, say so.
+* In R Markdown and Quarto a plot is drawn at its own size, with its description as alt text.
+* `hl_prisma()` checks reports and included studies separately, as PRISMA 2020 counts them.
+* Map labels try finer places before they give up, and a label without a free place is named in a warning.
+* The CSV download holds the plotted values unrounded, with the locale's decimal mark, and "(%)" in the heading of
+  shares.
+* Reports no longer repeat each figure's title below it, show all figures at one text size, and give Markdown images
+  the figure's description as alt text. TIFF files without transparency are written as RGB.
+
+## Documentation
+
+* [Which chart for which question](../docs/guide/charts.md) lists every chart with the columns it reads.
+* `?hairline` lists the charts by the question they answer.
+* The README and colour guide examples run as printed.
+* The survival, forest and raincloud examples of the gallery show results computed from their data; they used to carry
+  numbers typed by hand that did not match it.
+
 # hairline 0.6.0
 
 Regional maps, an HTML export that reads a whole chart at once and has a layout of its own for phones, a CSV
@@ -417,7 +506,7 @@ in the HTML export. Existing calls keep working.
 
 # hairline 0.3.0
 
-What two real reports needed beyond 0.2.1 (see `docs/backlog.md`): a quality report on a perioperative drug and the
+What two real reports needed beyond 0.2.1: a quality report on a perioperative drug and the
 staffing of a surgical unit over the day. The same options as the Python package, under the same names, and every
 gallery figure agrees with Python within 1 pt (`tools/parity.py`). Then two rules for every chart: nothing overlaps,
 and the same measures (`summary =`, `stats =`) on every distribution chart, with differences between groups as

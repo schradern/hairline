@@ -165,7 +165,7 @@
     "by": "year",
     "facet": "year"
    },
-   "alt": "N by unit and year. Bar chart. Highest: 2025 · Ward (32); lowest: 2024 · ICU (10)."
+   "alt": "N by unit and year. Bar chart. Highest: 2025 · Ward (31.5); lowest: 2024 · ICU (10)."
   },
   {
    "locale": "en",
@@ -455,7 +455,7 @@
     "by": "year",
     "facet": "year"
    },
-   "alt": "N nach unit und year. Balkendiagramm. Am höchsten: 2025 · Ward (32); am niedrigsten: 2024 · ICU (10)."
+   "alt": "N nach unit und year. Balkendiagramm. Am höchsten: 2025 · Ward (31,5); am niedrigsten: 2024 · ICU (10)."
   },
   {
    "locale": "de",
@@ -953,7 +953,7 @@
      "iqr"
     ]
    },
-   "alt": "V over time. Line chart. From 54 (2025-01-01) to 63 (2025-12-01), highest at the end."
+   "alt": "V over time. Line chart. From 54.5 (2025-01-01) to 62.5 (2025-12-01), highest at the end."
   },
   {
    "locale": "en",
@@ -1234,7 +1234,7 @@
     ]
    },
    "options": {},
-   "alt": "V over time. Line chart. From 46 (2025-01-01 08:30) to 49 (2025-12-01 08:30), highest at the end."
+   "alt": "V over time. Line chart. From 46.0 (2025-01-01 08:30) to 48.7 (2025-12-01 08:30), highest at the end."
   },
   {
    "locale": "en",
@@ -1322,7 +1322,7 @@
     "by": "unit",
     "window": 2
    },
-   "alt": "V by unit. Line chart. Unit A: from 46 (1) to 47 (12), highest 53 (9). Unit B: from 54 (1) to 59 (12), highest 60 (8)."
+   "alt": "V by unit. Line chart. Unit A: from 46.0 (1) to 46.9 (12), highest 52.7 (9). Unit B: from 54.5 (1) to 59.2 (12), highest 59.7 (8)."
   },
   {
    "locale": "en",
@@ -1490,7 +1490,7 @@
      60
     ]
    },
-   "alt": "V by unit. Line chart. Unit A: from 46 (2025-01-01) to 49 (2025-12-01), highest 52 (2025-09-01). Unit B: from 54 (2025-01-01) to 56 (2025-12-01), highest at the end. Unit C: from 58 (2025-01-01) to 59 (2025-12-01), highest 59 (2025-11-01)."
+   "alt": "V by unit. Line chart. Unit A: from 46.0 (2025-01-01) to 49.5 (2025-12-01), highest 52.1 (2025-09-01). Unit B: from 54.5 (2025-01-01) to 55.6 (2025-12-01), highest at the end. Unit C: from 57.8 (2025-01-01) to 59.0 (2025-12-01), highest 59.0 (2025-11-01)."
   },
   {
    "locale": "de",
@@ -1863,7 +1863,7 @@
      "iqr"
     ]
    },
-   "alt": "V im Zeitverlauf. Liniendiagramm. Von 54 (01.01.2025) auf 63 (01.12.2025), am höchsten am Ende."
+   "alt": "V im Zeitverlauf. Liniendiagramm. Von 54,5 (01.01.2025) auf 62,5 (01.12.2025), am höchsten am Ende."
   },
   {
    "locale": "de",
@@ -2144,7 +2144,7 @@
     ]
    },
    "options": {},
-   "alt": "V im Zeitverlauf. Liniendiagramm. Von 46 (01.01.2025 08:30) auf 49 (01.12.2025 08:30), am höchsten am Ende."
+   "alt": "V im Zeitverlauf. Liniendiagramm. Von 46,0 (01.01.2025 08:30) auf 48,7 (01.12.2025 08:30), am höchsten am Ende."
   },
   {
    "locale": "de",
@@ -2232,7 +2232,7 @@
     "by": "unit",
     "window": 2
    },
-   "alt": "V nach unit. Liniendiagramm. Unit A: von 46 (1) auf 47 (12), am höchsten 53 (9). Unit B: von 54 (1) auf 59 (12), am höchsten 60 (8)."
+   "alt": "V nach unit. Liniendiagramm. Unit A: von 46,0 (1) auf 46,9 (12), am höchsten 52,7 (9). Unit B: von 54,5 (1) auf 59,2 (12), am höchsten 59,7 (8)."
   },
   {
    "locale": "de",
@@ -2400,7 +2400,7 @@
      60
     ]
    },
-   "alt": "V nach unit. Liniendiagramm. Unit A: von 46 (01.01.2025) auf 49 (01.12.2025), am höchsten 52 (01.09.2025). Unit B: von 54 (01.01.2025) auf 56 (01.12.2025), am höchsten am Ende. Unit C: von 58 (01.01.2025) auf 59 (01.12.2025), am höchsten 59 (01.11.2025)."
+   "alt": "V nach unit. Liniendiagramm. Unit A: von 46,0 (01.01.2025) auf 49,5 (01.12.2025), am höchsten 52,1 (01.09.2025). Unit B: von 54,5 (01.01.2025) auf 55,6 (01.12.2025), am höchsten am Ende. Unit C: von 57,8 (01.01.2025) auf 59,0 (01.12.2025), am höchsten 59,0 (01.11.2025)."
   },
   {
    "locale": "de",
@@ -15085,7 +15085,7 @@
    "options": {
     "by": "g"
    },
-   "alt": "Survival by g. Kaplan–Meier curve. Median: ICU 9.0; Ward not reached (64% at 24). Log-rank: p = 0.038."
+   "alt": "Survival by g. Kaplan–Meier curve. Median: ICU 9.0; Ward not reached (64% at 24). Log-rank: p = 0.038. Bands: 95% CI."
   },
   {
    "locale": "en",
@@ -15143,7 +15143,7 @@
     "by": "g",
     "test": false
    },
-   "alt": "Survival by g. Kaplan–Meier curve. Median: ICU 9.0; Ward not reached (64% at 24)."
+   "alt": "Survival by g. Kaplan–Meier curve. Median: ICU 9.0; Ward not reached (64% at 24). Bands: 95% CI."
   },
   {
    "locale": "en",
@@ -15198,7 +15198,7 @@
     ]
    },
    "options": {},
-   "alt": "Survival. Kaplan–Meier curve. Median: 15.0."
+   "alt": "Survival. Kaplan–Meier curve. Median: 15.0. Bands: 95% CI."
   },
   {
    "locale": "en",
@@ -15259,7 +15259,7 @@
      "ICU"
     ]
    },
-   "alt": "Survival by g. Kaplan–Meier curve. Median: Ward not reached (64% at 24); ICU 9.0. Log-rank: p = 0.038."
+   "alt": "Survival by g. Kaplan–Meier curve. Median: Ward not reached (64% at 24); ICU 9.0. Log-rank: p = 0.038. Bands: 95% CI."
   },
   {
    "locale": "en",
@@ -15284,7 +15284,7 @@
     ]
    },
    "options": {},
-   "alt": "Survival. Kaplan–Meier curve. Median: 2.0."
+   "alt": "Survival. Kaplan–Meier curve. Median: 2.0. Bands: 95% CI."
   },
   {
    "locale": "en",
@@ -15312,7 +15312,7 @@
     ]
    },
    "options": {},
-   "alt": "Survival. Kaplan–Meier curve. Median: 0.80."
+   "alt": "Survival. Kaplan–Meier curve. Median: 0.80. Bands: 95% CI."
   },
   {
    "locale": "de",
@@ -15369,7 +15369,7 @@
    "options": {
     "by": "g"
    },
-   "alt": "Überleben nach g. Kaplan-Meier-Kurve. Median: ICU 9,0; Ward nicht erreicht (64 % bei 24). Log-Rank: p = 0,038."
+   "alt": "Überleben nach g. Kaplan-Meier-Kurve. Median: ICU 9,0; Ward nicht erreicht (64 % bei 24). Log-Rank: p = 0,038. Bänder: 95 %-KI."
   },
   {
    "locale": "de",
@@ -15427,7 +15427,7 @@
     "by": "g",
     "test": false
    },
-   "alt": "Überleben nach g. Kaplan-Meier-Kurve. Median: ICU 9,0; Ward nicht erreicht (64 % bei 24)."
+   "alt": "Überleben nach g. Kaplan-Meier-Kurve. Median: ICU 9,0; Ward nicht erreicht (64 % bei 24). Bänder: 95 %-KI."
   },
   {
    "locale": "de",
@@ -15482,7 +15482,7 @@
     ]
    },
    "options": {},
-   "alt": "Überleben. Kaplan-Meier-Kurve. Median: 15,0."
+   "alt": "Überleben. Kaplan-Meier-Kurve. Median: 15,0. Bänder: 95 %-KI."
   },
   {
    "locale": "de",
@@ -15543,7 +15543,7 @@
      "ICU"
     ]
    },
-   "alt": "Überleben nach g. Kaplan-Meier-Kurve. Median: Ward nicht erreicht (64 % bei 24); ICU 9,0. Log-Rank: p = 0,038."
+   "alt": "Überleben nach g. Kaplan-Meier-Kurve. Median: Ward nicht erreicht (64 % bei 24); ICU 9,0. Log-Rank: p = 0,038. Bänder: 95 %-KI."
   },
   {
    "locale": "de",
@@ -15568,7 +15568,7 @@
     ]
    },
    "options": {},
-   "alt": "Überleben. Kaplan-Meier-Kurve. Median: 2,0."
+   "alt": "Überleben. Kaplan-Meier-Kurve. Median: 2,0. Bänder: 95 %-KI."
   },
   {
    "locale": "de",
@@ -15596,7 +15596,7 @@
     ]
    },
    "options": {},
-   "alt": "Überleben. Kaplan-Meier-Kurve. Median: 0,80."
+   "alt": "Überleben. Kaplan-Meier-Kurve. Median: 0,80. Bänder: 95 %-KI."
   }
  ],
  "forest": [

@@ -7,6 +7,7 @@ km_from_fit <- function(fit) {
   lapply(seq_along(strata), function(index) {
     rows <- (ends[index] - strata[index] + 1):ends[index]
     list(name = sub("^[^=]*=", "", names(strata)[index]), total = fit$n[index],
+         level = fit$conf.int %||% km_usual_level,
          delayed = km_delayed_entry(fit$n.risk[rows], fit$n.event[rows], fit$n.censor[rows], fit$n[index]),
          table = data.frame(time = fit$time[rows], at_risk = fit$n.risk[rows], events = fit$n.event[rows],
                             censored = fit$n.censor[rows], survival = fit$surv[rows],
@@ -28,7 +29,7 @@ km_from_data <- function(data, time, event, by, order) {
     stop("hairline: kaplan_meier: name the time and event columns (time = ..., event = ...), or pass a survfit",
          call. = FALSE)
   }
-  check_columns(data, c(time, event, by))
+  check_columns(data, list(time, event, by))
   check_numeric(data, time, "kaplan_meier")
   if (!is.numeric(data[[event]]) && !is.logical(data[[event]])) {
     stop(sprintf("hairline: kaplan_meier: '%s' holds %s values; code events as 1 (event) and 0 (censored)", event,
@@ -113,7 +114,8 @@ km_layers <- function(layers, colours, median_line) {
 
 #' Kaplan–Meier curves
 #'
-#' Step curves per group with 95 % bands (Greenwood, log scale) and censor
+#' Step curves per group with 95 % bands (Greenwood, log scale; or a fit's own
+#' intervals, whose level the caption names when it is another) and censor
 #' ticks, a dotted 50 % line, medians and your statistics in the panel
 #' header, and the number at risk under the x-axis aligned to its ticks. A
 #' figure whose frame would leave the curves less than 8 x the base size high
@@ -167,7 +169,7 @@ hl_kaplan_meier <- function(data, time = NULL, event = NULL, by = NULL, title = 
   names <- vapply(estimates, function(estimate) if (nzchar(estimate$name)) estimate$name else endpoint, character(1))
   for (index in seq_along(estimates)) estimates[[index]]$name <- names[index]
   colours <- if (grouped) highlighted_colours(colours_for(names, colors), highlight, names, "kaplan_meier") else
-    stats::setNames(lone_colour(), names)
+    stats::setNames(single_colour(colors, "kaplan_meier"), names)
   max_time <- max(vapply(estimates, function(estimate) max(estimate$table$time), numeric(1)))
   moments <- times %||% nice_breaks(0, max_time)
   digits <- median_digits(lapply(estimates, `[[`, "table"))
@@ -176,7 +178,8 @@ hl_kaplan_meier <- function(data, time = NULL, event = NULL, by = NULL, title = 
     if (is.null(median)) word("km_unreached") else hl_format_number(median, digits)
   }, character(1)), collapse = word("km_vs"))
   plot <- ggplot2::ggplot() + km_layers(km_layer_data(estimates), colours, median_line) +
-    ggplot2::labs(title = title, subtitle = subtitle, caption = caption, x = x_title, y = NULL) + theme_hairline() +
+    ggplot2::labs(title = title, subtitle = subtitle, x = x_title, y = NULL,
+                  caption = with_caption(caption, km_band_note(estimates, chart = TRUE))) + theme_hairline() +
     scale_y_hairline(percent = TRUE) +
     hl_panel_header(name = endpoint, stats = c(stats::setNames(medians, word("median")), stats))
   if (!grouped) plot <- plot + hl_legend(list())

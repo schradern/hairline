@@ -28,3 +28,28 @@ fresh_deprecations <- function(env = parent.frame()) {
   hairline_state$deprecations <- NULL
   withr::defer(hairline_state$deprecations <- before, envir = env)
 }
+
+# The call's result and hairline's own warnings, for tests that read them.
+caught <- function(code) {
+  warned <- character()
+  result <- withCallingHandlers(code, warning = function(condition) {
+    if (startsWith(conditionMessage(condition), "hairline")) warned <<- c(warned, conditionMessage(condition))
+    invokeRestart("muffleWarning")
+  })
+  list(result = result, warned = warned)
+}
+
+caption_of <- function(plot) as.character(plot@labels$caption %||% "")
+
+# Every text a plot writes, read from its SVG.
+drawn_texts <- function(plot, size = NULL) {
+  path <- withr::local_tempfile(fileext = ".svg")
+  suppressWarnings(hl_save(plot, path, size = size))
+  svg <- paste(readLines(path, warn = FALSE, encoding = "UTF-8"), collapse = "")
+  found <- regmatches(svg, gregexpr("<text[^>]*>[^<]*</text>", svg))[[1]]
+  texts <- gsub("<[^>]*>", "", found)
+  for (entity in list(c("&lt;", "<"), c("&gt;", ">"), c("&amp;", "&"))) {
+    texts <- gsub(entity[1], entity[2], texts, fixed = TRUE)
+  }
+  texts
+}

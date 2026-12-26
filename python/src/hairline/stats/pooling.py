@@ -13,8 +13,11 @@ from hairline.stats.distributions import chi2_sf
 
 METHODS = ("fixed", "random")
 Z_975 = 1.959963984540054
-ITERATIONS = 100
-CONVERGED = 1e-10
+# The grid tau² is searched on: up to this many times the largest variance at hand, over this many powers of ten.
+GRID_REACH = 10.0
+GRID_DECADES = 10
+GRID_STEPS = 200
+HALVINGS = 60
 
 
 def study_scale(estimates: Sequence[float], lows: Sequence[float], highs: Sequence[float],
@@ -35,36 +38,32 @@ def reml_likelihood(tau2: float, effects: np.ndarray, variances: np.ndarray) -> 
                          + (weights * (effects - centre) ** 2).sum()))
 
 
+def reml_score(tau2: float, effects: np.ndarray, variances: np.ndarray) -> float:
+    """The slope of the restricted log-likelihood at tau²."""
+    weights = 1 / (variances + tau2)
+    total = weights.sum()
+    centre = (weights * effects).sum() / total
+    return float(0.5 * ((weights ** 2 * (effects - centre) ** 2).sum() - total + (weights ** 2).sum() / total))
+
+
 def reml_tau2(effects: np.ndarray, variances: np.ndarray) -> float:
-    """The between-study variance by restricted maximum likelihood: Fisher scoring from the DerSimonian–Laird
-    value, never below zero, each step halved until the likelihood grows; a maximum at zero is taken as soon as the
-    steps head for it."""
-    weights = 1 / variances
-    centre = (weights * effects).sum() / weights.sum()
-    q = (weights * (effects - centre) ** 2).sum()
-    tau2 = max(0.0, (q - (len(effects) - 1)) / (weights.sum() - (weights ** 2).sum() / weights.sum()))
-    likelihood = reml_likelihood(tau2, effects, variances)
-    for _ in range(ITERATIONS):
-        weights = 1 / (variances + tau2)
-        total = weights.sum()
-        centre = (weights * effects).sum() / total
-        score = 0.5 * ((weights ** 2 * (effects - centre) ** 2).sum() - total + (weights ** 2).sum() / total)
-        information = 0.5 * (weights ** 2).sum() - (weights ** 3).sum() / total + \
-            0.5 * ((weights ** 2).sum() / total) ** 2
-        candidate = max(0.0, tau2 + score / information)
-        found = reml_likelihood(candidate, effects, variances)
-        if score < 0 and reml_likelihood(0.0, effects, variances) >= found:
-            # Heading for zero, and zero is no worse: the maximum is on the boundary, which the steps would only
-            # approach.
-            return 0.0
-        while found < likelihood and abs(candidate - tau2) > CONVERGED * max(1.0, tau2):
-            candidate = (candidate + tau2) / 2
-            found = reml_likelihood(candidate, effects, variances)
-        step, tau2 = candidate - tau2, (candidate if found >= likelihood else tau2)
-        likelihood = max(likelihood, found)
-        if abs(step) < CONVERGED * max(1.0, tau2):
-            break
-    return tau2
+    """The between-study variance by restricted maximum likelihood, never below zero. The likelihood can have a
+    second, lower peak at zero, so it is read on a grid from zero to well past any plausible value, and the peak
+    beside the best point is found by halving the interval in which its slope changes sign."""
+    top = GRID_REACH * max(float(np.var(effects, ddof=1)), float(variances.max()))
+    grid = [0.0, *(top * 10.0 ** (-GRID_DECADES * (1 - step / (GRID_STEPS - 1))) for step in range(GRID_STEPS))]
+    heights = [reml_likelihood(point, effects, variances) for point in grid]
+    best = int(np.argmax(heights))
+    rising = reml_score(grid[best], effects, variances) > 0
+    low, high = (grid[best], grid[min(best + 1, GRID_STEPS)]) if rising else (grid[max(best - 1, 0)], grid[best])
+    for _ in range(HALVINGS):
+        middle = (low + high) / 2
+        if reml_score(middle, effects, variances) > 0:
+            low = middle
+        else:
+            high = middle
+    found = (low + high) / 2
+    return found if reml_likelihood(found, effects, variances) > heights[0] else 0.0
 
 
 def pool(estimates: Sequence[float], lows: Sequence[float], highs: Sequence[float], method: str,
@@ -88,8 +87,18 @@ def pool(estimates: Sequence[float], lows: Sequence[float], highs: Sequence[floa
     centre, error = (weights * effects).sum() / weights.sum(), math.sqrt(1 / weights.sum())
     back = math.exp if ratio else float
     return {"estimate": back(centre), "low": back(centre - Z_975 * error), "high": back(centre + Z_975 * error),
-            "tau2": tau2, "q": q, "df": df, "p": chi2_sf(q, df), "i2": max(0.0, (q - df) / q) if q > 0 else 0.0,
+            "tau2": tau2, "q": q, "df": df, "p": chi2_sf(q, df),
+            "i2": i_squared(fixed, tau2, q, df, method),
             "weights": (weights / weights.sum()).tolist(), "method": method}
+
+
+def i_squared(fixed: np.ndarray, tau2: float, q: float, df: int, method: str) -> float:
+    """The share of the variation that lies between the studies: (Q - df) / Q for a fixed effect, and for random
+    effects tau² over itself plus the studies' typical variance, so it agrees with the tau² beside it (as metafor)."""
+    if method == "random":
+        typical = df * fixed.sum() / (fixed.sum() ** 2 - (fixed ** 2).sum())
+        return tau2 / (tau2 + typical)
+    return max(0.0, (q - df) / q) if q > 0 else 0.0
 
 
 def tau2_digits(tau2: float) -> int:

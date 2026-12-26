@@ -21,8 +21,8 @@ ridgeline_label_room <- function(reference) {
 
 # Every ridge's measures as key-number pairs and, with `compare`, its delta and p against the reference or the ridge
 # above, within its panel; the values by row key; and the caption note naming the test. As Python's ridge_rows().
-ridge_rows <- function(panels, measures, every, percent, compare, marks) {
-  numbers <- measure_numbers(every, percent, NULL)
+ridge_rows <- function(panels, measures, every, percent, compare, marks, digits = NULL) {
+  numbers <- measure_numbers(every, percent, digits)
   rows <- list()
   values <- list()
   for (index in seq_along(panels)) {
@@ -46,8 +46,8 @@ ridge_rows <- function(panels, measures, every, percent, compare, marks) {
 # Each panel's numbers column: every ridge's measures and, with `compare`, its delta and p against the reference or
 # the ridge above, at its baseline (a group without values in a panel has none); and the caption note naming the
 # test. As Python's ridge_numbers().
-ridge_numbers <- function(panels, stats, every, percent, compare, marks) {
-  compared <- ridge_rows(panels, stats, every, percent, compare, marks)
+ridge_numbers <- function(panels, stats, every, percent, compare, marks, digits = NULL) {
+  compared <- ridge_rows(panels, stats, every, percent, compare, marks, digits)
   values <- compared$values
   columns <- lapply(seq_along(panels), function(index) {
     unlist(lapply(Filter(function(row) row$section == index && length(values[[row$name]]), compared$rows),
@@ -62,8 +62,8 @@ ridge_numbers <- function(panels, stats, every, percent, compare, marks) {
 
 # Each panel's ridge tooltips by group: the marks it draws and the numbers beside it, its n, and its delta and p with
 # `compare`, in the numbers column's digits; a group without values in a panel has none. As Python's ridge_tips().
-ridge_tips <- function(panels, stats, every, percent, compare, marks) {
-  compared <- ridge_rows(panels, tip_measures(marks, stats), every, percent, compare, marks)
+ridge_tips <- function(panels, stats, every, percent, compare, marks, digits = NULL) {
+  compared <- ridge_rows(panels, tip_measures(marks, stats), every, percent, compare, marks, digits)
   lapply(seq_along(panels), function(index) {
     rows <- Filter(function(row) row$section == index && length(compared$values[[row$name]]), compared$rows)
     names <- sub("^[0-9]+\u001f", "", vapply(rows, `[[`, character(1), "name"))
@@ -102,6 +102,8 @@ ridgeline_why <- "A ridge shows its own spread; hl_raincloud() and hl_spread() d
 #' @param compare Add each ridge's difference against one group or the ridge above (`"adjacent"`), with its 95% CI
 #'   and p, to that column (within each panel); the caption names the test, which follows the centre as in
 #'   [hl_spread()].
+#' @param digits Decimals of every number written, tooltips included; by default the values' size and spread
+#'   decide.
 #' @inheritParams chart_option_params
 #' @return A ggplot with the hairline frame.
 #' @examples
@@ -116,7 +118,8 @@ hl_ridgeline <- function(data, group, value = NULL, title = NULL, subtitle = NUL
                          color_by = NULL, dimension = NULL, sort = NULL, percent = FALSE, x_title = NULL,
                          reference = NULL, highlight = NULL, key_title = NULL, facet = NULL, columns = NULL,
                          summary = NULL, stats = character(), compare = NULL, reference_legend = FALSE,
-                         panel_columns = NULL) {
+                         panel_columns = NULL, digits = NULL) {
+  check_digits(digits, "ridgeline")
   columns <- renamed_argument("ridgeline", "columns", "panel_columns", columns, panel_columns)
   show_n <- default_show_n("ridgeline", show_n)
   if (inherits(group, "formula")) {
@@ -124,9 +127,10 @@ hl_ridgeline <- function(data, group, value = NULL, title = NULL, subtitle = NUL
     value <- deparse(sides$left)
     group <- sides$right[1]
   }
-  check_columns(data, c(group, value, color_by, facet))
+  check_columns(data, list(group, value, color_by, facet))
   check_present(data, value, "ridgeline")
   check_numeric(data, value, "ridgeline")
+  if (percent) warn_percent(data, value, "ridgeline")
   marks <- if (is.null(summary)) {
     if (medians) "median" else character()
   } else {
@@ -136,7 +140,8 @@ hl_ridgeline <- function(data, group, value = NULL, title = NULL, subtitle = NUL
   rules <- hl_tokens()$ridgeline
   names <- chart_groups(data, group, order, "ridgeline")
   groups <- ridgeline_groups(data, group, value, names, rep(TRUE, nrow(data)))
-  dropped <- drop_small(groups, min_n, "ridgeline")
+  filled <- groups_with_values(groups, "ridgeline", value)
+  dropped <- drop_small(filled$groups, min_n, "ridgeline")
   groups <- dropped$groups[sorted_names(names(dropped$groups), function(name) dropped$groups[[name]], sort,
                                         "ridgeline")]
   names <- names(groups)
@@ -156,8 +161,8 @@ hl_ridgeline <- function(data, group, value = NULL, title = NULL, subtitle = NUL
                             colors, dimension, "ridgeline", highlight, named = TRUE)
   palette <- lapply(palette, function(item) item[names])
   plot <- ggplot2::ggplot()
-  numbers <- ridge_numbers(if (clip_stats) drawn else counted, stats, every, percent, compare, marks)
-  tips <- ridge_tips(if (clip_stats) drawn else counted, stats, every, percent, compare, marks)
+  numbers <- ridge_numbers(if (clip_stats) drawn else counted, stats, every, percent, compare, marks, digits)
+  tips <- ridge_tips(if (clip_stats) drawn else counted, stats, every, percent, compare, marks, digits)
   targets <- list()
   # Labels named in the legend row take no room above the ridges.
   drawn_references <- legend_references(reference, reference_legend, "ridgeline")$reference
@@ -185,7 +190,7 @@ hl_ridgeline <- function(data, group, value = NULL, title = NULL, subtitle = NUL
     }
   }
   labels <- if (show_n && is.null(facet)) labels_with_n(names, lengths(groups)) else names
-  notes <- c(dropped$note, if (!is.null(clip)) clip_caption(every, limits, clip_stats), numbers$note)
+  notes <- c(filled$note, dropped$note, clip_caption(every, limits, clip, clip_stats, percent = percent), numbers$note)
   plot <- plot + ggplot2::scale_y_continuous(breaks = rev(seq_along(names) - 1), labels = labels, expand = c(0, 0),
                                              limits = c(0, top)) +
     ggplot2::labs(title = title %||% titled("by", value = humanise(value), group = joined(group)), subtitle = subtitle,
@@ -210,6 +215,6 @@ hl_ridgeline <- function(data, group, value = NULL, title = NULL, subtitle = NUL
     list(name = if (!is.null(facet)) panels[index], groups = statistics[[index]])
   })
   plot@meta$hairline_description <- distribution_description("kind_ridgeline", distribution_facet_named(described),
-                                                             marks, every, percent)
+                                                             marks, every, percent, digits)
   plot
 }

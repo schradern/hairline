@@ -6,8 +6,8 @@ from collections.abc import Mapping, Sequence
 
 import pandas as pd
 
-from hairline.charts.common import humanise, joined, titled, with_counts
-from hairline.charts.donut import donut_rings
+from hairline.charts.common import humanise, joined, titled, with_caption, with_counts
+from hairline.charts.donut import donut_rings, slices_missing
 from hairline.charts.donut_alt import donut_description
 from hairline.charts.donut_geometry import Measure, baseline_for, line_height, text
 from hairline.charts.tips import tagged
@@ -79,7 +79,14 @@ def partition(data: pd.DataFrame, levels: str | Sequence[str], value: str | None
               title: str | None = None, subtitle: str | None = None, caption: str | None = None,
               level_names: Sequence[str] | None = None, colors: Mapping[str, str] | None = None,
               order: Sequence[str] | None = None, size: str = "onehalf") -> HairlineFigure:
-    """Partition bars: the documented alternative to a nested donut, read top to bottom."""
+    """Partition bars: the documented alternative to a nested donut, read top to bottom.
+
+    Example::
+
+        discharge = pd.DataFrame({"route": ["Home", "Home", "Facility"],
+                                  "detail": ["Alone", "With support", "Nursing home"], "patients": [80, 40, 25]})
+        hl.partition(discharge, ["route", "detail"], "patients")
+    """
     levels = [levels] if isinstance(levels, str) else list(levels)
     data, value = with_counts(data, value)
     title = title or titled("by", value=humanise(value), group=joined(levels))
@@ -89,7 +96,8 @@ def partition(data: pd.DataFrame, levels: str | Sequence[str], value: str | None
                          "per level")
     spec = {"rings": donut_rings(data, None, value, levels, chart="partition", colors=colors, order=order),
             "levels": names}
-    result = figure(title, subtitle=subtitle, caption=caption, size=size)
+    result = figure(title, subtitle=subtitle, caption=with_caption(caption, slices_missing(data, levels, value)),
+                    size=size)
     result.description = donut_description(spec["rings"][0], None, None, current_settings().locale, "kind_partition")
     result.draw(0, lambda box, measure, style: partition_drawing(spec, box, measure, style))
     result.legend([("square", segment["color"], segment["name"]) for segment in spec["rings"][0]])

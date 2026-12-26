@@ -68,17 +68,30 @@ check_paired <- function(names, chart) {
 }
 
 # Every measure of `values`: n, range, quartiles (on the data's levels when `discrete`), mean, SD and the 95% CI of
-# the mean (t distribution); SD and CI are NaN below two values.
-summary_values <- function(values, discrete = FALSE) {
+# the mean: by the t distribution, or Wilson's when the values are `shares` (are_shares()). The SD, and the CI by the t
+# distribution, are NaN below two values.
+summary_values <- function(values, discrete = FALSE, shares = FALSE) {
   values <- as.numeric(values)
   limits <- (if (discrete) level_quantiles else density_quantiles)(values, c(0, 0.25, 0.5, 0.75, 1))
   count <- length(values)
   centre <- mean(values)
   sd <- if (count > 1) stats::sd(values) else NaN
   half <- if (count > 1) stats::qt(1 - (1 - summary_ci_level) / 2, count - 1) * sd / sqrt(count) else NaN
+  ends <- if (shares) wilson_interval(sum(values), count, summary_ci_level) else centre + c(-half, half)
   list(n = count, low = limits[1], q1 = limits[2], median = limits[3], q3 = limits[4], high = limits[5],
-       mean = centre, sd = sd, ci_low = centre - half, ci_high = centre + half)
+       mean = centre, sd = sd, ci_low = ends[1], ci_high = ends[2])
 }
+
+# Whether a column holds yes and no (every value 0 or 1), so that its mean is a share. Asked of the whole column: a
+# group without an event must not get another interval than the group beside it.
+are_shares <- function(values) {
+  values <- suppressWarnings(as.numeric(values))
+  values <- values[!is.na(values)]
+  length(values) > 0 && all(values %in% c(0, 1))
+}
+
+# The caption's note naming the interval of a share, when one is shown.
+shares_note <- function(names, shares) if (shares && "ci" %in% unlist(names)) word("ci_of_shares")
 
 # An interval's ends from summary_values().
 interval_of <- function(found, name) {
@@ -88,7 +101,7 @@ interval_of <- function(found, name) {
 
 summary_formatter <- function(values, percent, digits, extra = 0) {
   scale <- if (percent) 100 else 1
-  places <- (digits %||% auto_digits(values * scale)) + extra
+  places <- (digits %||% auto_digits(values * scale, percent)) + extra
   suffix <- if (percent) paste0(locale_symbols(NULL)$percent_space, "%") else ""
   function(value) paste0(hl_format_number(snap_noise(value * scale), places), suffix)
 }
@@ -96,19 +109,27 @@ summary_formatter <- function(values, percent, digits, extra = 0) {
 # A level as given: 12.5 mg stays 12.5 and 50 stays 50 (up to three decimals). On discrete data a rounded level would
 # read as a dose nobody gave.
 level_number <- function(value) {
-  value <- snap_noise(value)
-  hl_format_number(value, min(3, exact_places(value)))
+  hl_format_number(snap_noise(value), given_places(value))
 }
 
-# Formatters for quantiles and for means. Of whole numbers a mean takes one more decimal, and a quantile between two
-# of them keeps one (a median of 2.5, not 3); on discrete data quantiles are levels as given.
+# How a chart writes its numbers: `quantile` and `mean`, and, unless the reader chose the decimals, `closer`, a writer
+# of either with some decimals more (`closer(more, means)`) for a difference that would round away. Of whole numbers a
+# mean takes one more decimal, and a quantile between two of them keeps one (a median of 2.5, not 3); on discrete data
+# quantiles are levels as given.
 measure_numbers <- function(every, percent, digits, discrete = FALSE) {
-  whole <- is_whole(every) && !percent
-  plain <- summary_formatter(every, percent, digits)
-  mean_number <- summary_formatter(every, percent, digits, if (whole) 1 else 0)
-  if (discrete && is.null(digits) && !percent) return(list(level_number, mean_number))
-  halves <- whole && is.null(digits)
-  list(function(value) if (quantile_places(value, 0, halves) > 0) mean_number(value) else plain(value), mean_number)
+  scale <- if (percent) 100 else 1
+  whole <- takes_halves(every * scale, percent)
+  automatic <- is.null(digits)
+  places <- digits %||% auto_digits(every * scale, percent)
+  plain <- summary_formatter(every, percent, places)
+  mean_number <- summary_formatter(every, percent, places, if (whole) 1 else 0)
+  closer <- function(more, means) summary_formatter(every, percent, places, more + if (whole && means) 1 else 0)
+  if (discrete && automatic && !percent) {
+    return(list(quantile = level_number, mean = mean_number, closer = closer))
+  }
+  halves <- whole && automatic
+  number <- function(value) if (quantile_places(value * scale, 0, halves) > 0) mean_number(value) else plain(value)
+  list(quantile = number, mean = mean_number, closer = if (automatic) closer)
 }
 
 # The most frequent values with their shares: "25 (48%) · 50 (41%)".
@@ -123,7 +144,7 @@ stat_label <- function(name) if (name == "n") "n" else word(name)
 stat_text <- function(name, found, numbers, values) {
   if (name == "n") return(hl_format_number(found$n, 0))
   if (name == "levels") return(levels_text(values, numbers[[1]]))
-  if (name %in% c("sd", "ci") && !is.finite(found$sd)) return("\u2013")
+  if (name %in% c("sd", "ci") && !is.finite(if (name == "sd") found$sd else found$ci_low)) return("\u2013")
   if (name == "median") return(numbers[[1]](found$median))
   if (name %in% c("mean", "sd")) return(numbers[[2]](found[[name]]))
   ends <- interval_of(found, name)
@@ -132,9 +153,9 @@ stat_text <- function(name, found, numbers, values) {
 }
 
 # The measures as (label, value) pairs, drawn like a panel header's key numbers: "Median 12", "IQR 9-15".
-stat_pairs <- function(values, names, numbers, discrete = FALSE) {
+stat_pairs <- function(values, names, numbers, discrete = FALSE, shares = FALSE) {
   values <- as.numeric(values)
-  found <- summary_values(values, discrete)
+  found <- summary_values(values, discrete, shares)
   lapply(names, function(name) c(stat_label(name), stat_text(name, found, numbers, values)))
 }
 

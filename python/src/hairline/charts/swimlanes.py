@@ -14,7 +14,15 @@ from hairline import entities
 from hairline.charts.common import check_columns, check_labels, check_present, humanise, ordered_names, titled
 from hairline.charts.correlation_geometry import text_color
 from hairline.charts.swimlanes_alt import swimlanes_description
-from hairline.charts.time_of_day import add_legend, clock, first_free, row_layout, separators, target_panels
+from hairline.charts.time_of_day import (
+    add_legend,
+    check_closed,
+    clock,
+    first_free,
+    row_layout,
+    separators,
+    target_panels,
+)
 from hairline.charts.timeseries import iso_datetimes
 from hairline.color.space import hex_to_oklch, oklch_to_hex
 from hairline.figure import HairlineFigure, figure
@@ -28,9 +36,9 @@ ASSIGN = ("first_free", None)
 INNER_DARKER = 0.22
 
 
-def day_hours(data: pd.DataFrame, columns: Sequence[str], optional: Sequence[str] = ()) -> dict[str, np.ndarray]:
+def day_hours(data: pd.DataFrame, columns: Sequence[str]) -> dict[str, np.ndarray]:
     """Each column as hours since midnight of the first day: numbers as they are, dates relative to that day (a
-    stay past midnight reads 25.5). `optional` columns may be missing in a row (no inner interval there)."""
+    stay past midnight reads 25.5), missing values as they are (a row without an inner interval)."""
     found, times = {}, {}
     for column in columns:
         values = data[column]
@@ -38,8 +46,7 @@ def day_hours(data: pd.DataFrame, columns: Sequence[str], optional: Sequence[str
             found[column] = values.to_numpy(dtype=float)
         else:
             times[column] = values if pd.api.types.is_datetime64_any_dtype(values) else iso_datetimes(values)
-            unreadable = times[column].isna() & values.notna() if column in optional else times[column].isna()
-            if unreadable.any():
+            if (times[column].isna() & values.notna()).any():
                 raise ValueError(f"hairline: swimlanes: '{column}' needs times (07:15 as 7.25, or dates with times)")
     if times:
         origin = min(value.min() for value in times.values() if value.notna().any()).normalize()
@@ -77,7 +84,14 @@ def swimlanes(data: pd.DataFrame, row: str | None, start: str, end: str, *, labe
     the start and end columns of an inner interval, drawn as a darker band along the bar's lower edge. `group`
     draws the rows as blocks (places, doctors, nurses), the name once in its colour. `assign="first_free"` turns
     a list of tasks into rows of people: within each group, each task goes to the first person free at its start.
-    `hours`, `spans`, `into` and `panel` work as in `lanes()`."""
+    `hours`, `spans`, `into` and `panel` work as in `lanes()`.
+
+    Example::
+
+        day = pd.DataFrame({"place": ["Theatre 1", "Theatre 1", "Recovery"], "patient": ["P1", "P2", "P1"],
+                            "start": [8, 10.5, 10], "end": [10, 12, 11.2]})
+        hl.swimlanes(day, "place", "start", "end", label="patient")
+    """
     if assign not in ASSIGN:
         raise ValueError(f"hairline: swimlanes: assign {assign!r} must be 'first_free' or None")
     if row is None and assign is None:
@@ -88,7 +102,8 @@ def swimlanes(data: pd.DataFrame, row: str | None, start: str, end: str, *, labe
     check_labels(data, [row] if row else [], "swimlanes")
     if inner is not None and len(inner) != 2:
         raise ValueError(f"hairline: swimlanes: inner takes (start, end) columns; got {inner!r}")
-    times = day_hours(data, columns, inner or ())
+    times = day_hours(data, columns)
+    check_closed({start: times[start], end: times[end]}, "swimlanes")
     if (times[end] < times[start]).any():
         position = int(np.flatnonzero(times[end] < times[start])[0])
         raise ValueError(f"hairline: swimlanes: row {position + 1} ends before it starts")

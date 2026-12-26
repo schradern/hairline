@@ -11,7 +11,7 @@ import pandas as pd
 from hairline.charts.bars import bars
 from hairline.charts.common import titled
 from hairline.charts.spread import spread
-from hairline.numbers import format_number, format_p, is_whole, word
+from hairline.numbers import format_number, format_p, word
 from hairline.stats.tests import contingency_test, kruskal_test, rank_sum_test, sparse_cells
 from hairline.study.columns import is_missing, level_texts, levels, numbers
 from hairline.study.describe import counted_rows, group_role, level_numbers, subsets
@@ -19,7 +19,6 @@ from hairline.study.result import Result, figure_for
 from hairline.study.summaries import (
     check_stats,
     count_share,
-    digits_for,
     left_out_text,
     listed,
     overall_only_text,
@@ -74,11 +73,10 @@ def distribution(study: Study, variable: str, stats: Sequence[str] = ("median_iq
     if kind != "numeric":
         raise ValueError(f"hairline: distribution: '{variable}' is categorical; use compare() for its shares")
     study.require_one_row("distribution")
-    digits, label = digits_for(numbers(study.data[variable])), study.label_unit(variable)
-    whole = is_whole(numbers(study.data[variable]))
+    writing, label = study.writing(variable), study.label_unit(variable)
     found = {name: summary_numbers(numbers(subset[variable]), stats, int(is_missing(subset[variable]).sum()))
              for name, subset in subsets(study)}
-    rows = [[name, format_number(summary["n"], 0), *[summary_text(summary, stat, digits, whole) for stat in stats]]
+    rows = [[name, format_number(summary["n"], 0), *[summary_text(summary, stat, **writing) for stat in stats]]
             for name, summary in found.items()]
     table = pd.DataFrame(rows, columns=[word("study_group"), "n", *[stat_label(stat) for stat in stats]])
     values = {"groups": {row[0]: row[2] for row in rows}}
@@ -88,7 +86,7 @@ def distribution(study: Study, variable: str, stats: Sequence[str] = ("median_iq
     title = titled("by", value=name, group=study.in_sentence(study.group)) if study.group else name
     figure = figure_for("distribution", names, "groups", lambda: spread(
         data, study.group_key, variable, order=names, title=title, x_title=study.measure(variable), show_n=False,
-        size=size))
+        digits=study.digits.get(variable), size=size))
     shown = rows[:-1] if study.group else rows
     counted = counted_rows(study, {"variable": variable, **group_role(study)}, in_overall=True)
     text = (f"{label}, {stat_label(stats[0])}: {listed([f'{row[0]} {row[2]}' for row in shown])}."
@@ -111,15 +109,13 @@ def compare(study: Study, variable: str, size: str = "double") -> Result:
 
 def compare_numeric(study: Study, variable: str, size: str) -> Result:
     data, label = present_rows(study, variable), study.label_unit(variable)
-    digits = digits_for(numbers(data[variable]))
     parts = subsets(study)[:-1]
     found = {name: summary_numbers(numbers(subset[variable]), ("median_iqr",), int(is_missing(subset[variable]).sum()))
              for name, subset in parts}
     names = [name for name in study.groups if found[name]["n"]]
     require_values(names, variable, "compare")
     test = numeric_test([numbers(subset[variable]) for name, subset in parts if name in names])
-    whole = is_whole(numbers(data[variable]))
-    summaries = [summary_text(found[name], "median_iqr", digits, whole) for name in names]
+    summaries = [summary_text(found[name], "median_iqr", **study.writing(variable)) for name in names]
     rows = [[name, format_number(found[name]["n"], 0), summary] for name, summary in zip(names, summaries, strict=True)]
     rows += [[word("study_test"), "", test_text(test)]] if test else []
     values = {"groups": dict(zip(names, summaries, strict=True)),
@@ -127,7 +123,8 @@ def compare_numeric(study: Study, variable: str, size: str) -> Result:
     figure = figure_for("compare", names, "groups", lambda: spread(
         data.assign(**{variable: data[variable].astype(float)}), study.group_key, variable, order=names,
         title=titled("by", value=study.label(variable), group=study.in_sentence(study.group)),
-        subtitle=test_text(test) if test else None, x_title=study.measure(variable), show_n=False, size=size))
+        subtitle=test_text(test) if test else None, x_title=study.measure(variable), show_n=False,
+        digits=study.digits.get(variable), size=size))
     parts = listed([f"{name} {summary}" for name, summary in zip(names, summaries, strict=True)])
     counted = counted_rows(study, {"variable": variable, **group_role(study)})
     text = (f"{label}, {stat_label('median_iqr')}: {parts}" + (f" ({test_text(test)})." if test else ".")

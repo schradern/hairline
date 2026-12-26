@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 
 import pandas as pd
 
 from hairline.charts.common import check_columns, check_numeric, humanise
-from hairline.charts.summaries import DASH, measure_numbers, stat_label, stat_text, summary_values
+from hairline.charts.summaries import DASH, are_shares, measure_numbers, stat_label, stat_text, summary_values
 from hairline.numbers import listed
 
 CENTRES = ("median", "mean")
@@ -38,14 +38,16 @@ def column_measures(stats: Sequence[str]) -> tuple[str, str | None]:
 
 
 def column_numbers(data: pd.DataFrame, columns: Mapping[str, str]) -> dict:
-    """Each column's formatters, from all its values, so every row of a column has the same decimals."""
+    """Each column's formatters, from all its values, so every row of a column has the same decimals. The chart's
+    `digits` are the drawn measure's: an age beside a creatinine with two decimals keeps its own."""
     return {column: measure_numbers(data[column].dropna().astype(float).to_numpy(), False, None)
             for column in columns}
 
 
 def column_pairs(rows: pd.DataFrame, columns: Mapping[str, str], measures: tuple[str, str | None],
-                 numbers: dict) -> list[list[str]]:
-    """A (label, value) pair per column for one group: 'Age', '61.4 (53–73)'; a dash without values."""
+                 numbers: dict, shares: Collection[str] = ()) -> list[list[str]]:
+    """A (label, value) pair per column for one group: 'Age', '61.4 (53–73)'; a dash without values. `shares` names
+    the columns of yes and no."""
     centre, interval = measures
     pairs = []
     for column, label in columns.items():
@@ -53,7 +55,7 @@ def column_pairs(rows: pd.DataFrame, columns: Mapping[str, str], measures: tuple
         if not len(values):
             pairs.append([label, DASH])
             continue
-        found = summary_values(values, False)
+        found = summary_values(values, False, column in shares)
         text = stat_text(centre, found, numbers[column], values)
         if interval is not None:
             text += f" ({stat_text(interval, found, numbers[column], values)})"
@@ -73,7 +75,12 @@ def columns_note(columns: Mapping[str, str], measures: tuple[str, str | None], l
 def group_columns(frames: Mapping[str, pd.DataFrame], name: str, columns: Mapping[str, str],
                   measures: tuple[str, str | None], numbers: dict) -> list[list[str]]:
     """The written columns of group `name`, or none when the chart has none."""
-    return column_pairs(frames[name], columns, measures, numbers) if columns else []
+    return column_pairs(frames[name], columns, measures, numbers, share_columns(frames, columns)) if columns else []
+
+
+def share_columns(frames: Mapping[str, pd.DataFrame], columns: Mapping[str, str]) -> list[str]:
+    """The columns of yes and no, asked of every group together."""
+    return [column for column in columns if are_shares(pd.concat([rows[column] for rows in frames.values()]))]
 
 
 

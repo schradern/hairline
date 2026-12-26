@@ -99,7 +99,14 @@ test_that("value labels sit a fixed distance in pt past the bar end, whatever th
   wide <- data.frame(reason = c("Respiratory failure after surgery", "Sepsis"), beds = c(3, 40000))
   bar <- labels(hl_bars(wide, "reason", "beds"))
   expect_equal(bar$geom_params$offset_pt, c(gap, -size * (extent$ascent - extent$descent) / 2))
-  expect_equal(bar$aes_params$hjust, 0)
+  drawn_values <- function(plot) {
+    ggplot2::layer_data(plot, which(vapply(plot@layers, function(layer) inherits(layer$geom, "GeomOffsetText"),
+                                           logical(1)))[1])
+  }
+  expect_equal(drawn_values(hl_bars(wide, "reason", "beds"))$hjust, c(0, 0))
+  loss <- drawn_values(hl_bars(data.frame(reason = wide$reason, beds = c(3, -4)), "reason", "beds", labels = TRUE))
+  expect_setequal(loss$negative, c(TRUE, FALSE))
+  expect_setequal(loss$hjust, c(0, 1))
   grob <- ggplot2::layer_grob(hl_bars(wide, "reason", "beds"), which(vapply(
     hl_bars(wide, "reason", "beds")@layers, function(layer) inherits(layer$geom, "GeomOffsetText"), logical(1))))[[1]]
   expect_match(as.character(grob$x[1]), "bigpts")

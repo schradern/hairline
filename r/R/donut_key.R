@@ -129,28 +129,44 @@ ring_labels <- function(rings, radii, cx, cy, measure, style, rules) {
   shapes
 }
 
+# The ring's radius and centre x beside the labels of `mode`. As Python's ring_place().
+ring_place <- function(spec, mode, box, measure, style) {
+  rules <- hl_tokens()$donut
+  if (mode == "outside") {
+    side <- outside_width(spec$rings[[1]], measure, style, rules)
+    return(list(radius = max(min(box[4] / 2, (box[3] - 2 * side) / 2), rules$min_radius * style$base),
+                cx = box[1] + box[3] / 2))
+  }
+  if (mode == "key") {
+    radius <- min(box[4] / 2, box[3] * rules$key_share / 2)
+    return(list(radius = radius, cx = box[1] + radius))
+  }
+  list(radius = min(box[3], box[4]) / 2, cx = box[1] + box[3] / 2)
+}
+
+# All shapes and texts of one donut inside `box`. A donut whose `labels` were not chosen (`free`) takes the key where
+# leaders outside would tangle. As Python's donut_drawing().
 donut_drawing <- function(spec, box, measure, style) {
   rules <- hl_tokens()$donut
   rings <- spec$rings
   base <- style$base
-  if (spec$labels == "outside") {
-    side <- outside_width(rings[[1]], measure, style, rules)
-    radius <- max(min(box[4] / 2, (box[3] - 2 * side) / 2), rules$min_radius * base)
-    cx <- box[1] + box[3] / 2
-  } else if (spec$labels == "key") {
-    radius <- min(box[4] / 2, box[3] * rules$key_share / 2)
-    cx <- box[1] + radius
-  } else {
-    radius <- min(box[3], box[4]) / 2
-    cx <- box[1] + box[3] / 2
-  }
+  mode <- spec$labels
   cy <- box[2] + box[4] / 2
+  place <- ring_place(spec, mode, box, measure, style)
+  if (mode == "outside") {
+    wrapped <- outside_lines(rings[[1]], box, place$radius, measure, style, rules, "donut")
+    leaders <- placed_leaders(rings[[1]], place$cx, cy, place$radius, box, style, rules, lines = wrapped)
+    if (isTRUE(spec$free) && leaders_tangled(leaders, place$radius, style, rules)) {
+      mode <- "key"
+      place <- ring_place(spec, mode, box, measure, style)
+    }
+  }
+  radius <- place$radius
+  cx <- place$cx
   radii <- ring_radii(length(rings), radius, if (length(rings) == 1) rules$hole else rules$hole_nested, rules$gap_pt)
   shapes <- segment_shapes(rings, cx, cy, radii, rules)
-  labels <- switch(spec$labels,
-                   outside = outside_labels(rings[[1]], cx, cy, radius, box, measure, style, rules,
-                                            lines = outside_lines(rings[[1]], box, radius, measure, style, rules,
-                                                                  "donut")),
+  labels <- switch(mode,
+                   outside = outside_labels(rings[[1]], cx, cy, radius, box, measure, style, rules, lines = wrapped),
                    key = hierarchical_key(rings, cx + radius + rules$key_gap * base, box, cy, measure, style, rules),
                    ring_labels(rings, radii, cx, cy, measure, style, rules))
   label <- spec$total_label

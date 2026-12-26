@@ -6,6 +6,7 @@ changes on purpose, and review the diff.
 
 from __future__ import annotations
 
+import datetime as dt
 import itertools
 import json
 import math
@@ -69,9 +70,11 @@ from hairline.numbers import format_number, format_p, format_percent
 from hairline.palettes import swatch_rows
 from hairline.settings import use
 from hairline.stats.density import bandwidth, density, jitter_offsets, quantiles
+from hairline.stats.distributions import wilson_interval
+from hairline.stats.pooling import pool
 from hairline.stats.survival import km_estimate, km_median
 from hairline.stats.tests import egger, fit_band, linear_fit, logrank, pearson, rank_sum, spearman
-from hairline.ticks import nice_breaks
+from hairline.ticks import date_breaks, date_labels, nice_breaks
 from hairline.tokens import load_tokens
 
 REPO = Path(__file__).resolve().parents[1]
@@ -159,6 +162,22 @@ FRAME_CASES = [
     {"width_pt": 482, "height_pt": 361, "subtitle_lines": 1, "caption_lines": 1, "x_title": True, "table_lines": 3,
      "y_label_width_pt": 30},
 ]
+
+
+def date_tick_cases() -> list[dict]:
+    """A date axis over years, months, days, hours and seconds: its ticks (seconds since 1970) and their labels."""
+    ranges = [("2025-01-01", "2026-06-30", True), ("2025-01-10", "2025-03-20", True),
+              ("1994-05-01", "2024-02-01", True),
+              ("2025-03-03", "2025-03-12", True), ("2025-03-03", "2025-03-05", True),
+              ("2025-03-01 06:00", "2025-03-01 17:00", False), ("2025-03-01 20:00", "2025-03-02 09:00", False),
+              ("2025-03-01 08:00:05", "2025-03-01 08:01:20", False)]
+    cases = []
+    for low, high, daily in ranges:
+        ticks = date_breaks(dt.datetime.fromisoformat(low), dt.datetime.fromisoformat(high), daily)
+        cases.append({"low": low, "high": high, "daily": daily,
+                      "ticks": [tick.replace(tzinfo=dt.UTC).timestamp() for tick in ticks],
+                      "labels": {locale: date_labels(ticks, locale) for locale in ("en", "de")}})
+    return cases
 
 
 def frame_cases() -> list[dict]:
@@ -414,8 +433,22 @@ def statistics_cases() -> dict:
                     "band": [list(values) for values in fit_band(fit, [0.0, 5.0, 10.0])]},
             "pearson": list(pearson(x, y)), "spearman": list(spearman(x, y)),
             "egger": {"estimate": estimate, "se": se, "p": egger(estimate, se)},
+            "pooled": pooling_cases(),
+            "wilson": [{"events": events, "count": count, "interval": list(wilson_interval(events, count))}
+                       for events, count in ((1, 20), (3, 40), (0, 16), (7, 7), (250, 1000))],
             "format_p": [{"value": value, "locale": locale, "text": format_p(value, locale)}
                          for value in (0.0004, 0.001, 0.0123, 0.0999, 0.1, 0.5, 0.999) for locale in ("en", "de")]}
+
+
+def pooling_cases() -> list[dict]:
+    """Studies pooled both ways, on the ratio and on the difference scale, for R to agree with to many digits."""
+    ratios = {"estimate": [1.26, 1.03, 0.81, 1.27, 0.55, 0.72, 1.20, 1.23],
+              "low": [0.24, 0.29, 0.15, 0.51, 0.14, 0.58, 0.65, 0.60],
+              "high": [6.79, 3.71, 4.52, 3.19, 2.12, 0.90, 2.22, 2.49]}
+    differences = {"estimate": [1.2, 8, -5, 3, -4], "low": [0.2, 4, -9, 1, -8], "high": [2.2, 12, -1, 5, 0]}
+    return [{**studies, "ratio": ratio, "method": method,
+             "pooled": pool(studies["estimate"], studies["low"], studies["high"], method, ratio)}
+            for studies, ratio in ((ratios, True), (differences, False)) for method in ("fixed", "random")]
 
 
 def correlation_cases() -> list[dict]:
@@ -1030,6 +1063,7 @@ def main() -> int:
     write("checks.json", check_cases())
     write("numbers.json", number_cases())
     write("breaks.json", break_cases())
+    write("date_ticks.json", date_tick_cases())
     write("frame.json", frame_cases())
     write("brand.json", brand_cases())
     write("entities.json", entity_cases())

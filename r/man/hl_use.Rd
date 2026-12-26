@@ -47,7 +47,8 @@ or \code{FALSE}.}
 The active settings, invisibly.
 }
 \description{
-Precedence: these arguments > the brand (\verb{brand =} path, or a \verb{_brand.yml}
+Each call sets the whole style and replaces the one before; \code{hl_use()} alone returns to the brand or the
+defaults. Precedence: these arguments > the brand (\verb{brand =} path, or a \verb{_brand.yml}
 found from the working directory up to the project root; \code{brand = FALSE}
 disables the lookup) > hairline's defaults.
 }

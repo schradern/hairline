@@ -2,7 +2,10 @@
 # the same layout as the Python package's layout/table.py. Charts store it in plot@meta$hairline_table as
 # list(heading = , rows = list(list(label = , colour = , x = <numeric>, text = <character>), ...)).
 
-table_line_count <- function(table) if (is.null(table)) 0 else length(table$rows) + if (is.null(table$heading)) 0 else 1
+table_line_count <- function(parts, width_pt) {
+  if (is.null(parts$table)) return(0)
+  length(parts$table$rows) * (if (table_names_above(parts, width_pt)) 2 else 1) + !is.null(parts$table$heading)
+}
 
 # Each row's key takes the legend swatch of the series with the same label (a square if there is none).
 table_keys <- function(parts) {
@@ -20,14 +23,26 @@ table_label_offset <- function(parts) {
   max(c(widths, if (!length(widths)) spacing$legend_swatch_square * base)) + spacing$legend_swatch_text * base
 }
 
-table_label_width <- function(parts) {
+# The row labels' widest, after their keys. As Python's names_width().
+table_names_width <- function(parts) {
+  style <- role_style(parts$settings, "label")
+  # A compact row's label ("n") takes the room its full row leaves, so existing figures keep their frame.
+  table_label_offset(parts) + max(c(0, vapply(parts$table$rows, function(row) text_width_pt(row$label, style),
+                                              numeric(1))))
+}
+
+# Whether the row labels go on lines of their own above their values: where they would take more than
+# `table.name_share` of the figure's width from the plot. As Python's names_above().
+table_names_above <- function(parts, width_pt) {
+  !is.null(parts$table) && table_names_width(parts) > hl_tokens()$table$name_share * width_pt
+}
+
+table_label_width <- function(parts, width_pt) {
   if (is.null(parts$table)) return(0)
   style <- role_style(parts$settings, "label")
   rows <- parts$table$rows
-  # A compact row's label ("n") takes the room its full row leaves, so existing figures keep their frame.
-  widest <- max(vapply(rows, function(row) text_width_pt(row$label, style), numeric(1)))
   values <- max(c(0, unlist(lapply(rows, function(row) vapply(row$text, text_width_pt, numeric(1), style = style)))))
-  table_label_offset(parts) + widest + values / 2
+  (if (table_names_above(parts, width_pt)) 0 else table_names_width(parts)) + values / 2
 }
 
 table_value_xs <- function(parts, plan) {
@@ -106,6 +121,9 @@ table_grobs <- function(parts, plan) {
     length(row$x)
   }, integer(1))))
   rows <- fitted_table_rows(table$rows, xs, range, ink)
+  step <- if (table_names_above(parts, plan$size[1])) 2 else 1
+  value_baselines <- baselines[seq_along(rows) * step]
+  baselines <- baselines[(seq_along(rows) - 1) * step + 1]
   for (index in seq_along(rows)) {
     row <- rows[[index]]
     if (!is.null(row$colour)) {
@@ -118,7 +136,7 @@ table_grobs <- function(parts, plan) {
                lapply(seq_along(row$text), function(item) {
                  align <- c("left", "right", "center")[match(edge_hjust((row$x[item] - range[1]) / diff(range)),
                                                              c(0, 1, 0.5))]
-                 text_grob_pt(row$text[item], xs[[index]][item], baselines[index], ink, height, align)
+                 text_grob_pt(row$text[item], xs[[index]][item], value_baselines[index], ink, height, align)
                }))
   }
   grobs

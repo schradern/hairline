@@ -15,7 +15,11 @@ from hairline.charts.common import (
     fold_other,
     humanise,
     joined,
+    missing_cells,
+    missing_notes,
+    ordered_names,
     titled,
+    with_caption,
     with_counts,
 )
 from hairline.charts.donut_alt import donut_description
@@ -24,7 +28,7 @@ from hairline.color.tints import tints
 from hairline.drawing import fit_height
 from hairline.figure import HairlineFigure, figure
 from hairline.marks import context_color
-from hairline.numbers import auto_digits, format_number, format_percent
+from hairline.numbers import auto_digits, format_number, share_text
 from hairline.settings import current_settings
 from hairline.tokens import load_tokens
 
@@ -45,7 +49,7 @@ def segment(name: str, amount: float, total: float, color: str, parent: dict | N
     """One slice; `path` names it with all its ancestors, so a label repeated under two parents stays apart."""
     share = amount / total
     path = (*parent["path"], name) if parent else (name,)
-    return {"name": name, "value": float(amount), "share": share, "share_text": format_percent(share, 0),
+    return {"name": name, "value": float(amount), "share": share, "share_text": share_text(share),
             "color": color, "parent": parent["index"] if parent else None, "index": index, "path": path}
 
 
@@ -55,8 +59,9 @@ def top_ring(data: pd.DataFrame, column: str, value: str, fold: bool,
     grouped = totals(data, [column], value)
     names, amounts = [str(name) for name in grouped[column]], list(grouped[value])
     if order:
-        rank = {str(name): index for index, name in enumerate(order)}
-        pairs = sorted(zip(names, amounts, strict=True), key=lambda pair: rank.get(pair[0], len(rank)))
+        # Any name of the data may be ordered, one without a value too; the names left out follow in data order.
+        ranked = ordered_names(data[column], order, "donut", column, complete=True)
+        pairs = sorted(zip(names, amounts, strict=True), key=lambda pair: ranked.index(pair[0]))
         names, amounts = [name for name, _ in pairs], [amount for _, amount in pairs]
     folded = fold and len(names) > load_tokens()["donut"]["max_slices"]
     if folded:
@@ -104,14 +109,26 @@ def donut_rings(data: pd.DataFrame, label: str | None, value: str, levels: Seque
     return rings
 
 
+def slices_missing(data: pd.DataFrame, levels: Sequence[str], value: str) -> str | None:
+    """The caption note naming slices without a value, and those that add up only some of their rows."""
+    return missing_notes(missing_cells(data[value], [data[level] for level in levels]))
+
+
 def donut(data: pd.DataFrame, label: str | None = None, value: str | None = None, *,
           levels: Sequence[str] | None = None, title: str | None = None,
           subtitle: str | None = None, caption: str | None = None, labels: str | None = None, total: bool = True,
           total_label: str | None = None, colors: Mapping[str, str] | None = None,
           order: Sequence[str] | None = None, size: str = "onehalf") -> HairlineFigure:
-    """Donut with labels outside (one ring) or a hierarchical key (nested rings); `labels="ring"` labels the arcs.
+    """Donut with labels outside (one ring; a key where many small segments would tangle their leaders) or a
+    hierarchical key (nested rings); `labels="outside"`, `"key"` or `"ring"` (on the arcs) chooses.
 
-    Without `value`, every row counts once."""
+    Without `value`, every row counts once.
+
+    Example::
+
+        discharge = pd.DataFrame({"route": ["Home", "Rehabilitation", "Died"], "patients": [120, 30, 8]})
+        hl.donut(discharge, "route", "patients", total_label="patients")
+    """
     data, value = with_counts(data, value)
     title = title or titled("by", value=humanise(value), group=joined(levels or [label]))
     rings = donut_rings(data, label, value, levels, colors=colors, order=order)
@@ -121,7 +138,9 @@ def donut(data: pd.DataFrame, label: str | None = None, value: str | None = None
                          f"{'outside, key or ring' if len(rings) == 1 else 'key or ring'}")
     amounts = [item["value"] for ring in rings for item in ring]
     amount = format_number(sum(item["value"] for item in rings[0]), auto_digits(amounts), current_settings().locale)
-    spec = {"rings": rings, "labels": mode, "total": amount if total else None, "total_label": total_label}
+    spec = {"rings": rings, "labels": mode, "free": labels is None, "total": amount if total else None,
+            "total_label": total_label}
+    caption = with_caption(caption, slices_missing(data, levels or [label], value))
     result = figure(title, subtitle=subtitle, caption=caption, size=size)
     result.description = donut_description(rings[0], spec["total"], total_label, current_settings().locale)
     result.draw(0, lambda box, measure, style: donut_drawing(spec, box, measure, style))

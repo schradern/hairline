@@ -7,6 +7,7 @@ from test_donut import STYLE, fake_measure
 import hairline as hl
 from hairline.charts.chord import chord_spec
 from hairline.charts.chord_geometry import chord_drawing
+from hairline.charts.tips import amount_text
 from hairline.layout.geometry import Box
 
 
@@ -40,6 +41,14 @@ def test_labels_name_each_group_with_its_total():
     texts = [shape["text"] for shape in chord_drawing(spec, Box(0, 0, 420, 300), fake_measure, STYLE)
              if shape["kind"] == "text"]
     assert {"ED", "ICU", "Ward", "Theatre"} <= set(texts) and "132" in texts
+
+
+def test_tooltips_write_amounts_with_the_decimals_of_the_labels():
+    amounts = referrals().assign(patients=[40.4, 25.25, 118.5, 6.75, 222.5, 10.0, 0.04, 512.5])
+    spec = chord_spec(amounts, "origin", "destination", "patients")
+    tips = [shape["tip"] for shape in chord_drawing(spec, Box(0, 0, 420, 300), fake_measure, STYLE) if "tip" in shape]
+    assert {"ED – Ward: 32", "ICU – Ward: 341"} <= set(tips)
+    assert amount_text(0.04, 0) == "0.04" and amount_text(12.7) == "12.7" and amount_text(1234.5678, 0) == "1,235"
 
 
 def test_chord_counts_rows_and_keeps_the_count_colours():

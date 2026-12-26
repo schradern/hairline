@@ -51,6 +51,7 @@ update_hairline_plot <- function(object, plot, ...) {
   if (!S7::S7_inherits(plot, hairline_plot)) plot <- hairline_plot(plot)
   plot@meta$hairline_settings <- object@settings
   plot@meta$hairline_bare <- !object@axes
+  plot@meta$hairline_theme_sizes <- theme_sizes(plot@theme)
   plot
 }
 
@@ -62,6 +63,8 @@ build_hairline_plot <- function(plot, ...) {
     return(ggplot2::ggplot_build(plot))
   }
   built <- names_in_ink(apply_light_slots(apply_highlight(built)))
+  built@plot@meta$hairline_given_legend <- given_legend(plot)
+  warn_theme_sizes(plot)
   class(built) <- c("hairline_built", class(built))
   built
 }

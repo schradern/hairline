@@ -72,6 +72,10 @@ legend_references <- function(reference, legend, chart) {
 checked_highlight <- function(highlight, names, chart) {
   if (is.null(highlight)) return(NULL)
   unknown <- setdiff(as.character(highlight), names)
+  if (length(unknown) && !any(nzchar(names))) {
+    stop(sprintf(paste("hairline: %s: highlight picks one of the groups, and this chart has none; name their column",
+                       "first (by =)"), chart), call. = FALSE)
+  }
   if (length(unknown)) {
     stop(sprintf("hairline: %s: highlight names '%s', which is not a group; groups: %s", chart, unknown[1],
                  paste(names, collapse = ", ")), call. = FALSE)
@@ -103,6 +107,8 @@ chart_options <- function(plot, chart, names = character(), x_title = NULL, y_ti
   chosen <- checked_highlight(highlight, names, chart)
   if (length(chosen)) plot <- plot + hl_highlight(series = chosen)
   if (!is.null(key_title)) plot@meta$hairline_key_title <- key_title
+  # The chart's own layers, whose labels follow the size the figure is saved at (resized_labels()).
+  plot@meta$hairline_layers <- length(plot@layers)
   plot
 }
 

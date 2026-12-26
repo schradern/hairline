@@ -79,7 +79,7 @@ sankey_link_shapes <- function(spec, positions, xs, width, scale, rules) {
                                                         alpha = rules$link_opacity, role = "link",
                                                         column = index - 1, source = link$source,
                                                         target = link$target),
-                                                   pair, paste0(pair, ": ", amount_text(link$value)))
+                                                   pair, paste0(pair, ": ", amount_text(link$value, spec$digits)))
     }
   }
   shapes

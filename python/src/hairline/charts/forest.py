@@ -215,6 +215,17 @@ def ratio_model(model) -> bool:
     return link in ("logit", "log") or bool(names & {"Logit", "Poisson", "NegativeBinomial", "PHReg"})
 
 
+OPTIONS = ("study_heading", "effect_heading", "weight_heading", "axis_title", "digits", "marker", "interval", "null",
+           "references", "numbers")
+
+
+def check_options(options: Mapping) -> None:
+    unknown = [name for name in options if name not in OPTIONS]
+    if unknown:
+        raise TypeError(f"hairline: forest: unknown argument {unknown[0]!r}; besides those in its signature it "
+                        f"takes {', '.join(OPTIONS)}")
+
+
 def forest(data, study: str = "study", estimate: str = "estimate", low: str = "low", high: str = "high", *,
            weight: str | None = None, columns: Mapping[str, str] | None = None, pooled: Mapping | str | None = None,
            ratio: bool = True, favours: Sequence[str] | None = None, heterogeneity: str | None = None,
@@ -222,15 +233,24 @@ def forest(data, study: str = "study", estimate: str = "estimate", low: str = "l
            exponentiate: bool | None = None, size: str = "onehalf", **options) -> HairlineFigure:
     """Forest plot from a results table or a fitted model (its terms, without the intercept). For a model,
     `exponentiate` (default: on for logistic, Poisson and Cox models) turns log odds or log hazards into ratios.
-    `options` as for forest_spec (study_heading, effect_heading, digits, marker, null). On a figure too narrow for
-    the columns beside the intervals (one column of a two-column page), they sit on a line under each study;
-    `numbers="right"` keeps them beside the intervals, `numbers="below"` always under each study.
+    `options`: the headings `study_heading`, `effect_heading`, `weight_heading` and `axis_title`; `digits`; `marker`
+    ("square" or "dot"); `null`, the line of no effect; `references`, further (value, label) lines; and `numbers`:
+    on a figure too narrow for the columns beside the intervals (one column of a two-column page), they sit on a
+    line under each study; "right" keeps them beside the intervals, "below" always under each study.
 
     `pooled` is the pooled row: a mapping (estimate, low, high, label) computed elsewhere, or "fixed" or "random"
     for hairline to pool the studies by inverse variance from their 95 % intervals (log scale for ratios; random
     effects with tau² by REML, as metafor's rma()). Then the squares take the model's weights unless `weight` is
     given, and the caption starts with the heterogeneity (I², tau², the p of Cochran's Q) unless `heterogeneity`
-    is."""
+    is.
+
+    Example::
+
+        trials = pd.DataFrame({"study": ["Trial 1", "Trial 2"], "estimate": [0.82, 0.95], "low": [0.60, 0.78],
+                               "high": [1.12, 1.16]})
+        hl.forest(trials, pooled="random", effect_heading="Hazard ratio")
+    """
+    check_options(options)
     if hasattr(data, "params") and hasattr(data, "conf_int"):
         exponentiate = ratio_model(data) if exponentiate is None else exponentiate
         data, study, estimate, low, high = model_table(data, exponentiate), "term", "estimate", "low", "high"

@@ -14,7 +14,7 @@ from hairline import entities
 from hairline.charts.bars import value_label
 from hairline.figure import HairlineFigure, figure
 from hairline.marks import FIXED_ID, context_color, lone_color
-from hairline.numbers import format_number, is_whole, word
+from hairline.numbers import format_number, given_places, is_whole, word
 from hairline.settings import current_locale
 from hairline.stats.density import quantiles
 from hairline.stats.histogram import bin_edges, counts_in
@@ -23,7 +23,6 @@ from hairline.study.profile_strata import Stratum, fill, stack
 from hairline.study.summaries import (
     count_share,
     counted_text,
-    digits_for,
     stat_label,
     summary_numbers,
     summary_text,
@@ -47,10 +46,11 @@ def in_group(stratum: Stratum) -> str:
 
 
 def bin_text(left: float, width: float, whole: bool, digits: int, locale: str) -> str:
-    """A bin as a reader names it: '4' for a bin one whole number wide, else '60 to under 65' in the locale."""
+    """A bin as a reader names it: '4' for a bin one whole number wide, else '60 to under 65' in the locale, with the
+    decimals its width needs (10.75 to under 11.00)."""
     if whole and width == 1:
         return format_number(left + 0.5, 0, locale)
-    places = 0 if whole else digits
+    places = 0 if whole else max(digits, given_places(width))
     return word("profile_bin", locale, low=format_number(left, places, locale),
                 high=format_number(left + width, places, locale))
 
@@ -69,10 +69,11 @@ def numeric_tile(result: HairlineFigure, index: int, study: Study, name: str, gr
     """A histogram on round bins shared by every group, the median of all as an ink line; the header gives median
     (IQR) and what is missing."""
     column, label, locale = study.data[name], study.label(name), result.settings.locale
-    values, (strata, colors) = numbers(column), groups
+    values, digits, (strata, colors) = numbers(column), study.digits_of(name), groups
     found = summary_numbers(values, ("median_iqr",), int(is_missing(column).sum()))
     title = stat_label("median_iqr", locale)
-    stats = [(title[:1].upper() + title[1:], summary_text(found, "median_iqr", digits_for(values), is_whole(values)))]
+    stats = [(title[:1].upper() + title[1:],
+              summary_text(found, "median_iqr", **study.writing(name)))]
     result.panel_header(index, label, missing_note(column, locale), stats=stats, x_title=study.measure(name))
     result.integer_axis(index, "y")
     if not len(values):
@@ -83,7 +84,7 @@ def numeric_tile(result: HairlineFigure, index: int, study: Study, name: str, gr
     sizes = {stratum.name: len(numbers(column[stratum.mask])) for stratum in strata}
 
     def tip(spot: int, stratum: Stratum, count: float) -> str:
-        span = " ".join(filter(None, [bin_text(edges[spot], width, whole, digits_for(values), locale),
+        span = " ".join(filter(None, [bin_text(edges[spot], width, whole, digits, locale),
                                       study.measure(name)]))
         return f"{label} {span}{in_group(stratum)}: {count_share(int(count), sizes[stratum.name])}"
     lefts = [float(edge) for edge in edges[:-1]]

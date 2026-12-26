@@ -67,11 +67,7 @@ spread_check_options <- function(stats, digits) {
   if (length(repeated)) {
     stop(sprintf("hairline: spread: stats names '%s' twice; name each statistic once", repeated[1]), call. = FALSE)
   }
-  whole <- is.numeric(digits) && length(digits) == 1 && is.finite(digits) && digits >= 0 && digits == round(digits)
-  if (!is.null(digits) && !whole) {
-    stop(sprintf("hairline: spread: digits must be a whole number of 0 or more; got %s",
-                 paste(format(digits), collapse = ", ")), call. = FALSE)
-  }
+  check_digits(digits, "spread")
 }
 
 # Reference values for groups that are drawn, as finite numbers: a mistyped group would lose its tick.
@@ -107,15 +103,14 @@ warn_median_gaps <- function(groups, numbers, chart = "spread") {
   }
 }
 
-# Values per group (a named list), groups without a value left out.
+# Values per group, as a named list.
 group_samples <- function(data, group, value, order, chart) {
   names <- chart_groups(data, group, order, chart)
   samples <- lapply(names, function(name) {
     values <- as.numeric(data[[value]][!is.na(data[[group]]) & as.character(data[[group]]) == name])
     values[!is.na(values)]
   })
-  samples <- stats::setNames(samples, names)
-  samples[lengths(samples) > 0]
+  stats::setNames(samples, names)
 }
 
 # The values drawn per group within the clip limits; a group left without one is refused.
@@ -142,7 +137,7 @@ spread_spec <- function(data, group, value, order = NULL, marks = NULL, mark_lab
                         clip_stats = FALSE, color_by = NULL, dimension = NULL, discrete = FALSE, section = NULL,
                         panel_letters = FALSE, mean = FALSE, sort = NULL, reference = NULL, highlight = NULL,
                         summary = NULL, compare = NULL, group_names = NULL, columns = NULL) {
-  check_columns(data, c(group, value, color_by, section))
+  check_columns(data, list(group, value, color_by, section))
   written <- spread_checked_columns(data, columns, "spread")
   if (!is.null(sort) && !identical(sort, "median")) {
     stop(sprintf("hairline: spread: sort '%s' must be 'median' or NULL", sort), call. = FALSE)
@@ -151,7 +146,9 @@ spread_spec <- function(data, group, value, order = NULL, marks = NULL, mark_lab
   if (show_n && !"n" %in% stats) stats <- c(stats, "n")
   check_present(data, value, "spread")
   check_numeric(data, value, "spread")
-  dropped <- drop_small(group_samples(data, group, value, order, "spread"), min_n, "spread")
+  if (percent) warn_percent(data, value, "spread")
+  filled <- groups_with_values(group_samples(data, group, value, order, "spread"), "spread", value)
+  dropped <- drop_small(filled$groups, min_n, "spread")
   samples <- dropped$groups
   every <- unlist(samples, use.names = FALSE)
   limits <- clip_limits(every, clip, "spread")
@@ -186,8 +183,12 @@ spread_spec <- function(data, group, value, order = NULL, marks = NULL, mark_lab
   rows <- compared$rows
   bar_ends <- unlist(lapply(rows, function(row) if (!is.null(row$bar)) c(row$bar$low, row$bar$high)))
   marked <- c(unlist(lapply(rows, `[[`, "mark")), vapply(lines, `[[`, numeric(1), "value"), bar_ends)
-  notes <- c(dropped$note, if (!is.null(clip)) clip_caption(every, limits, clip_stats),
-             if (discrete) word("levels_note"), spread_columns_note(written, measures), compared$note)
+  notes <- c(filled$note, dropped$note, clip_caption(every, limits, clip, clip_stats, percent = percent),
+             if (discrete) word("levels_note"), spread_columns_note(written, measures),
+             if (length(written)) {
+               shares_note(measures$interval, any(vapply(names(written), function(column) are_shares(data[[column]]),
+                                                         logical(1))))
+             }, compared$note)
   description <- distribution_description("kind_spread", counted[vapply(rows, `[[`, "", "name")], drawn_marks, every,
                                           percent, digits, discrete)
   list(rows = rows, description = description,
@@ -245,7 +246,7 @@ faceted_spread_spec <- function(data, group, value, facet, order, options) {
 #'   mean's 95% confidence interval), `"levels"` (the most frequent values with their shares). A median that
 #'   falls between two large levels is warned about.
 #' @param percent Values are shares (0-1), shown as percentages.
-#' @param digits Decimals; default by magnitude (none for whole numbers).
+#' @param digits Decimals of the numbers; by default the values' size and spread decide (none for whole numbers).
 #' @param zero Include zero on the axis.
 #' @param axis_title Old name of `x_title`; it works until hairline 0.7, with a warning.
 #' @param colors Named colours for this chart only.
@@ -276,8 +277,8 @@ faceted_spread_spec <- function(data, group, value, facet, order, options) {
 #' @param columns Other measures of each group written beside its numbers, not drawn: a column name, several, or
 #'   `c(column = "label")`. Then every number column beside the plot is named once under its values, on the axis
 #'   title's line, and the rows hold values alone. Each shows the centre and
-#'   interval named in `stats` (`stats = c("mean", "iqr")` gives "61.4 (53-73)"; the median alone without them),
-#'   and the caption says which.
+#'   interval named in `stats` (`stats = c("mean", "iqr")` gives "61.4 (53-73)"; the median alone without them) in
+#'   its own decimals (`digits` sets those of the drawn measure), and the caption says which.
 #' @inheritParams chart_option_params
 #' @return A ggplot with the hairline frame.
 #' @examples

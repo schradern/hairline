@@ -39,10 +39,10 @@ chord_spec <- function(data, source, target, value = NULL, order = NULL, colors 
   }, numeric(1))
   digits <- auto_digits(vapply(links, `[[`, numeric(1), "value"))
   nodes <- lapply(names[flows > 0], function(name) {
-    list(name = name, value = flows[[name]], value_text = hl_format_number(flows[[name]], digits),
+    list(name = name, value = flows[[name]], value_text = amount_text(flows[[name]], digits),
          color = palette[[name]])
   })
-  list(nodes = nodes, links = links)
+  list(nodes = nodes, links = links, digits = digits)
 }
 
 chord_spans <- function(spec, rules) {
@@ -114,7 +114,7 @@ chord_drawing <- function(spec, box, measure, style) {
     ribbon <- list(kind = "polygon", role = "ribbon", fill = spec$nodes[[first]]$color, alpha = rules$ribbon_opacity,
                    points = chord_ribbon(ends[[paste(position, first)]], ends[[paste(position, second)]], cx, cy,
                                          inner - rules$ribbon_gap, rules$arc_step))
-    shapes[[length(shapes) + 1]] <- tagged_shape(ribbon, pair, paste0(pair, ": ", amount_text(link$value)))
+    shapes[[length(shapes) + 1]] <- tagged_shape(ribbon, pair, paste0(pair, ": ", amount_text(link$value, spec$digits)))
   }
   for (index in seq_along(spec$nodes)) {
     span <- spans[[index]]
@@ -152,9 +152,11 @@ hl_chord <- function(data, source, target, value = NULL, title = NULL, subtitle 
                      colors = NULL) {
   spec <- chord_spec(data, source, target, value, order, colors)
   label <- if (is.null(value)) word("count_column") else humanise(value)
+  missing <- if (!is.null(value)) flows_missing(data, c(source, target), value)
   plot <- ggplot2::ggplot() + ggplot2::geom_blank() +
     ggplot2::labs(title = title %||% titled("between", value = label, first = joined(source), second = joined(target)),
-                  subtitle = subtitle, caption = caption, x = NULL, y = NULL) + theme_hairline(axes = FALSE)
+                  subtitle = subtitle, caption = with_caption(caption, missing), x = NULL, y = NULL) +
+    theme_hairline(axes = FALSE)
   plot@meta$hairline_drawing <- function(box, measure, style) chord_drawing(spec, box, measure, style)
   plot@meta$hairline_fit_height <- "grow"
   plot@meta$hairline_description <- chord_description(spec)

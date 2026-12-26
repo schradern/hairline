@@ -39,7 +39,8 @@ ratios; random effects with tau^2 by REML, as \code{metafor::rma()}). Then the s
 unless \code{weight} is given, and the caption starts with the heterogeneity (I^2, tau^2, the p of Cochran's Q)
 unless \code{heterogeneity} is.}
 
-\item{ratio}{Effects are ratios (log axis, null line at 1); \code{FALSE} for differences.}
+\item{ratio}{Effects are ratios (log axis, null line at 1); \code{FALSE} for differences. A \code{metafor} fit says so by its
+\code{measure}; a fit without one takes \code{ratio = TRUE} for logs of ratios.}
 
 \item{favours}{Two labels for the left and right of the null line.}
 
@@ -48,7 +49,7 @@ unless \code{heterogeneity} is.}
 \item{title, subtitle, caption}{Frame texts.}
 
 \item{exponentiate}{For fitted models: report exp(coefficient) (odds, rate or hazard ratios); \code{NULL} decides
-from the model (logit and log links, Cox models).}
+from the model (logit and log links, Cox models, the measure of a \code{metafor} fit).}
 
 \item{...}{\code{study_heading}, \code{effect_heading}, \code{weight_heading}, \code{digits}, \code{numbers} (\code{"auto"}: the columns beside
 the intervals while they keep their least width, else under each study; \code{"right"} or \code{"below"}).}

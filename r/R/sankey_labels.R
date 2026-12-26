@@ -98,26 +98,38 @@ sankey_label_shapes <- function(ordered, positions, xs, width, measure, style, r
 
 # A middle column's labels, each at the place around its node that covers the least of the links: above or below
 # it, centred on it or ending at either edge. A gap between two nodes holds one label, so a label below a node keeps
-# the next one's above. The surface halo is drawn only where a link runs behind the text; elsewhere it would only
-# notch the links. As in Python.
+# the next one's above; where that leaves a node without a place, every label of the column sits above its node. The
+# surface halo is drawn only where a link runs behind the text; elsewhere it would only notch the links. As in Python.
 sankey_middle_labels <- function(nodes, places, column, lines, links, measure, style, rules) {
-  shapes <- list()
+  blocks <- lapply(nodes, function(node) {
+    sankey_middle_label(node, lines[[node$name]], places[[node$name]][1], column[1] + column[2] / 2, measure, style,
+                        rules)
+  })
+  moves <- sankey_label_places(nodes, places, column, blocks, links, TRUE) %||%
+    sankey_label_places(nodes, places, column, blocks, links, FALSE)
+  unlist(lapply(seq_along(blocks), function(index) {
+    block <- blocks[[index]]
+    text_box <- sankey_shifted_box(block[[1]]$points, moves[[index]]) + c(1, 1, -1, -1) * rules$halo_pad * style$base
+    kept <- if (sankey_coverage(text_box, links, rim = FALSE) > 0) block else block[-1]
+    lapply(kept, sankey_moved, move = moves[[index]])
+  }), recursive = FALSE)
+}
+
+# The shift of each label from above its node's centre; NULL when `may_sink` (labels may sit below their nodes) leaves
+# a node without a place. As Python's label_places().
+sankey_label_places <- function(nodes, places, column, blocks, links, may_sink) {
+  chosen <- list()
   below <- FALSE
   for (index in seq_along(nodes)) {
-    node <- nodes[[index]]
-    span <- places[[node$name]]
-    block <- sankey_middle_label(node, lines[[node$name]], span[1], column[1] + column[2] / 2, measure, style, rules)
+    halo <- blocks[[index]][[1]]$points
     limit <- if (index < length(nodes)) places[[nodes[[index + 1]]$name]][1] else column[3]
-    halo <- block[[1]]$points
-    moves <- sankey_label_moves(halo, span, column[1:2], limit, !below)
+    moves <- sankey_label_moves(halo, places[[nodes[[index]]$name]], column[1:2], if (may_sink) limit else -Inf, !below)
+    if (!length(moves)) return(NULL)
     scores <- vapply(moves, function(move) sankey_coverage(sankey_shifted_box(halo, move), links), numeric(1))
-    move <- moves[[which.min(scores)]]
-    text_box <- sankey_shifted_box(halo, move) + c(1, 1, -1, -1) * rules$halo_pad * style$base
-    kept <- if (sankey_coverage(text_box, links, rim = FALSE) > 0) block else block[-1]
-    shapes <- c(shapes, lapply(kept, sankey_moved, move = move))
-    below <- move[2] > 0
+    chosen[[index]] <- moves[[which.min(scores)]]
+    below <- chosen[[index]][2] > 0
   }
-  shapes
+  chosen
 }
 
 # Shifts of the label (made above the node, centred) to each place it may take, in order of preference: below keeps
@@ -127,7 +139,6 @@ sankey_label_moves <- function(halo, span, node, limit, above) {
   across <- c(0, node[1] + node[2] - halo[2, 1], node[1] - halo[1, 1])
   down <- span[2] + clearance - halo[1, 2]
   rows <- c(if (above) 0, if (halo[3, 2] + down + clearance <= limit) down)
-  if (length(rows) == 0) return(list(c(0, 0)))
   unlist(lapply(rows, function(dy) lapply(across, function(dx) c(dx, dy))), recursive = FALSE)
 }
 

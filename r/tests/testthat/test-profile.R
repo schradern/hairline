@@ -152,6 +152,7 @@ test_that("hl_save() writes a result's figure and its table", {
 
 test_that("a result shows in R Markdown as its figure, sentence and table", {
   skip_if_not_installed("knitr")
+  withr::local_dir(withr::local_tempdir())
   hl_use(brand = FALSE)
   study <- suppressWarnings(hl_study(data.frame(age = c(61, 72, 55, 48)), units = c(age = "years")))
   shown <- knitr::knit_print(hl_profile(study))

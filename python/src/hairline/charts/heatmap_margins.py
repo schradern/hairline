@@ -11,7 +11,7 @@ from hairline.charts.donut_geometry import Measure, text
 from hairline.charts.grid_values import value_texts
 from hairline.charts.tips import tagged
 from hairline.layout.geometry import Box
-from hairline.numbers import word
+from hairline.numbers import auto_digits, capped_places, is_whole, places_for, word
 from hairline.tokens import load_tokens
 
 KINDS = {"mean": "mean", "sum": "sum"}
@@ -30,6 +30,17 @@ def aggregated(values: np.ndarray, kind: str) -> float | None:
     return float(known.mean() if kind == "mean" else known.sum())
 
 
+def margin_digits(grid: np.ndarray, margins: list[float], percent: bool) -> int | None:
+    """The cells' decimals, or those that give the largest margin two significant digits where it is small beside them
+    (cells of both signs); None for whole cells, whose means set their own."""
+    scale = 100 if percent else 1
+    cells, largest = grid[np.isfinite(grid)] * scale, max(margins) * scale
+    if is_whole(cells):
+        return None
+    digits = auto_digits(cells, percent)
+    return max(digits, capped_places(places_for(largest / 10), largest)) if largest > 0 else digits
+
+
 def margin_spec(grid: np.ndarray, kind: str, percent: bool, locale: str, chart: str) -> dict:
     """Each column's and each row's mean or sum, written as the cells' values are."""
     columns = [aggregated(grid[:, column], kind) for column in range(grid.shape[1])]
@@ -38,7 +49,7 @@ def margin_spec(grid: np.ndarray, kind: str, percent: bool, locale: str, chart: 
     if min(known) < 0:
         raise ValueError(f"hairline: {chart}: margins draw bars from zero, so they need a {kind} of zero or more in "
                          f"every row and column; the lowest is {min(known):g}")
-    texts = iter(value_texts(known, percent, locale))
+    texts = iter(value_texts(known, percent, locale, margin_digits(grid, known, percent)))
     written = [[next(texts) if value is not None else "" for value in values] for values in (columns, rows)]
     return {"columns": columns, "rows": rows, "texts": {"columns": written[0], "rows": written[1]},
             "word": word(KINDS[kind], locale)}

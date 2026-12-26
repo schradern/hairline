@@ -15,11 +15,14 @@ import pytest
 from PIL import Image
 
 import hairline as hl
+from hairline.charts.common import clip_caption
 from hairline.charts.correlation import correlation_spec
 from hairline.charts.donut import donut_rings
 from hairline.charts.funnel import funnel_spec
+from hairline.charts.heatmap_margins import margin_spec
 from hairline.charts.prisma import prisma_spec
 from hairline.charts.risk_of_bias import risk_of_bias_spec
+from hairline.charts.spread import spread_spec
 from hairline.charts.timeseries import panel_stats
 from hairline.charts.venn import venn_spec
 from hairline.interactive import figure_targets
@@ -287,6 +290,98 @@ def test_small_or_tight_values_keep_their_digits():
     assert auto_digits([1, 2, 3]) == 0
 
 
+@pytest.mark.parametrize(("values", "expected"), [
+    ([11.9, 12.7, 13.3, 14.2], 1), ([23.9, 26.4, 29.5, 31.2], 1), ([134.6, 137.2, 139.9, 141.0], 1),
+    ([41.3, 55.2, 62.7, 70.8], 0), ([60.5, 95.2, 140.1, 181.7], 0), ([12, 13, 14, 15], 0), ([12.7], 1),
+    ([20.0, 25.0, 30.0, 30.5], 1), ([20.0, 20.0, 30.0, 30.5], 0), ([0.35 * 60, 30.0, 45.0], 0),
+    # An interquartile range of exactly 10, but for float noise on either side.
+    ([47.8, 64.7, 50.2, 57.9], 0), ([60.9, 40.1, 49.3, 42.9], 0), ([54.8, 61.7, 63.3, 48, 67.6, 69.6], 0),
+])
+def test_values_close_together_keep_a_decimal(values, expected):
+    from hairline.numbers import auto_digits
+    assert auto_digits(values) == expected
+
+
+def test_percentages_stay_whole_unless_they_would_round_away():
+    from hairline.numbers import auto_digits
+    assert [auto_digits(values, coarse=True) for values in ([85.2, 87.9, 91.4], [99.1, 99.3, 99.4], [2.1, 3.4, 4.6])] \
+        == [0, 1, 1]
+
+
+def test_two_medians_that_differ_no_longer_read_the_same():
+    data = pd.DataFrame({"arm": ["A"] * 5 + ["B"] * 5,
+                         "haemoglobin": [11.9, 12.4, 12.7, 13.1, 13.6, 12.6, 13.0, 13.3, 13.8, 14.1]})
+    pairs = [dict(map(tuple, row["pairs"])) for row in spread_spec(data, "arm", "haemoglobin")["rows"]]
+    assert [found["Median"] for found in pairs] == ["12.7", "13.3"]
+    pairs = [dict(map(tuple, row["pairs"])) for row in spread_spec(data, "arm", "haemoglobin", digits=0)["rows"]]
+    assert [found["Median"] for found in pairs] == ["13", "13"]
+
+
+def test_a_study_and_its_figures_share_their_decimals():
+    # The third group, which order leaves out, spreads widely; the two compared lie close together.
+    data = pd.DataFrame({"arm": ["Iron"] * 5 + ["Control"] * 5 + ["Screened"] * 20,
+                         "ferritin": [31.2, 32.4, 33.9, 35.1, 36.0, 29.3, 30.1, 30.8, 32.2, 33.4,
+                                      *(np.arange(20) * 9.7 + 20.3).round(1)]})
+    found = hl.study(data, group="arm", order=["Iron", "Control"]).distribution("ferritin")
+    assert "Iron 33.9" in found.text and "Iron (33.9)" in found.figure.description
+
+
+def test_a_study_keeps_halves_when_the_group_left_out_has_decimals():
+    data = pd.DataFrame({"arm": ["A"] * 4 + ["B"] * 4 + ["Pilot"] * 4,
+                         "pain": [1, 2, 3, 4, 2, 3, 4, 6, 1.5, 2.5, 4.5, 5]})
+    found = hl.study(data, group="arm", order=["A", "B"])
+    assert "A 2.5 (1.8–3.3) and B 3.5 (2.8–4.5)" in found.distribution("pain").text
+    assert "A 2.5 (1.8–3.3)" in found.compare("pain").text
+
+
+def arm_values():
+    return pd.DataFrame({"unit": ["A", "B", "C"] * 2, "arm": ["Drug"] * 3 + ["Placebo"] * 3,
+                         "value": [12.3, 18.1, 15.6, 40.2, 60.1, 80.4]})
+
+
+def test_bar_tooltips_and_shared_facets_write_the_decimals_of_the_labels():
+    grouped = hl.bars(arm_values(), "unit", "value", by="arm")
+    grouped.figure.canvas.draw()
+    assert [tip["text"] for tip in figure_targets(grouped)["series"][0]["tips"]] == ["Drug: A, 12", "Drug: B, 18",
+                                                                                     "Drug: C, 16"]
+    shared = hl.bars(arm_values(), "unit", "value", facet="arm", scales="shared")
+    assert [dict(header.stats)["Total"] for header in shared.headers.values()] == ["46", "181"]
+    assert "Drug · A (12)" in shared.description
+    small = hl.bars(arm_values().assign(value=[0.04, 18.1, 15.6, 40.2, 60.1, 80.4]), "unit", "value", by="arm")
+    small.figure.canvas.draw()
+    assert figure_targets(small)["series"][0]["tips"][0]["text"] == "Drug: A, 0.04"
+
+
+def test_heatmap_margins_follow_the_cells_and_whole_cells_keep_finer_means():
+    cells = np.array([[62.1, 41.3, 88.4], [57.7, 70.2, 33.9], [51.6, 79.8, 60.5]])
+    assert margin_spec(cells, "mean", False, "en", "heatmap")["texts"]["rows"] == ["64", "54", "64"]
+    assert margin_spec(np.floor(cells), "mean", False, "en", "heatmap")["texts"]["rows"] == ["63.7", "53.3", "63.3"]
+
+
+def test_a_route_is_whole_kilometres_and_a_round_clip_stays_round():
+    town = pd.DataFrame({"name": ["Göttingen"], "lon": [9.93], "lat": [51.54]})
+    figure = hl.map(center=(9.48, 51.31), center_name="Kassel", routes=town, speed=220)
+    figure.figure.canvas.draw()
+    texts = [tip["text"] for series in figure_targets(figure)["series"] for tip in series["tips"]]
+    assert "Kassel – Göttingen: 40 km · 11 min" in texts
+    values = np.array([22.1, 24.9, 26.4, 28.8, 36.2])
+    assert clip_caption(values, (-np.inf, 35.0), (None, 35), False, "en").startswith("1 value above 35 not drawn")
+    assert clip_caption(values, (-np.inf, 33.48), 0.8, False, "en").startswith("1 value above 33.5 not drawn")
+
+
+def test_a_dot_plot_compares_within_facets():
+    data = pd.DataFrame({"arm": ["A", "B"] * 12, "site": ["North"] * 12 + ["South"] * 12,
+                         "value": np.linspace(10.2, 14.9, 24).round(1)})
+    figure = hl.dotplot(data, "arm", "value", summary=("mean", "ci"), compare="A", facet="site")
+    assert hl.check_layout(figure) == []
+
+
+def test_a_map_describes_amounts_as_it_labels_them():
+    points = pd.DataFrame({"name": ["Kassel", "Kassel", "Fulda", "Fulda"], "lon": [9.48, 9.48, 9.68, 9.68],
+                           "lat": [51.31, 51.31, 50.55, 50.55], "sent": [12.4, 15.3, 20.1, 30.3]})
+    assert "Fulda (50.4)" in hl.map(points=points, name="name", value="sent").description
+
+
 def test_a_median_between_small_whole_numbers_keeps_its_half():
     from hairline.study.summaries import summary_numbers, summary_text
 
@@ -322,7 +417,7 @@ def test_arcs_combine_both_directions():
     from hairline.charts.arcs import arcs_spec
     spec = arcs_spec(pd.DataFrame({"s": ["A", "B"], "t": ["B", "A"], "v": [2, 3]}), "s", "t", "v")
     assert [(link["pair"], link["value"]) for link in spec["links"]] == [("A ↔ B", 5.0)]
-    assert [entry["value"] for entry in spec["key"]] == [2.0, 5.0]
+    assert [entry["value"] for entry in spec["key"]] == [3.0, 5.0]
 
 
 def test_an_order_naming_no_group_is_refused():
@@ -1634,7 +1729,7 @@ def test_tips_carry_the_values_and_names_of_the_data_download():
     bars = figure_targets(hl.bars(pd.DataFrame({"c": ["a", "b"], "g": ["x", "y"], "v": [1, 2]}), "c", "v", by="g",
                                   title="Cases: per/unit"))
     assert bars["csv"] == {"series": "Series", "value": "Value", "download": "Download data (CSV)",
-                           "file": "Cases- per-unit.csv", "separator": ","}
+                           "file": "Cases- per-unit.csv", "separator": ",", "decimal": "."}
     assert bars["series"][0]["columns"] == ["Category", "Value"]
     assert bars["series"][0]["tips"][0]["values"] == ["a", "1"]
     points = figure_targets(hl.scatter(pd.DataFrame({"x": [1, 2, 3, 4], "y": [2, 3, 5, 4]}), "x", "y",
@@ -1644,7 +1739,8 @@ def test_tips_carry_the_values_and_names_of_the_data_download():
     hl.use(brand=False, locale="de")
     german = figure_targets(hl.bars(pd.DataFrame({"c": ["a"], "v": [1.5]}), "c", "v"))["csv"]
     hl.use(brand=False)
-    assert (german["separator"], german["series"], german["download"]) == (";", "Reihe", "Daten herunterladen (CSV)")
+    assert (german["separator"], german["decimal"]) == (";", ",")
+    assert (german["series"], german["download"]) == ("Reihe", "Daten herunterladen (CSV)")
 
 
 @pytest.mark.parametrize(("title", "file"), [

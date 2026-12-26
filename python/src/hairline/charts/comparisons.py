@@ -6,12 +6,12 @@ mean alone the difference in means and Welch's t-test. The R package mirrors thi
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 import numpy as np
 
-from hairline.charts.summaries import DASH, Numbers
-from hairline.numbers import format_p, word
+from hairline.charts.summaries import DASH, Numbers, Writer
+from hairline.numbers import format_p, snap_noise, word
 from hairline.stats.distributions import t_quantile, t_two_sided
 from hairline.stats.rank_sum import exact_applies, rank_sum_interval_rank, tied, tied_interval
 from hairline.stats.tests import rank_sum
@@ -19,8 +19,11 @@ from hairline.stats.tests import rank_sum
 ADJACENT = "adjacent"
 # The normal quantile of a two-sided 95 % interval, as R's qnorm(0.975).
 Z_975 = 1.959963984540054
-# Pairwise differences the shift computes at most (two groups of 3,000 values); beyond, its CI is left out.
+# Pairwise differences the shift writes out at most (two groups of 3,000 values); beyond, it finds the few it needs.
 MAX_PAIRS = 9_000_000
+HALVINGS = 100
+# Decimals a difference may take beyond the chart's, and beyond those to show a limit near 0 as other than 0.
+MOST_MORE, MORE_FOR_ZERO = 6, 2
 
 
 def check_compare(compare: str | None, names: Sequence[str], chart: str) -> str | None:
@@ -42,6 +45,12 @@ def compare_method(marks: Sequence[str]) -> str:
     return "means" if "mean" in marks and "median" not in marks else "shift"
 
 
+def variance(values: np.ndarray) -> float:
+    """The sample variance, exactly 0 for equal values: the mean of many 0.1 is not quite 0.1, and that noise alone
+    would give two equal groups a p value."""
+    return float(np.var(values, ddof=1)) if np.ptp(values) > 0 else 0.0
+
+
 def welch(first: np.ndarray, second: np.ndarray) -> dict:
     """Difference in means (first minus second) with Welch's 95 % CI and two-sided p; NaN where a group has fewer
     than two values or neither varies."""
@@ -49,7 +58,7 @@ def welch(first: np.ndarray, second: np.ndarray) -> dict:
     difference = float(np.mean(first) - np.mean(second))
     if count_x < 2 or count_y < 2:
         return {"estimate": difference, "low": math.nan, "high": math.nan, "p": math.nan}
-    share_x, share_y = np.var(first, ddof=1) / count_x, np.var(second, ddof=1) / count_y
+    share_x, share_y = variance(first) / count_x, variance(second) / count_y
     error = math.sqrt(share_x + share_y)
     if error == 0:
         return {"estimate": difference, "low": math.nan, "high": math.nan, "p": math.nan}
@@ -57,6 +66,40 @@ def welch(first: np.ndarray, second: np.ndarray) -> dict:
     half = t_quantile(0.975, freedom) * error
     p = t_two_sided(difference / error, freedom)
     return {"estimate": difference, "low": difference - half, "high": difference + half, "p": min(1.0, p)}
+
+
+def ranked_difference(first: np.ndarray, second: np.ndarray, rank: int) -> float:
+    """The `rank`-th smallest (from 1) of every pairwise difference first - second of two sorted samples, without
+    writing them all out: the interval that holds it is halved, counting the differences up to the middle, and the
+    result is the difference of two values that lies in it."""
+    def up_to(limit: float) -> int:
+        return int((len(second) - np.searchsorted(second, first - limit, side="left")).sum())
+    low, high = float(first[0] - second[-1]), float(first[-1] - second[0])
+    if up_to(low) >= rank:
+        return low
+    for _ in range(HALVINGS):
+        middle = (low + high) / 2
+        if not low < middle < high:
+            break
+        if up_to(middle) >= rank:
+            high = middle
+        else:
+            low = middle
+    nearest = np.searchsorted(second, first - low, side="left") - 1
+    found = (first - second[np.maximum(nearest, 0)])[nearest >= 0]
+    found = found[found > low]
+    return float(found.min()) if len(found) else high
+
+
+def large_shift(first: np.ndarray, second: np.ndarray, p: float) -> dict:
+    """shift() for two large samples: the middle difference and the interval's two, each found on its own."""
+    first, second = np.sort(first), np.sort(second)
+    pairs = len(first) * len(second)
+    rank = math.floor(pairs / 2 - Z_975 * math.sqrt(pairs * (len(first) + len(second) + 1) / 12))
+    middles = {(pairs + 1) // 2, pairs // 2 + 1}
+    return {"estimate": sum(ranked_difference(first, second, middle) for middle in middles) / len(middles),
+            "low": ranked_difference(first, second, rank) if rank >= 1 else math.nan,
+            "high": ranked_difference(first, second, pairs - rank + 1) if rank >= 1 else math.nan, "p": p}
 
 
 def shift(first: np.ndarray, second: np.ndarray) -> dict:
@@ -68,8 +111,7 @@ def shift(first: np.ndarray, second: np.ndarray) -> dict:
     pairs = count_x * count_y
     p = rank_sum(first, second)
     if pairs > MAX_PAIRS:
-        estimate = float(np.median(first) - np.median(second))
-        return {"estimate": estimate, "low": math.nan, "high": math.nan, "p": p}
+        return large_shift(first, second, p)
     differences = np.sort(np.subtract.outer(first, second).ravel())
     estimate = float(np.median(differences))
     exact = exact_applies(count_x, count_y)
@@ -91,11 +133,44 @@ def p_text(value: float, locale: str | None = None) -> str:
     return format_p(value, locale).removeprefix("p ").removeprefix("= ")
 
 
+def told_apart(values: Sequence[float], texts: Sequence[str]) -> bool:
+    """Whether an estimate reads unlike each limit it differs from."""
+    return all(texts[0] != text or values[0] == value for value, text in zip(values[1:], texts[1:], strict=True))
+
+
+def limits_off_zero(values: Sequence[float], texts: Sequence[str], zero: str) -> bool:
+    """Whether no limit other than 0 reads as 0."""
+    return all(value == 0 or text != zero for value, text in zip(values[1:], texts[1:], strict=True))
+
+
+def interval_texts(values: Sequence[float], write: Writer, closer: Callable[[int], Writer] | None = None) -> list[str]:
+    """An estimate and its limits as `write` writes them, or with the fewest decimals more that keep them apart and
+    a limit near 0 from reading as 0: 0.6 [0.1; 1.2], not 1 [0; 1]. Without `closer` the decimals stay."""
+    if closer is None:
+        return [write(value) for value in values]
+    first, found = 0, None
+    for more in range(MOST_MORE + 1):
+        writer = closer(more) if more else write
+        texts = [writer(value) for value in values]
+        if found is None and told_apart(values, texts):
+            first, found = more, texts
+        if found is None:
+            continue
+        if limits_off_zero(values, texts, writer(0.0)):
+            return texts
+        if more - first == MORE_FOR_ZERO:
+            break
+    return found or [write(value) for value in values]
+
+
 def difference_text(found: dict, numbers: Numbers, method: str) -> str:
-    number = numbers[1] if method == "means" else numbers[0]
+    means = method == "means"
+    write, closer = numbers.mean if means else numbers.quantile, numbers.closer
     if math.isnan(found["low"]):
-        return number(found["estimate"])
-    return f"{number(found['estimate'])} [{number(found['low'])}; {number(found['high'])}]"
+        return write(found["estimate"])
+    values = [snap_noise(found[key]) for key in ("estimate", "low", "high")]
+    texts = interval_texts(values, write, None if closer is None else lambda more: closer(more, means))
+    return f"{texts[0]} [{texts[1]}; {texts[2]}]"
 
 
 def comparison_pairs(groups: Sequence[tuple[str, np.ndarray]], compare: str, method: str, numbers: Numbers,

@@ -11,16 +11,19 @@ from hairline.charts.common import (
     check_columns,
     check_labels,
     check_numeric,
+    flows_missing,
     humanise,
     joined,
     titled,
+    with_caption,
     with_counts,
 )
 from hairline.charts.diagrams_alt import sankey_description
 from hairline.charts.sankey_geometry import sankey_drawing
+from hairline.charts.tips import amount_text
 from hairline.drawing import fit_height
 from hairline.figure import HairlineFigure, figure
-from hairline.numbers import auto_digits, format_number
+from hairline.numbers import auto_digits
 from hairline.settings import current_settings
 
 
@@ -57,7 +60,7 @@ def column_nodes(data: pd.DataFrame, columns: list[str], links: list[dict], colo
             if amount > 0:
                 color = palette.get(name, settings.neutral["muted"]) if index == color_column else \
                     settings.neutral["muted"]
-                column_nodes.append({"name": name, "value": amount, "value_text": format_number(amount, digits),
+                column_nodes.append({"name": name, "value": amount, "value_text": amount_text(amount, digits),
                                      "color": color})
         nodes.append(column_nodes)
     return nodes
@@ -89,18 +92,27 @@ def sankey_spec(data: pd.DataFrame, columns: Sequence[str], value: str, *, color
     for link in links:
         link["color"] = palette[link["group"]] if group else faint
     groups = list(dict.fromkeys(link["group"] for link in links))
-    return {"headings": list(headings) if headings else columns, "nodes": nodes, "links": links, "groups": groups}
+    return {"headings": list(headings) if headings else columns, "nodes": nodes, "links": links, "groups": groups,
+            "digits": digits}
 
 
 def sankey(data: pd.DataFrame, columns: Sequence[str], value: str | None = None, *, title: str | None = None,
            subtitle: str | None = None,
            caption: str | None = None, color_by: str | None = None, headings: Sequence[str] | None = None,
            colors: Mapping[str, str] | None = None, size: str = "onehalf") -> HairlineFigure:
-    """Flows from left to right through `columns`; links take the colour of their group in `color_by`."""
+    """Flows from left to right through `columns`; links take the colour of their group in `color_by`.
+
+    Example::
+
+        budget = pd.DataFrame({"income": ["Salary", "Salary", "Benefit"], "account": ["Joint", "Joint", "Savings"],
+                               "spending": ["Rent", "Food", "Reserve"], "euros": [1200, 420, 150]})
+        hl.sankey(budget, ["income", "account", "spending"], "euros")
+    """
     data, value = with_counts(data, value)
     title = title or titled("from_to", value=humanise(value), source=joined(columns[:1]), target=joined(columns[-1:]))
     spec = sankey_spec(data, columns, value, color_by=color_by,
                        headings=headings or [humanise(column) for column in columns], colors=colors)
+    caption = with_caption(caption, flows_missing(data, columns, value))
     result = figure(title, subtitle=subtitle, caption=caption, size=size)
     result.description = sankey_description(spec, current_settings().locale)
     result.draw(0, lambda box, measure, style: sankey_drawing(spec, box, measure, style))

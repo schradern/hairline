@@ -14,15 +14,18 @@ import pandas as pd
 from hairline import deprecations
 from hairline.charts.common import (
     check_columns,
+    check_digits,
     check_numeric,
     clip_caption,
     clip_limits,
     coarse_groups,
     drop_small,
+    groups_with_values,
     humanise,
     joined,
     series_colors,
     titled,
+    warn_percent,
     with_caption,
     within,
 )
@@ -45,6 +48,7 @@ from hairline.charts.spread_columns import (
     column_numbers,
     columns_note,
     group_columns,
+    share_columns,
     with_columns,
 )
 from hairline.charts.spread_geometry import spread_drawing
@@ -54,6 +58,7 @@ from hairline.charts.summaries import (
     check_summary,
     interval_of,
     measure_numbers,
+    shares_note,
     stat_pairs,
     summary_legend,
     summary_values,
@@ -83,7 +88,7 @@ def stats_pairs(values: np.ndarray, stats: Sequence[str], numbers: Numbers, mark
     """Key numbers as (label, value) pairs, drawn like a panel header's key numbers, the group's mark last."""
     pairs = stat_pairs(values, stats, numbers, discrete)
     if mark is not None and mark_label:
-        pairs.append([mark_label, numbers[0](mark)])
+        pairs.append([mark_label, numbers.quantile(mark)])
     return pairs
 
 
@@ -120,8 +125,7 @@ def check_options(stats: str | Sequence[str], digits: int | None) -> tuple[str, 
     repeated = next((name for name in stats if stats.count(name) > 1), None)
     if repeated:
         raise ValueError(f"hairline: spread: stats names {repeated!r} twice; name each statistic once")
-    if digits is not None and (isinstance(digits, bool) or not isinstance(digits, int) or digits < 0):
-        raise ValueError(f"hairline: spread: digits must be a whole number of 0 or more; got {digits!r}")
+    check_digits(digits, "spread")
     return stats
 
 
@@ -153,7 +157,7 @@ def spread_axis(lows: list[float], highs: list[float], percent: bool, zero: bool
             "rebuild": lambda fewer: spread_axis(lows, highs, percent, zero, fewer, whole)}
 
 
-def warn_median_gaps(groups: list[tuple[str, np.ndarray]], numbers: tuple, chart: str = "spread") -> None:
+def warn_median_gaps(groups: list[tuple[str, np.ndarray]], numbers: Numbers, chart: str = "spread") -> None:
     # The median takes one more decimal for whole numbers (37.5, not the 38 the column shows); levels as they are.
     """A median between two levels that each hold a large share matches neither (doses of 25 and 50 mg, median
     35): say so, as a report would need a footnote for it."""
@@ -162,7 +166,7 @@ def warn_median_gaps(groups: list[tuple[str, np.ndarray]], numbers: tuple, chart
         gap = median_gap(values, share, least)
         if gap is not None:
             label = f" of '{name}'" if name else ""
-            number, median = numbers
+            number, median = numbers.quantile, numbers.mean
             warnings.warn(f"hairline: {chart}: the median{label}, {median(float(np.median(values)))}, lies between "
                           f"{number(gap[0])} and {number(gap[1])}, which each hold more than {format_percent(share, 0)}"
                           f" of the values, and matches neither; show stats=('levels', ...) or use discrete=True",
@@ -195,15 +199,15 @@ def spread_spec(data: pd.DataFrame, group: str, value: str, *, order: Sequence[s
     if sort not in SORTS:
         raise ValueError(f"hairline: spread: sort {sort!r} must be 'median' or None")
     check_numeric(data, [value], "spread")
+    if percent:
+        warn_percent(data, [value], "spread")
     stats = check_options(stats, digits)
     if show_n and "n" not in stats:
         stats = (*stats, "n")
     locale = current_settings().locale
     frames = {str(name): rows for name, rows in groups_of(data, group, order, "spread")}
     groups = [(name, rows[value].dropna().astype(float).to_numpy()) for name, rows in frames.items()]
-    groups = [(name, values) for name, values in groups if len(values)]
-    if not groups:
-        raise ValueError(f"hairline: spread: no values to draw; '{value}' is empty or missing in every row")
+    groups, empty_groups = groups_with_values(groups, "spread", value)
     groups, small = drop_small(groups, min_n, "spread", locale)
     every = np.concatenate([values for _, values in groups])
     limits = clip_limits(every, clip, "spread")
@@ -235,8 +239,9 @@ def spread_spec(data: pd.DataFrame, group: str, value: str, *, order: Sequence[s
     extra = [row["mark"] for row in rows if row["mark"] is not None] + [value for value, _ in lines] + \
         [end for row in rows if row["bar"] for end in row["bar"][:2]]
     lows, highs = [row["low"] for row in rows] + extra, [row["high"] for row in rows] + extra
-    notes = [small, clip_caption(every, limits, clip_stats, locale) if clip is not None else None,
+    notes = [empty_groups, small, clip_caption(every, limits, clip, clip_stats, locale, percent),
              word("levels_note", locale) if discrete else None, columns_note(written, measures, locale),
+             shares_note(measures, bool(share_columns(frames, written)), locale),
              section_comparisons(rows, dict(counted), compare, drawn_marks, numbers, "spread", group_names)]
     legend = [("square", color, label) for label, color in dict.fromkeys((coarse[name], palette[name])
                                                                            for name in names)] if color_by else []
@@ -298,11 +303,17 @@ def spread(data: pd.DataFrame, group: str, value: str, *, title: str | None = No
     `columns` writes other measures of each group beside its numbers, not drawn: a column name, several, or
     {column: label}. Then every number column beside the plot is named once under its values, on the axis title's
     line, and the rows hold values alone. Each shows the centre and interval named
-    in `stats` (stats=("mean", "iqr") gives "61.4 (53–73)"; the median alone without them), and the caption says
-    which.
+    in `stats` (stats=("mean", "iqr") gives "61.4 (53–73)"; the median alone without them) in its own decimals
+    (`digits` sets those of the drawn measure), and the caption says which.
 
     `axis_title` is the old name of `x_title`; it still works until hairline 0.7, with a warning. Without `show_n`,
-    it warns that from 0.7 the n is written by default."""
+    it warns that from 0.7 the n is written by default.
+
+    Example::
+
+        stays = pd.DataFrame({"unit": ["A"] * 6 + ["B"] * 6, "days": [2, 3, 4, 5, 7, 11, 4, 5, 6, 8, 9, 14]})
+        hl.spread(stays, "unit", "days", show_n=True)
+    """
     x_title = deprecations.renamed("spread", "axis_title", "x_title", axis_title, x_title)
     axis_title = None
     # With n among the stats the figure is the same either way, so there is nothing to announce.

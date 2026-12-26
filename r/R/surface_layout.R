@@ -1,6 +1,8 @@
 # Surface labels, fit and shapes, mirroring the Python charts/surface_geometry.py (see surface_geometry.R).
 
-# Tick labels and the title of the x or y axis, set off outward from the floor's centre. As Python's floor_labels().
+# Tick labels and the title of the x or y axis, set off outward from the floor's centre. A tick at the corner the
+# height axis stands on moves a little along its own edge, clear of that axis's lowest number. As Python's
+# floor_labels().
 surface_floor_labels <- function(scene, frame, project, axis) {
   floor <- frame$floor
   near <- frame$near
@@ -10,8 +12,14 @@ surface_floor_labels <- function(scene, frame, project, axis) {
   direction <- surface_unit(middle[1:2] - centre[1:2])
   gap <- scene$gap
   placed <- surface_placement(direction, scene)
+  own <- if (axis == "x") 1 else 2
+  upright <- frame$z_corner
+  meets <- upright[3 - own] == near[3 - own]
+  inward <- surface_unit(middle[1:2] - project(edge(upright[own]))[1:2])
   ticks <- lapply(scene$ticks[[axis]], function(tick) {
-    surface_label(project(edge(tick$at)), direction * gap, tick$text, tick$width, scene$text$ticks, "tick", placed)
+    shift <- if (meets && abs(tick$at - upright[own]) <= surface_short) scene$corner else 0
+    surface_label(project(edge(tick$at)), direction * gap + inward * shift, tick$text, tick$width, scene$text$ticks,
+                  "tick", placed)
   })
   title <- scene$titles[[axis]]
   if (!nzchar(title$text)) return(ticks)

@@ -9,7 +9,7 @@ static_layer <- function(layer) {
 
 interactive_numbers <- function(values, percent, digits = NULL) {
   if (percent) {
-    digits <- digits %||% auto_digits(values * 100)
+    digits <- digits %||% auto_digits(values * 100, coarse = TRUE)
     return(format_percents(snap_noise(values), digits))
   }
   digits <- digits %||% auto_digits(values)
@@ -18,8 +18,20 @@ interactive_numbers <- function(values, percent, digits = NULL) {
 
 is_percent_scale <- function(scale) isTRUE(scale$hairline$percent)
 
-# Values as their scale labels them: percentages on a share scale, with the scale's digits or the shared rule.
-scale_numbers <- function(scale, values) interactive_numbers(values, is_percent_scale(scale), scale$hairline$digits)
+# Values as their scale labels them: percentages on a share scale, with the scale's own digits, else the chart's
+# (chart_digits()), else those the shared rule gives.
+scale_numbers <- function(scale, values, digits = NULL) {
+  if (isTRUE(scale$hairline$years)) return(sprintf("%.0f", values))
+  interactive_numbers(values, is_percent_scale(scale), scale$hairline$digits %||% digits)
+}
+
+# The decimals a chart gave the numbers of panel `index`: `own` holds them (one for every panel, or one each) and
+# whether they are those of percentages. NULL without them, and where the scale writes the other kind of number.
+chart_digits <- function(own, index, scale) {
+  if (is.null(own) || !identical(isTRUE(own$percent), is_percent_scale(scale))) return(NULL)
+  digits <- rep_len(own$digits, index)[index]
+  if (!is.na(digits)) digits
+}
 
 # ISO dates in the data's own time zone, with the clock time when any point has one (and its seconds when any has
 # those), so hourly or second-apart points stay apart.
@@ -29,6 +41,21 @@ datetime_texts <- function(values, zone) {
   timed <- seconds || any(format(moments, "%H:%M") != "00:00")
   day <- locale_symbols(NULL)$date_format
   format(moments, if (seconds) paste(day, "%H:%M:%S") else if (timed) paste(day, "%H:%M") else day)
+}
+
+# Values for the data download, which a program reads: unrounded (12 digits), with a plain minus and point and no
+# thousands separator; percentages on a share scale, whose column says so. As Python's download_numbers().
+download_numbers <- function(values, percent = FALSE) {
+  # Adding 0 turns a negative zero into 0.
+  sprintf("%.12g", as.numeric(values) * (if (percent) 100 else 1) + 0)
+}
+
+# X values for the data download; empty where the tip's text (a category, a date, a time of day) is written.
+x_numbers <- function(scale, values) {
+  worded <- isTRUE(scale$hairline$time) || scale$is_discrete() ||
+    inherits(scale, c("ScaleContinuousDate", "ScaleContinuousDatetime"))
+  if (worded) return(rep("", length(values)))
+  download_numbers(values, is_percent_scale(scale))
 }
 
 # What joins two values in a tooltip: a comma, or a semicolon where the comma is the decimal mark (de). As Python's
@@ -65,21 +92,32 @@ tip_text <- function(name, values) if (nzchar(name)) paste0(name, ": ", values) 
 
 # The names of a tip's two values in the data download: the axis titles, x before y for points and lines, the
 # category before the value for bars (on the vertical axis when they lie down); without a title, "x" for points'
-# first value and the locale's words for a category and a value. As Python's value_columns().
-value_columns <- function(parts, kind) {
+# first value and the locale's words for a category and a value. A share's column says "(%)". As Python's
+# value_columns().
+value_columns <- function(parts, kind, context) {
+  shares <- c(is_percent_scale(context$x_scale), is_percent_scale(context$y_scale))
   across <- if (is_text(parts$x_title)) parts$x_title else NULL
   up <- if (is_text(parts$y_title)) parts$y_title else NULL
-  if (kind == "points") return(list(across %||% "x", up %||% word("csv_value")))
-  if (kind == "bars_horizontal") return(list(up %||% word("csv_category"), across %||% word("csv_value")))
-  list(across %||% word("csv_category"), up %||% word("csv_value"))
+  if (kind == "points") {
+    return(list(percent_column(across %||% "x", shares[1]), percent_column(up %||% word("csv_value"), shares[2])))
+  }
+  if (kind == "bars_horizontal") {
+    return(list(up %||% word("csv_category"), percent_column(across %||% word("csv_value"), shares[1])))
+  }
+  list(across %||% word("csv_category"), percent_column(up %||% word("csv_value"), shares[2]))
+}
+
+percent_column <- function(name, percent) {
+  if (percent && !grepl("%", name, fixed = TRUE)) paste(name, "(%)") else name
 }
 
 # What the page needs to write the data download: its column words and button text in the plot's locale, the
-# separator (a semicolon where the comma is the decimal mark, as spreadsheets there expect) and the file's name, from
-# the title. As Python's csv_options().
+# decimal mark, the separator (a semicolon where the comma is the decimal mark, as spreadsheets there expect) and the
+# file's name, from the title. As Python's csv_options().
 csv_options <- function(parts) {
   list(series = word("csv_series"), value = word("csv_value"), download = word("csv_download"),
-       file = csv_file(parts$title), separator = if (locale_symbols(NULL)$decimal == ",") ";" else ",")
+       file = csv_file(parts$title), decimal = locale_symbols(NULL)$decimal,
+       separator = if (locale_symbols(NULL)$decimal == ",") ";" else ",")
 }
 
 # "Admissions by sex.csv": the title without the characters a file name cannot hold, at most 80 of them; "data.csv"
@@ -134,8 +172,10 @@ panel_context <- function(parts, plan, panel) {
   row <- layout[as.character(layout$PANEL) == as.character(panel), , drop = FALSE]
   box <- fitted_box(plan$layout$panels[[index]], parts$aspect)
   params <- built@layout$panel_params[[as.integer(panel)]]
+  y_scale <- built@layout$panel_scales_y[[row$SCALE_Y[1]]]
   list(index = index, box = box, params = params, to_pt = data_to_pt(box, params),
-       x_scale = built@layout$panel_scales_x[[row$SCALE_X[1]]], y_scale = built@layout$panel_scales_y[[row$SCALE_Y[1]]])
+       x_scale = built@layout$panel_scales_x[[row$SCALE_X[1]]], y_scale = y_scale,
+       y_digits = chart_digits(parts$chart_digits, index, y_scale))
 }
 
 # Missing values get no tip; ggplot leaves them out of the drawn line too.
@@ -157,16 +197,24 @@ line_targets <- function(data, geom, parts, plan, scaled, series = NULL) {
     })
     rows <- rows[unlist(runs), , drop = FALSE]
     name <- series %||% series_named(rows$colour[1], parts, context$index)
-    xs <- axis_texts(context$params$x, context$x_scale, rows$x)
-    ys <- scale_numbers(context$y_scale, rows$y)
-    at <- context$to_pt(rows$x, rows$y)
     width <- rows$linewidth[1] * ggplot2::.pt * 0.75 * if (scaled) line_scale(context$box[3]) else 1
-    list(name = name, color = colour_hex(rows$colour[1]), columns = value_columns(parts, "points"),
+    list(name = name, color = colour_hex(rows$colour[1]), columns = value_columns(parts, "points", context),
          marks = lapply(paths, function(path) list(line = context$to_pt(path[, 1], path[, 2]), width = width)),
-         tips = lapply(seq_len(nrow(rows)), function(index) {
-           list(at = at[index, ], text = tip_text(name, paste0(xs[index], pair_separator(), ys[index])),
-                values = list(xs[index], ys[index]))
-         }))
+         tips = point_tips(rows, context, name))
+  })
+}
+
+# A tip per point: its text, its two values as written, and as the data download writes them. As Python's
+# point_tips().
+point_tips <- function(rows, context, name) {
+  at <- context$to_pt(rows$x, rows$y)
+  xs <- axis_texts(context$params$x, context$x_scale, rows$x)
+  ys <- scale_numbers(context$y_scale, rows$y, context$y_digits)
+  raw_xs <- x_numbers(context$x_scale, rows$x)
+  raw_ys <- download_numbers(rows$y, is_percent_scale(context$y_scale))
+  lapply(seq_len(nrow(rows)), function(index) {
+    list(at = at[index, ], text = tip_text(name, paste0(xs[index], pair_separator(), ys[index])),
+         values = list(xs[index], ys[index]), raw = list(raw_xs[index], raw_ys[index]))
   })
 }
 
@@ -177,19 +225,30 @@ point_targets <- function(data, parts, plan) {
     context <- panel_context(parts, plan, rows$PANEL[1])
     name <- series_named(rows$colour[1], parts, context$index)
     at <- context$to_pt(rows$x, rows$y)
-    xs <- axis_texts(context$params$x, context$x_scale, rows$x)
-    ys <- scale_numbers(context$y_scale, rows$y)
     radius <- rows$size[1] * ggplot2::.pt * 0.75 / 2
-    list(name = name, color = colour_hex(rows$colour[1]), columns = value_columns(parts, "points"),
+    list(name = name, color = colour_hex(rows$colour[1]), columns = value_columns(parts, "points", context),
          marks = lapply(seq_len(nrow(rows)), function(index) list(dot = at[index, ], r = radius)),
-         tips = lapply(seq_len(nrow(rows)), function(index) {
-           list(at = at[index, ], text = tip_text(name, paste0(xs[index], pair_separator(), ys[index])),
-                values = list(xs[index], ys[index]))
-         }))
+         tips = point_tips(rows, context, name))
   })
 }
 
-bar_targets <- function(data, parts, plan) {
+# The bars' values as their labels write them (in `digits`, the chart's decimals), a small one with the decimals that
+# show it. Percentages keep the finer decimals of the shared rule, but never read 0% or 100% for a part that is
+# neither. As Python's bar_texts().
+bar_texts <- function(scale, values, digits) {
+  if (!is.null(scale$hairline$digits) || is.null(digits)) return(scale_numbers(scale, values))
+  if (is_percent_scale(scale)) {
+    digits <- max(digits, auto_digits(values * 100, coarse = TRUE))
+    return(vapply(values, part_text, character(1), digits = digits))
+  }
+  vapply(values, function(value) interactive_numbers(value, FALSE, places_showing(value, digits)), character(1))
+}
+
+bar_targets <- function(data, parts, plan, digits = NULL) {
+  # A combination without a value has no bar, and so no tooltip and no row in the data download.
+  drawn <- is.finite(data$xmin) & is.finite(data$xmax) & is.finite(data$ymin) & is.finite(data$ymax)
+  data <- data[drawn, , drop = FALSE]
+  if (!nrow(data)) return(list())
   lapply(split(data, list(data$PANEL, data$fill), drop = TRUE), function(rows) {
     context <- panel_context(parts, plan, rows$PANEL[1])
     horizontal <- isTRUE(rows$flipped_aes[1])
@@ -199,7 +258,9 @@ bar_targets <- function(data, parts, plan) {
     # A bar's value with its sign: a bar (or stacked segment) that lies below zero is negative.
     values <- if (horizontal) ifelse(rows$xmax <= 0, rows$xmin - rows$xmax, rows$xmax - rows$xmin) else
       ifelse(rows$ymax <= 0, rows$ymin - rows$ymax, rows$ymax - rows$ymin)
-    texts <- scale_numbers(if (horizontal) context$x_scale else context$y_scale, values)
+    value_scale <- if (horizontal) context$x_scale else context$y_scale
+    texts <- bar_texts(value_scale, values, chart_digits(digits, context$index, value_scale))
+    raw <- download_numbers(values, is_percent_scale(value_scale))
     categories <- if (horizontal) axis_texts(context$params$y, context$y_scale, (rows$ymin + rows$ymax) / 2) else
       axis_texts(context$params$x, context$x_scale, (rows$xmin + rows$xmax) / 2)
     lefts <- pmin(top_left[, 1], bottom_right[, 1])
@@ -207,14 +268,14 @@ bar_targets <- function(data, parts, plan) {
     widths <- abs(bottom_right[, 1] - top_left[, 1])
     heights <- abs(bottom_right[, 2] - top_left[, 2])
     list(name = name, color = colour_hex(rows$fill[1]),
-         columns = value_columns(parts, if (horizontal) "bars_horizontal" else "bars"),
+         columns = value_columns(parts, if (horizontal) "bars_horizontal" else "bars", context),
          marks = lapply(seq_len(nrow(rows)), function(index) {
            list(rect = c(lefts[index], tops[index], widths[index], heights[index]))
          }),
          tips = lapply(seq_len(nrow(rows)), function(index) {
            list(at = c(lefts[index] + widths[index] / 2, tops[index]),
                 text = tip_text(name, paste0(categories[index], pair_separator(), texts[index])),
-                values = list(categories[index], texts[index]))
+                values = list(categories[index], texts[index]), raw = list("", raw[index]))
          }))
   })
 }
@@ -229,7 +290,7 @@ layer_targets <- function(parts, plan, index) {
     return(unname(line_targets(data, geom, parts, plan, TRUE, layer$hairline_series)))
   }
   if (geom == "GeomPoint") return(unname(point_targets(data, parts, plan)))
-  if (geom == "GeomCol") return(unname(bar_targets(data, parts, plan)))
+  if (geom == "GeomCol") return(unname(bar_targets(data, parts, plan, layer$hairline_digits)))
   list()
 }
 
@@ -300,7 +361,7 @@ registered_tips <- function(target, context) {
     if (!length(valued)) next
     scale <- if (axis == "x") context$x_scale else context$y_scale
     values <- vapply(target$tips[valued], `[[`, numeric(1), "value")
-    texts[valued] <- tip_text(target$name, scale_numbers(scale, values))
+    texts[valued] <- tip_text(target$name, scale_numbers(scale, values, if (axis == "y") context$y_digits))
   }
   lapply(seq_along(target$tips), function(index) {
     at <- target$tips[[index]]$at

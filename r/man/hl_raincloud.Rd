@@ -33,7 +33,8 @@ hl_raincloud(
   stats = character(),
   compare = NULL,
   reference_legend = FALSE,
-  panel_columns = NULL
+  panel_columns = NULL,
+  digits = NULL
 )
 }
 \arguments{
@@ -90,6 +91,9 @@ its 95\% CI and p; the caption names the test, which follows the centre as in \c
 line; one labelled reference at most.}
 
 \item{panel_columns}{Panels per row with \code{facet} (two by default).}
+
+\item{digits}{Decimals of the numbers and tooltips (the mean of whole numbers takes one more; a clip limit is
+written as it is); by default the values' size and spread decide.}
 }
 \value{
 A ggplot with the hairline frame.

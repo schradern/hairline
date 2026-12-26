@@ -86,10 +86,33 @@ default_figure <- function(size = "onehalf") {
   list(width_pt = figure_size_mm(size, NULL, NULL)[1] / 25.4 * 72, settings = settings)
 }
 
+# The labels a chart drew into its plot, with their distance from the marks, at the base size of the saved figure: they
+# were laid out before it was known. Layers added to the chart keep the size they were given.
+resized_labels <- function(plot, ratio) {
+  if (isTRUE(all.equal(ratio, 1))) return(plot)
+  for (index in seq_len(min(plot@meta$hairline_layers %||% 0, length(plot@layers)))) {
+    layer <- plot@layers[[index]]
+    if (!inherits(layer$geom, "GeomText")) next
+    resized <- ggplot2::ggproto(NULL, layer)
+    resized$aes_params$size <- layer$aes_params$size * ratio
+    for (offset in intersect(c("offset_pt", "offset_below_pt"), names(layer$geom_params))) {
+      resized$geom_params[[offset]] <- layer$geom_params[[offset]] * ratio
+    }
+    plot@layers[[index]] <- resized
+  }
+  plot
+}
+
 plot_for_size <- function(plot, size) {
   if (!S7::S7_inherits(plot, hairline_plot)) return(plot)
   settings <- saved_settings(plot, size)
-  plot + theme_object(settings, axes = !isTRUE(plot@meta$hairline_bare))
+  drawn_for <- (plot@meta$hairline_settings %||% hl_settings())$base_size
+  plot <- resized_labels(plot, settings$base_size / drawn_for)
+  warn_theme_sizes(plot)
+  hidden <- identical(plot@theme$legend.position, "none")
+  plot <- plot + theme_object(settings, axes = !isTRUE(plot@meta$hairline_bare))
+  if (hidden) plot <- plot + ggplot2::theme(legend.position = "none")
+  plot
 }
 
 format_device <- function(format, path, size_mm, dpi, background) {
@@ -187,6 +210,7 @@ hl_save <- function(plot, name, formats = NULL, size = NULL, width_mm = NULL, he
              error = failed)
   }
   move_into_place(partials, paths)
+  warn_collisions(plot, size_mm, basename(paths[1]))
   invisible(paths)
 }
 

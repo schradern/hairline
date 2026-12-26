@@ -3,6 +3,7 @@ its colour across charts unless that would clash within one chart."""
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 
@@ -80,8 +81,13 @@ def ordered_colors(names: Sequence[str], ramp_name: str) -> dict[str, str]:
     """Ordered groups (low, medium, high risk) as steps of one ramp in the chart's order: a sequential ramp from
     its middle to its dark end, so the lightest group still reads as a dot or a line on the surface; a diverging
     ramp across both poles."""
+    from matplotlib.colors import is_color_like
+
     from hairline.palettes import ramp, ramp_kind
     names = [str(name) for name in dict.fromkeys(names)]
+    if ramp_name.startswith("#") and is_color_like(ramp_name):
+        raise ValueError(f"hairline: colors gives one colour, {ramp_name!r}, for the groups {', '.join(names)}; give "
+                         "each its own ({name: colour}) or name a ramp such as 'blues'")
     if ramp_kind(ramp_name) == "diverging":
         return dict(zip(names, ramp(ramp_name, len(names)), strict=True))
     return dict(zip(names, ramp(ramp_name, len(names) + 2)[2:], strict=True))
@@ -96,6 +102,14 @@ def check_colors(colors: Mapping[str, str]) -> None:
                              f"hex code such as '#0a6ddd' or a colour name")
 
 
+def warn_unmatched(override: Mapping[str, str], names: Sequence[str]) -> None:
+    """Colours of which none names a group here do nothing (a name spelt otherwise); some may, since one mapping can
+    serve several charts."""
+    if override and names and not set(override) & {str(name) for name in names}:
+        warnings.warn(f"hairline: colors names {', '.join(override)}, none of which is a group here "
+                      f"({', '.join(map(str, names))}), so it changes nothing", stacklevel=6)
+
+
 @contextmanager
 def chart(names: Sequence[str], colors: Mapping[str, str] | str | None = None,
           dimension: str | None = None) -> Iterator[dict[str, str]]:
@@ -107,6 +121,7 @@ def chart(names: Sequence[str], colors: Mapping[str, str] | str | None = None,
     colors = ordered_colors(names, colors) if isinstance(colors, str) else colors
     settings, override = current_settings(), {name: str(value).lower() for name, value in (colors or {}).items()}
     check_colors(override)
+    warn_unmatched(override, names)
     dimension = dimension if dimension is not None else current_dimension()
     mapping = chart_colors(settings.palette, settings.palette_label, _state["fixed"], _state["auto"], override,
                            [str(name) for name in names], reserved_colors(dimension), dimension)

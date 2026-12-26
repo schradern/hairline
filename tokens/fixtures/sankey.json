@@ -192,7 +192,8 @@
      "Food",
      "Reserve",
      "Leisure"
-    ]
+    ],
+    "digits": 0
    },
    "box": [
     20,
@@ -3184,7 +3185,8 @@
     ],
     "groups": [
      ""
-    ]
+    ],
+    "digits": 0
    },
    "box": [
     20,
@@ -5255,7 +5257,8 @@
      "Salary",
      "Benefits",
      "Side job"
-    ]
+    ],
+    "digits": 0
    },
    "box": [
     20,

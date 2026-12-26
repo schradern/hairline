@@ -137,7 +137,7 @@ test_that("a quantile clip takes the limit from every value", {
   hl_use(brand = FALSE)
   spec <- spread_spec(data.frame(group = "a", value = 0:99), "group", "value", clip = 0.95)
   expect_equal(spec$rows[[1]]$high, 94)
-  expect_equal(spec$notes, "5 values above 94 not drawn; the statistics use every value.")
+  expect_equal(spec$notes, "5 values above 94.1 not drawn; the statistics use every value.")
 })
 
 test_that("a median between two large levels is warned about, and levels show them", {

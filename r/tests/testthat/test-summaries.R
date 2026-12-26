@@ -99,4 +99,9 @@ test_that("timeseries summarises each x and names line and band", {
   expect_equal(legend_labels_of(plot), c("Mean", "95% CI"))
   expect_length(hl_check_layout(plot, size = "single"), 0)
   expect_equal(unname(panel_stats(NA_real_, c("median", "n"), FALSE, NULL, "")), c("–", "–"))
+  # The panels of one chart share their decimals.
+  icu <- c(80.2, 81.4, 82.1, 84.3)
+  ward <- c(60.9, 63.6, 64.0, 66.2)
+  expect_equal(unname(panel_stats(icu, "median", FALSE, NULL, "", every = c(icu, ward))), "82")
+  expect_equal(unname(panel_stats(icu, "median", FALSE, NULL, "")), "81.8")
 })

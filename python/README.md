@@ -143,7 +143,7 @@ hl.save(figure, "unit_day")
 hl.likert(survey, "statement", "rating", levels=range(1, 11), group="section",  # 1–2, 3–5 | 6–8, 9–10
           reverse=["Waited too long on the day"])                               # recoded and marked
 hl.spread(importance, "feature", "rating", section="area", panel_letters=True,  # a, b, c blocks
-          mean=True, sort="median")                                             # mean as an open diamond
+          mean=True, sort="median", show_n=True)                                # mean as an open diamond
 hl.bars(sources, "answer", facet="question", respondents="respondent",          # % of respondents, n per panel
         context=["None of these"], header="n")                                  # the exclusive answer in grey
 hl.bars(answers, "question", "count", by="answer", stacked=True, percent=True,  # each answer named inside,

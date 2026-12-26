@@ -124,6 +124,11 @@ cohort.save("figures/cohort")    # cohort.pdf, cohort.png and the table as cohor
 ```
 
 ```r
+study <- hl_study(read.csv("gallery/data/surgery.csv"), id = "id",
+                  variables = c("age", "height", "weight", "asa", "duration", "stay"),
+                  labels = c(asa = "ASA class", duration = "Operating time", stay = "Length of stay"),
+                  units = c(age = "years", height = "cm", weight = "kg", duration = "minutes", stay = "days"),
+                  unit = "patients")
 cohort <- hl_profile(study, dates = "surgery_date", by = "sex")
 hl_save(cohort, "figures/cohort")  # cohort.pdf, cohort.png and the table as cohort.csv
 ```
@@ -132,7 +137,8 @@ hl_save(cohort, "figures/cohort")  # cohort.pdf, cohort.png and the table as coh
 
 In a notebook (Jupyter, VS Code) a cell that ends with a figure shows it, once, at its own size, and one that ends
 with a result shows its figure, sentence and table; figures made along the way stay hidden until shown. In R
-Markdown and Quarto a chunk that ends with a result does the same.
+Markdown and Quarto a chunk does the same: a figure keeps its own size whatever the document's `fig.width` says
+(a chunk that sets one itself is followed), and its description becomes the alt text.
 
 ## Saving figures
 
@@ -163,6 +169,9 @@ it is given when saving (`hl_save(plot, "name", size = "double")`), and a plot m
 forest plots and Sankey diagrams, size themselves, and a plot with axes is never squeezed: in one narrow column
 the figure grows until its panels keep 8 × the base size.
 
+`save()` warns when texts overlap or run off the figure and names them. In a Python script that draws many figures,
+`figure.close()` after saving frees each one's memory.
+
 A figure saves itself too, `figure.save("figures/cohort")`, and a study result writes its table beside it
 (`result.save(...)` in Python, `hl_save(result, ...)` in R).
 
@@ -192,7 +201,8 @@ A figure saves itself too, `figure.save("figures/cohort")`, and a study result w
   one layout, shown whole at the default size and scrolling when wider.
 - **Download data (CSV):** the link under the figure writes the values its tooltips show, a row each, with the
   series and the axis titles as columns (a chart without axes, such as a Sankey or PRISMA diagram, writes each
-  tooltip's text). Numbers are as the figure writes them; a German figure's file is separated by semicolons.
+  tooltip's text). Numbers come unrounded and ready to calculate with, shares as percentages; a German figure's file
+  has decimal commas and is separated by semicolons.
   `download=False` on `save()` or a report's `write()` leaves the link out.
 - **Turn a surface:** drag a 3D surface, or use the arrow keys, to see it from another angle; Home or a double
   click returns to the printed view, and the pointer reads the nearest grid point's values. Beside its heatmap,
@@ -204,7 +214,8 @@ A figure saves itself too, `figure.save("figures/cohort")`, and a study result w
 ## Gallery
 
 Every figure below comes from one short script in each language, on synthetic data; select a figure for its
-Python script, and find the R script of the same name in [`gallery/r`](gallery/r).
+Python script, and find the R script of the same name in [`gallery/r`](gallery/r). To start from the question
+instead, see [which chart for which question](docs/guide/charts.md).
 
 ### Groups and distributions
 
@@ -367,6 +378,7 @@ cat(hl_brand_report())
 ## Documentation
 
 - [Python package](python/README.md) and [R package](r/README.md): install, quick start, charts, files.
+- [Which chart for which question](docs/guide/charts.md): every chart in both languages, with the columns it reads.
 - [Colour guide](docs/guide/colours.md): the colour sets, choosing one, colours that follow names, brands.
 - [Options guide](docs/guide/options.md): the options every chart shares (order, highlight, reference, facet, ...)
   and which chart has which.

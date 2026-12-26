@@ -8,7 +8,12 @@ likert_stats <- c("median", "iqr", "n")
 # The scale's levels, given or found in the data; a rating off the scale is refused.
 scale_levels <- function(values, levels) {
   found <- sort(unique(as.numeric(values)))
-  if (is.null(levels)) return(found)
+  if (is.null(levels)) {
+    # Whole numbers without gaps: a level nobody chose is still on the scale.
+    if (length(found) && all(found == round(found))) found <- as.numeric(seq(found[1], found[length(found)]))
+    warn_found_scale(found)
+    return(found)
+  }
   scale <- sort(as.numeric(levels))
   off <- setdiff(found, scale)
   if (length(off)) {
@@ -16,6 +21,15 @@ scale_levels <- function(values, levels) {
                  level_number(scale[1]), level_number(scale[length(scale)])), call. = FALSE)
   }
   scale
+}
+
+# The answers do not show an end of the scale nobody chose, and that end moves the middle and the recoding of reversed
+# items, so the scale taken from them is said aloud.
+warn_found_scale <- function(found) {
+  if (length(found) < 2) return(invisible())
+  warning(sprintf(paste("hairline: likert: the scale is read from the answers, %s to %s. If it goes further, the",
+                        "middle and the reversed items are wrong; give every level, e.g. levels = 1:5"),
+                  level_number(found[1]), level_number(found[length(found)])), call. = FALSE)
 }
 
 # The levels left of the split, at it (a middle level drawn centred) and right of it. By default the split is the
@@ -108,9 +122,14 @@ likert_rows <- function(data, item, rating, names, scale) {
     values <- values[!is.na(values)]
     if (name %in% scale$reverse) values <- low + high - values
     if (!length(values)) return(NULL)
+    shares <- vapply(scale$bins, function(entry) mean(values %in% entry$levels) * 100, 0)
+    if (!isTRUE(all.equal(sum(shares), 100))) {
+      stop(sprintf(paste("hairline: likert: reversing '%s' gives ratings that are not levels of the scale; give every",
+                         "level (levels =)"), name), call. = FALSE)
+    }
     label <- if (name %in% scale$reverse) paste0(name, " (", word("reversed"), ")") else name
     list(name = label, item = name, section = if (length(scale$sections)) unname(scale$sections[[name]]),
-         n = length(values), shares = vapply(scale$bins, function(entry) mean(values %in% entry$levels) * 100, 0),
+         n = length(values), shares = shares,
          pairs = likert_pairs(values, scale$stats))
   })
   Filter(Negate(is.null), rows)
@@ -164,7 +183,7 @@ likert_check_options <- function(stats, sort, reverse, names) {
 likert_spec <- function(data, item, rating, levels = NULL, split = NULL, bins = NULL, group = NULL,
                         reverse = character(), order = NULL, sort = NULL, stats = likert_stats, axis_title = NULL,
                         ramp_name = NULL) {
-  check_columns(data, c(item, rating, group))
+  check_columns(data, list(item, rating, group))
   check_labels(data, item, "likert")
   check_numeric(data, rating, "likert")
   check_present(data, rating, "likert")
@@ -198,7 +217,8 @@ likert_spec <- function(data, item, rating, levels = NULL, split = NULL, bins = 
 #'
 #' @param data A data frame, one row per answer.
 #' @param item,rating Columns: the statement and its rating.
-#' @param levels The scale's levels; by default the ratings found.
+#' @param levels Every level of the scale. Without it the scale runs from the lowest to the highest rating found, with
+#'   a warning naming it: a level at an end that nobody chose is then missing.
 #' @param split Where the scale divides; by default its middle (the middle level of an odd scale is centred).
 #' @param bins Named ranges of levels, e.g. `list("1-2" = c(1, 2), "3-5" = c(3, 5))`.
 #' @param group Column whose values draw the items in blocks under their section's name.
@@ -229,7 +249,7 @@ hl_likert <- function(data, item, rating, levels = NULL, split = NULL, bins = NU
   x_title <- renamed_argument("likert", "axis_title", "x_title", axis_title, x_title)
   axis_title <- NULL
   check_size_preset(size)
-  check_columns(data, c(item, rating))
+  check_columns(data, list(item, rating))
   title <- title %||% titled("by", value = humanise(rating), group = joined(item))
   if (!is.null(facet)) {
     keyed <- likert_faceted_items(data, item, facet, group, order, reverse)
@@ -239,6 +259,9 @@ hl_likert <- function(data, item, rating, levels = NULL, split = NULL, bins = NU
     order <- keyed$keys
     reverse <- keyed$reverse
   }
+  rated <- as.character(data[[item]]) %in% as.character(data[[item]][!is.na(data[[rating]])])
+  unrated <- unique(as.character(data[[item]][!rated]))
+  if (length(order)) unrated <- intersect(unrated, as.character(order))
   kept <- if (is.null(min_n)) list(data = data, note = NULL) else
     without_small_categories(data[!is.na(data[[rating]]), , drop = FALSE], item, min_n, "likert")
   spec <- likert_spec(kept$data, item, rating, levels, split, bins, group, reverse, order, sort,
@@ -251,7 +274,8 @@ hl_likert <- function(data, item, rating, levels = NULL, split = NULL, bins = NU
   count <- length(spec$bins)
   plot <- ggplot2::ggplot() + ggplot2::geom_blank() +
     ggplot2::labs(title = title, subtitle = subtitle,
-                  caption = with_caption(caption, kept$note), x = NULL, y = NULL) + theme_hairline(axes = FALSE) +
+                  caption = with_caption(caption, c(names_missing(unrated), kept$note)), x = NULL, y = NULL) +
+    theme_hairline(axes = FALSE) +
     hl_legend(list()) +
     hl_legend_ramp(vapply(spec$bins, `[[`, "", "color"), seq_len(count) / count, key_title,
                    labels = vapply(spec$bins, `[[`, "", "name"))
@@ -296,7 +320,7 @@ likert_bars <- function(row, bins, centre, line, scale, style) {
                                          edge = style$neutral$surface, edge_width = rules$gap_pt, role = "bar",
                                          series = span$entry$name,
                                          tip = paste0(row$name, ": ", span$entry$name, ", ",
-                                                      hl_format_percent(span$share / 100, 0)),
+                                                      share_text(span$share / 100)),
                                          tip_at = c((left + right) / 2, centre - half))
   }
   shapes

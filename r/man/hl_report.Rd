@@ -21,7 +21,7 @@ hl_report_write(report, path, download = TRUE)
 
 \item{plot}{A hairline plot or table.}
 
-\item{caption}{The sentence after the number; \code{NULL} for the plot's title.}
+\item{caption}{The sentence after the number; \code{NULL} for a table's title, or a figure's number alone.}
 
 \item{path}{File to write, ending in \code{.md} or \code{.html}.}
 
@@ -32,7 +32,9 @@ hl_report_write(report, path, download = TRUE)
 }
 \description{
 \code{hl_report()} starts a report; \code{hl_report_add()} adds a plot or a table
-(\code{\link[=hl_table]{hl_table()}}) with the sentence after its number (default: its title);
+(\code{\link[=hl_table]{hl_table()}}) with the sentence after its number (without one a table
+takes its title there, and a figure, which shows its title itself, stands
+with its number alone);
 \code{hl_report_write()} writes it as Markdown (\code{.md}) or HTML (\code{.html}),
 everything embedded, so the file stands alone. Figures and tables are
 numbered apart, in the order added and in each plot's locale ("Figure 2",

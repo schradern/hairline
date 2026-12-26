@@ -43,7 +43,7 @@ test_that("study checks match the shared fixture", {
   broken <- fixture_frame(fixture$cohort)
   broken$died <- unlist(fixture$broken_event)
   expect_warning(failing <- hl_study(broken, group = "arm", time = "months", event = "died", variables = "age"),
-                 "1 errors")
+                 "study: 1 error[;,]")
   expect_equal(failing$checks[[1]]$problem, fixture$broken_checks[[1]]$problem)
   expect_error(hl_survival(failing), "survival: fix these first")
 })

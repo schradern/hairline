@@ -65,6 +65,9 @@ def checked_highlight(highlight: Sequence[str] | str | None, names: Sequence[str
         return None
     chosen = [highlight] if isinstance(highlight, str) else [str(name) for name in highlight]
     unknown = [name for name in chosen if name not in names]
+    if unknown and not any(names):
+        raise ValueError(f"hairline: {chart}: highlight picks one of the groups, and this chart has none; name their "
+                         f"column first (by=)")
     if unknown:
         raise ValueError(f"hairline: {chart}: highlight names {unknown[0]!r}, which is not a group; groups: "
                          f"{', '.join(names)}")

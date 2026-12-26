@@ -13,4 +13,5 @@ def correlation_description(spec: dict, locale: str) -> str:
     names, matrix, texts = spec["names"], spec["matrix"], spec["texts"]
     entries = [(word("pair_name", locale, first=names[column], second=names[row]), float(matrix[row][column]),
                 texts[row][column]) for row in range(len(names)) for column in range(row)]
-    return described("kind_correlation", extremes(entries, locale), locale)
+    found = described("kind_correlation", extremes(entries, locale), locale)
+    return f"{found} {spec['used']}" if spec["used"] else found

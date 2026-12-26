@@ -1,4 +1,5 @@
-# Kaplan–Meier curves with confidence bands, censor ticks, medians and the number at risk.
+# Kaplan–Meier curves with confidence bands, censor ticks, medians, the log-rank test and the number at risk; the
+# hazard ratio comes from a Cox model of the same data (survival::coxph(Surv(months, died) ~ arm)).
 library(hairline)
 source(file.path("r", "common.R"))
 
@@ -8,5 +9,5 @@ plot <- hl_kaplan_meier(gallery_data("trial"), "months", "died", by = "arm",
                         subtitle = "Kaplan–Meier estimate with 95% bands",
                         caption = "Synthetic data. Hazard ratio from a Cox model, log-rank test.",
                         x_title = "Months since discharge", endpoint = "Overall survival",
-                        stats = c(HR = hl_format_interval(0.62, 0.44, 0.88), `Log-rank p` = "0.007"))
+                        stats = c(HR = hl_format_interval(0.64, 0.46, 0.87)))
 finish(plot, "km_trial", "double")

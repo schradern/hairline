@@ -41,6 +41,12 @@ hl_rows <- function(..., heights = NULL, sharex = TRUE, title = NULL, subtitle =
                          "chart function"), index), call. = FALSE)
     }
   }
+  tabled <- which(vapply(plots, function(plot) !is.null(plot@meta$hairline_table), logical(1)))
+  if (length(tabled)) {
+    warning(sprintf(paste("hairline: hl_rows(): the numbers under the x axis of plot %s are left out; a row holds no",
+                          "table. Save that plot on its own, or draw it with show_n = FALSE or at_risk = FALSE"),
+                    paste(tabled, collapse = ", ")), call. = FALSE)
+  }
   for (weight in heights) check_positive(weight, "heights")
   check_size_preset(size)
   notes <- unlist(lapply(plots, function(plot) plot@meta$hairline_row_notes))
@@ -115,6 +121,20 @@ merged_legend <- function(members) {
   items
 }
 
+# A member's header with the axis titles its frame would have written: the x title under the panels of its last row,
+# the y title after the header's name (or as it), unless the header says something there already.
+member_header <- function(member, index) {
+  header <- panel_header_for(member, index)
+  if (!is.null(member$x_title) && is.null(header$x_title) && member$panels[[index]]$row == member$rows) {
+    header$x_title <- member$x_title
+  }
+  if (!is.null(member$y_title)) {
+    if (is.null(header$name)) header$name <- member$y_title
+    else if (is.null(header$qualifier) && !identical(header$name, member$y_title)) header$qualifier <- member$y_title
+  }
+  header
+}
+
 # The composition's own parts (title, subtitle, caption, settings) with the panels of its plots as rows: each panel
 # keeps its axes, row blocks, line layers and resolved header; with `sharex` only the bottom row keeps x labels.
 composed_parts <- function(parts, rows) {
@@ -124,6 +144,7 @@ composed_parts <- function(parts, rows) {
   inside <- list()
   ranges <- list(x = list(), y = list())
   placed <- list()
+  references <- list()
   row_offset <- 0
   for (position in seq_along(members)) {
     member <- members[[position]]
@@ -134,7 +155,7 @@ composed_parts <- function(parts, rows) {
       # In a grid each one-panel plot takes the next cell, row by row; stacked rows keep their plot's own rows.
       if (columns > 1) panel[c("row", "col")] <- list((position - 1) %/% columns + 1, (position - 1) %% columns + 1)
       else panel$row <- panel$row + row_offset
-      panel["header"] <- list(panel_header_for(member, index))
+      panel["header"] <- list(member_header(member, index))
       panel$header_set <- TRUE
       panel$layers <- member$line_layers
       panels[[length(panels) + 1]] <- panel
@@ -143,6 +164,9 @@ composed_parts <- function(parts, rows) {
       label$panel <- label$panel + offset
       inside[[length(inside) + 1]] <- label
     }
+    references <- c(references, lapply(member$references, function(reference) {
+      c(reference, list(panels = offset + seq_along(member$panels)))
+    }))
     ranges$x <- c(ranges$x, member$x_ranges)
     ranges$y <- c(ranges$y, member$y_ranges)
     placed[[length(placed) + 1]] <- list(parts = member, panels = offset + seq_along(member$panels))
@@ -151,13 +175,19 @@ composed_parts <- function(parts, rows) {
   if (columns > 1) row_offset <- ceiling(length(members) / columns)
   check_row_heights(rows$heights, row_offset)
   if (rows$sharex) {
-    for (index in seq_along(panels)) if (panels[[index]]$row < row_offset) panels[[index]]$axis_b <- ggplot2::zeroGrob()
+    # The numbers under a row stand for the rows above it only where they show the same range.
+    last <- ranges$x[[length(ranges$x)]]
+    for (index in seq_along(panels)) {
+      if (panels[[index]]$row < row_offset && isTRUE(all.equal(ranges$x[[index]], last))) {
+        panels[[index]]$axis_b <- ggplot2::zeroGrob()
+      }
+    }
   }
   keys <- Filter(Negate(is.null), lapply(members, `[[`, "ramp_key"))
   replaced(parts, list(panels = panels, rows = row_offset, columns = columns, bare = FALSE, drawing = NULL,
                        member_builds = lapply(members, `[[`, "built"),
                        table = NULL, min_plot = NULL, aspect = NULL, y_title = NULL, x_title = NULL,
-                       legend = merged_legend(members), notes = list(), headers = list(), references = list(),
+                       legend = merged_legend(members), notes = list(), headers = list(), references = references,
                        x_ranges = ranges$x, y_ranges = ranges$y, row_weights = rows$heights,
                        ramp_key = if (length(keys)) keys[[length(keys)]], hover = NULL, inside = inside,
                        members = placed))

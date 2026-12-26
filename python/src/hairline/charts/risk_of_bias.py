@@ -79,7 +79,14 @@ def risk_of_bias(data: pd.DataFrame, study: str, domain: str | None = None, judg
                  domains: Sequence[str] | None = None, overall: str | bool | None = True, title: str | None = None,
                  subtitle: str | None = None, caption: str | None = None, size: str = "onehalf") -> HairlineFigure:
     """From a long table (study, domain, judgement) or a wide one (`domains` as columns; with neither given, every
-    column but `study`)."""
+    column but `study`).
+
+    Example::
+
+        trials = pd.DataFrame({"study": ["Trial 1", "Trial 2"], "Randomisation": ["Low", "Some concerns"],
+                               "Reporting": ["Low", "High"]})
+        hl.risk_of_bias(trials, "study", domains=["Randomisation", "Reporting"])
+    """
     spec = risk_of_bias_spec(data, study, domain, judgement, domains=domains, overall=overall)
     result = figure(title or titled("risk_of_bias"), subtitle=subtitle, caption=caption, size=size)
     result.description = risk_of_bias_description(spec, current_settings().locale)

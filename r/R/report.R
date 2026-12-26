@@ -6,7 +6,9 @@
 #' Numbered figures and tables in one file
 #'
 #' `hl_report()` starts a report; `hl_report_add()` adds a plot or a table
-#' ([hl_table()]) with the sentence after its number (default: its title);
+#' ([hl_table()]) with the sentence after its number (without one a table
+#' takes its title there, and a figure, which shows its title itself, stands
+#' with its number alone);
 #' `hl_report_write()` writes it as Markdown (`.md`) or HTML (`.html`),
 #' everything embedded, so the file stands alone. Figures and tables are
 #' numbered apart, in the order added and in each plot's locale ("Figure 2",
@@ -19,7 +21,7 @@
 #' @param dpi Resolution of the images in Markdown.
 #' @param report A report from `hl_report()`.
 #' @param plot A hairline plot or table.
-#' @param caption The sentence after the number; `NULL` for the plot's title.
+#' @param caption The sentence after the number; `NULL` for a table's title, or a figure's number alone.
 #' @param path File to write, ending in `.md` or `.html`.
 #' @param download `FALSE` leaves the "Download data (CSV)" link out of the HTML report's figures.
 #' @return `hl_report()` and `hl_report_add()` return the report; `hl_report_write()` returns `path` invisibly.
@@ -51,7 +53,7 @@ check_report <- function(report, caller) {
   }
 }
 
-# Each item with its label ("Figure 2", "Tabelle 1") and caption, in the plot's own locale.
+# Each item with its label ("Figure 2", "Tabelle 1") in the plot's own locale, and the caption given.
 report_numbered <- function(report) {
   counts <- c(figure = 0, table = 0)
   lapply(report$items, function(item) {
@@ -59,7 +61,7 @@ report_numbered <- function(report) {
     counts[[kind]] <<- counts[[kind]] + 1
     locale <- item$plot@meta$hairline_settings$locale
     list(plot = item$plot, kind = kind, label = paste(word(kind, locale), counts[[kind]]),
-         caption = item$caption %||% item$plot@labels$title %||% "")
+         caption = if (length(item$caption) && nzchar(item$caption)) item$caption)
   })
 }
 
@@ -78,12 +80,23 @@ report_image <- function(plot, dpi) {
   jsonlite::base64_enc(readBin(path, "raw", file.info(path)$size))
 }
 
+# The image's alt text: its number and the plot's own description, on one line and with square brackets escaped,
+# since they would end it. As Python's markdown_alt().
+markdown_alt <- function(plot, label) {
+  text <- trimws(gsub("[[:space:]]+", " ", paste0(label, ". ", figure_alt(plot))))
+  gsub("([][\\\\])", "\\\\\\1", text)
+}
+
+# The figure's width in percent of the report's column, which is as wide as the `double` size: so the text of every
+# figure is equally large, whatever its size. As Python's width_share().
+width_share <- function(width_mm) round(min(width_mm / hl_tokens()$sizes$double$width_mm, 1) * 100, 1)
+
 report_markdown <- function(report) {
   lines <- if (!is.null(report$title)) c(paste("#", report$title), "") else character()
   for (item in report_numbered(report)) {
-    lines <- c(lines, sprintf("![%s](data:image/png;base64,%s)", html_escaped(item$label),
+    lines <- c(lines, sprintf("![%s](data:image/png;base64,%s)", markdown_alt(item$plot, item$label),
                               gsub("\n", "", report_image(item$plot, report$dpi))), "",
-               sprintf("**%s.** %s", item$label, item$caption), "")
+               paste(c(sprintf("**%s.**", item$label), item$caption), collapse = " "), "")
   }
   paste(lines, collapse = "\n")
 }
@@ -93,8 +106,9 @@ report_figure <- function(plot, download = TRUE) {
   size <- plot_size(plot)
   sized <- plot_for_size(plot, size)
   size_mm <- fitted_size_mm(sized, figure_size_mm(size, NULL, sized@meta$hairline_height_mm))
-  interactive_figure(sized, size, size_mm, saved_settings(sized, size)$neutral$surface, assets = FALSE,
-                     download = download)
+  drawn <- interactive_figure(sized, size, size_mm, saved_settings(sized, size)$neutral$surface, assets = FALSE,
+                              download = download)
+  c(drawn, list(share = width_share(size_mm[[1]])))
 }
 
 # Tables as real <table>s; figures interactive, sharing one copy of the fonts, styles and scripts.
@@ -102,13 +116,17 @@ report_html <- function(report, download = TRUE) {
   parts <- if (!is.null(report$title)) sprintf("<h1>%s</h1>", html_escaped(report$title)) else character()
   figures <- list()
   for (item in report_numbered(report)) {
-    caption <- sprintf("<figcaption><b>%s.</b> %s</figcaption>", html_escaped(item$label), html_escaped(item$caption))
+    said <- item$caption %||% if (item$kind == "table") item$plot@labels$title
+    caption <- sprintf("<figcaption><b>%s.</b>%s</figcaption>", html_escaped(item$label),
+                       if (is.null(said)) "" else paste0(" ", html_escaped(said)))
     if (item$kind == "table") {
-      parts <- c(parts, sprintf('<section class="hl-item">%s%s</section>', caption, table_html(item$plot)))
+      parts <- c(parts, sprintf('<section class="hl-item">%s%s</section>', caption,
+                                table_html(item$plot, titled = !is.null(item$caption))))
     } else {
       figure <- report_figure(item$plot, download)
       figures[[length(figures) + 1]] <- figure
-      parts <- c(parts, sprintf('<figure class="hl-item">%s%s</figure>', figure$html, caption))
+      parts <- c(parts, sprintf('<figure class="hl-item" style="max-width:%s%%">%s%s</figure>',
+                                css_number(figure$share), figure$html, caption))
     }
   }
   assets <- if (length(figures)) {
@@ -122,7 +140,8 @@ report_html <- function(report, download = TRUE) {
          html_escaped(report$title %||% word("title_report", locale)),
          "</title><style>body{margin:0 auto;max-width:760px;padding:24px;font-family:sans-serif}",
          ".hl-item{margin:0 0 32px}figcaption{font-size:0.9em;margin-top:6px}@media(max-width:",
-         hl_tokens()$phone$below_px, "px){body{padding:12px 4px}h1,.hl-item>figcaption{margin-left:22px}}</style>",
+         hl_tokens()$phone$below_px, "px){body{padding:12px 4px}.hl-item{max-width:none!important}",
+         "h1,.hl-item>figcaption{margin-left:22px}}</style>",
          assets, "</head><body>",
          paste(parts, collapse = ""), "</body></html>\n")
 }

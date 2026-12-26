@@ -15,6 +15,7 @@ from hairline.charts.heatmap_geometry import heatmap_scene
 from hairline.charts.surface_geometry import pair_layout, scene_shapes, surface_scene
 from hairline.drawing import fit_height
 from hairline.figure import HairlineFigure, figure
+from hairline.layout.axes_style import decimals_for
 from hairline.settings import current_settings
 from hairline.ticks import nice_breaks
 from hairline.tokens import load_tokens
@@ -33,7 +34,7 @@ def check_cells(grid: np.ndarray, z: str) -> None:
 def cube_ticks(values: np.ndarray, locale: str) -> list[dict]:
     """Round values within the axis's range, placed on the cube's -1 to 1."""
     low, high = float(values[0]), float(values[-1])
-    return inner_ticks(low, high, locale, lambda tick: 2 * (tick - low) / (high - low) - 1)
+    return inner_ticks(values, locale, lambda tick: 2 * (tick - low) / (high - low) - 1)
 
 
 def checked_view(elevation: float | None, azimuth: float | None) -> dict:
@@ -50,8 +51,9 @@ def height_ticks(breaks: list[float], limits: tuple[float, float], height: float
                  locale: str) -> list[dict]:
     """The value axis's breaks within its limits, placed on the cube's height (centred on zero)."""
     low, high = limits
+    digits = decimals_for((breaks[1] - breaks[0]) * (100 if percent else 1)) if len(breaks) > 1 else None
     return [{"at": height * ((tick - low) / (high - low) - 0.5), "text": text}
-            for tick, text in zip(breaks, value_texts(breaks, percent, locale), strict=True)]
+            for tick, text in zip(breaks, value_texts(breaks, percent, locale, digits), strict=True)]
 
 
 def surface_spec(data: pd.DataFrame, x: str, y: str, z: str, *, titles: dict[str, str], colors: str | None = None,
@@ -99,7 +101,14 @@ def surface(data: pd.DataFrame, x: str, y: str, z: str, *, title: str | None = N
     ramp `colors` and keyed in the legend row; `gradient` blends each cell's colour along the ramp instead, and the
     key shows the ramp at each tick. `percent` reads `z` as shares. `heatmap` draws the values as a heatmap beside
     the surface, in the same colours (the double size by default): the surface shows the shape, the heatmap the
-    values. Turnable in the HTML export, where pointing at either marks the same grid point in both."""
+    values. Turnable in the HTML export, where pointing at either marks the same grid point in both.
+
+    Example::
+
+        doses = pd.DataFrame([(dose, hour, dose * 0.8 ** hour) for dose in (1, 2, 3, 4) for hour in range(6)],
+                             columns=["dose", "hour", "level"])
+        hl.surface(doses, "dose", "hour", "level")
+    """
     titles = {"x": x_title or humanise(x), "y": y_title or humanise(y), "z": z_title or humanise(z)}
     spec = surface_spec(data, x, y, z, titles=titles, colors=colors, percent=percent, gradient=gradient,
                         heatmap=heatmap, view=checked_view(elevation, azimuth))

@@ -95,12 +95,26 @@ clip_limits <- function(values, clip, chart) {
   c(-Inf, density_quantiles(values, clip))
 }
 
-# "3 values above 2,400 not drawn; the statistics use every value." in the locale; NULL when none is hidden.
-clip_caption <- function(values, limits, clip_stats, locale = NULL) {
+# A clip limit: as `given`, or, from a quantile, in the decimals of the values (one between two whole numbers, so 9.6
+# does not read as the 10 it hides). As Python's limit_text().
+limit_text <- function(limit, values, given, percent, locale = NULL) {
+  if (!is.finite(limit)) return("")
+  scale <- if (percent) 100 else 1
+  digits <- given_places(limit * scale)
+  if (!given) {
+    most <- max(auto_digits(values * scale, percent), if (is_whole(values * scale)) 1)
+    digits <- min(most, given_places(limit * scale, most))
+  }
+  if (percent) hl_format_percent(limit, digits, locale) else hl_format_number(snap_noise(limit), digits, locale)
+}
+
+# "3 values above 2,400 not drawn; the statistics use every value." in the locale; NULL when none is hidden. `values`
+# are those of the groups drawn, `clip` the reader's argument: a quantile, or the two limits themselves.
+clip_caption <- function(values, limits, clip, clip_stats, locale = NULL, percent = FALSE) {
   hidden <- sum(values < limits[1] | values > limits[2])
-  if (!hidden) return(NULL)
-  digits <- auto_digits(values)
-  shown <- vapply(limits, hl_format_number, character(1), digits = digits, locale = locale)
+  if (is.null(clip) || !hidden) return(NULL)
+  shown <- vapply(limits, limit_text, character(1), values = values, given = length(clip) == 2, percent = percent,
+                  locale = locale)
   where <- if (all(is.finite(limits))) word("outside", locale, low = shown[1], high = shown[2]) else
     if (is.finite(limits[2])) word("above", locale, limit = shown[2]) else word("below", locale, limit = shown[1])
   stats <- word(if (clip_stats) "stats_drawn" else "stats_every", locale)

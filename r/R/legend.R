@@ -33,13 +33,53 @@ titled_legend <- function(items, title) {
   c(list(list(kind = "title", colour = NA, label = as.character(title))), items)
 }
 
+# What a user set about the legend with ggplot2's own calls: its title (labs(fill = ), or a scale's name) and the
+# colours whose keys are hidden (theme(legend.position = "none"), guides(fill = "none")).
+given_legend <- function(plot) {
+  aesthetics <- c("fill", "colour")
+  names <- lapply(plot@scales$scales, function(scale) if (any(aesthetics %in% scale$aesthetics)) scale$name)
+  titles <- Filter(function(title) is.character(title) && length(title) == 1 && nzchar(title),
+                   c(unclass(plot@labels)[aesthetics], names))
+  guides <- plot@guides$guides
+  hidden <- if (identical(plot@theme$legend.position, "none")) aesthetics else {
+    Filter(function(name) identical(guides[[name]], "none") || inherits(guides[[name]], "GuideNone"), aesthetics)
+  }
+  list(title = if (length(titles)) titles[[1]], hidden = hidden, none = identical(plot@theme$legend.position, "none"))
+}
+
+# The frame sets every text in hairline's type scale; a size given in theme() has no effect there, which it says once.
+theme_texts <- c("axis.text", "axis.text.x", "axis.text.y", "axis.title", "axis.title.x", "axis.title.y",
+                 "legend.text", "plot.title", "plot.subtitle", "plot.caption", "strip.text")
+
+theme_sizes <- function(theme) {
+  sizes <- lapply(theme_texts, function(name) {
+    element <- theme[[name]]
+    if (S7::S7_inherits(element, ggplot2::element_text)) element@size
+  })
+  stats::setNames(sizes, theme_texts)
+}
+
+warn_theme_sizes <- function(plot) {
+  own <- plot@meta$hairline_theme_sizes
+  if (is.null(own) || isTRUE(hairline_state$theme_sizes_told)) return(invisible())
+  given <- theme_sizes(plot@theme)
+  changed <- Filter(function(name) !identical(given[[name]], own[[name]]), theme_texts)
+  if (!length(changed)) return(invisible())
+  hairline_state$theme_sizes_told <- TRUE
+  warning(sprintf(paste("hairline: the size given for %s in theme() has no effect: the frame sets every text in one",
+                        "type",
+                        "scale. Use hl_use(base_size = ) for all sizes or hl_use(sizes = ) for one"), changed[1]),
+          call. = FALSE)
+}
+
 legend_items <- function(built) {
   items <- list()
   seen <- character()
+  hidden <- built@plot@meta$hairline_given_legend$hidden
   for (scale in built@plot@scales$scales) {
     aesthetic <- intersect(scale$aesthetics, c("colour", "fill"))[1]
     # A scale drawn without a guide (one series, nothing to tell apart) has no legend entry.
-    if (identical(scale$guide, "none") || inherits(scale$guide, "GuideNone")) next
+    if (identical(scale$guide, "none") || inherits(scale$guide, "GuideNone") || aesthetic %in% hidden) next
     if (is.na(aesthetic) || !scale$is_discrete()) {
       warn_unsupported_legend(scale)
       next
@@ -82,7 +122,8 @@ legend_item_width <- function(item, style, base, spacing) {
 }
 
 # Items left to right, a new row when the next would cross `right`. The `key` (a binned colour key) follows the
-# items, from the same left edge as every legend, and moves to a new row as a whole when it does not fit beside them.
+# items, from the same left edge as every legend, and moves to a new row as a whole when it does not fit beside them;
+# only a key wider than a whole row is broken.
 pack_legend <- function(items, left, right, style, base, spacing, key = list()) {
   row <- 0
   cursor <- left
@@ -104,6 +145,10 @@ pack_legend <- function(items, left, right, style, base, spacing, key = list()) 
     cursor <- left
   }
   for (index in seq_along(key)) {
+    if (key_width > right - left && cursor > left && cursor + widths[index] > right) {
+      row <- row + 1
+      cursor <- left
+    }
     placed[[length(placed) + 1]] <- c(key[[index]], list(row = row, x = cursor, right = cursor + widths[index]))
     cursor <- cursor + widths[index] + gap
   }
@@ -227,13 +272,20 @@ hl_legend <- function(items) {
 add_hairline_legend <- function(object, plot, ...) {
   if (!S7::S7_inherits(plot, hairline_plot)) plot <- hairline_plot(plot)
   plot@meta$hairline_legend <- object@items
+  # Items given after theme(legend.position = "none"), which hid ggplot2's own legend, are meant to show.
+  if (length(object@items) && identical(plot@theme$legend.position, "none")) {
+    plot <- plot + ggplot2::theme(legend.position = "top")
+  }
   plot
 }
 
 # The chart's own items (given with hl_legend(), or collected from the layers), then the reference lines it does not
-# already name: those join the row whether or not the chart sets one. As Python's legend_row().
+# already name: those join the row whether or not the chart sets one. As Python's legend_row(). A legend the user hid
+# with ggplot2's own calls stays hidden.
 legend_row <- function(built) {
-  own <- built@plot@meta$hairline_legend %||% legend_items(built)
+  given <- built@plot@meta$hairline_given_legend
+  if (isTRUE(given$none)) return(list())
+  own <- if (length(given$hidden)) legend_items(built) else built@plot@meta$hairline_legend %||% legend_items(built)
   named <- vapply(own, `[[`, character(1), "label")
   c(own, Filter(function(item) !item$label %in% named, reference_legend_items(built)))
 }

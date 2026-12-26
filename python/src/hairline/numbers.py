@@ -32,6 +32,9 @@ ROUNDING_TOLERANCE = 1e-9
 SNAP_DIGITS = 10
 SNAP_SIGNIFICANT = 6
 SIGNIFICANT = 15
+# Float noise of a computed whole number, as a share of it (0.35 * 60 is 20.999999999999996).
+GIVEN_DIGITS = 3
+WHOLE_NOISE = 1e-12
 MISSING = "–"
 
 
@@ -99,6 +102,27 @@ def format_percent(share: float, digits: int = 1, locale: str | None = None) -> 
     return format_number(share * 100, digits, locale) + symbols["percent_space"] + "%"
 
 
+def share_text(share: float, locale: str | None = None) -> str:
+    """A part of a whole in whole percent: '63%', '<1%' for a part that would round to nothing and '>99%' for one
+    that would round to all of it."""
+    share = snap_noise(share)
+    whole = 0 if math.isnan(share) else math.floor(share * 100 + 0.5)
+    if 0 < share < 1 and whole in (0, 100):
+        return ("<" if whole == 0 else ">") + format_percent(0.01 if whole == 0 else 0.99, 0, locale)
+    return format_percent(share, 0, locale)
+
+
+def part_text(share: float, digits: int, locale: str | None = None) -> str:
+    """A share with `digits` decimals that never reads as nothing or all where it is neither: '<1%' and '>99%' in
+    whole percent, else with the decimals that show it (0.04%, 99.97%)."""
+    if not digits:
+        return share_text(share, locale)
+    share = snap_noise(share)
+    for size in (share * 100, (1 - share) * 100 if 0 < share < 1 else 0.0):
+        digits = places_showing(size, digits)
+    return format_percent(share, digits, locale)
+
+
 def format_interval(estimate: float, low: float, high: float, digits: int = 2, locale: str | None = None) -> str:
     """Format an estimate with its interval: '0.58 [0.41; 0.82]'."""
     parts = [format_number(value, digits, locale) for value in (estimate, low, high)]
@@ -132,9 +156,28 @@ def format_p(value: float, locale: str | None = None) -> str:
 
 
 def is_whole(values) -> bool:
+    """Whether every value is a whole number, or one but for the float noise of the arithmetic behind it."""
     import numpy as np
     array = np.asarray(values, dtype=float)
-    return bool(len(array)) and bool(np.all(array == np.round(array)))
+    noise = np.minimum(10.0 ** -SNAP_DIGITS, np.abs(array) * WHOLE_NOISE)
+    return bool(len(array)) and bool(np.all(np.abs(array - np.round(array)) <= noise))
+
+
+def takes_halves(values, coarse: bool = False) -> bool:
+    """Whether a mean of the values, and a median between two of them, keep one more decimal: those of whole numbers.
+    Of whole percentages (`coarse`) only below 10%, where other percentages have a decimal too."""
+    import numpy as np
+    array = np.asarray(values, dtype=float)
+    array = array[np.isfinite(array)]
+    if not is_whole(array):
+        return False
+    return not coarse or 0 < float(np.median(np.abs(array))) < load_tokens()["study"]["digit_steps"][0]["min"]
+
+
+def settled(total: float, size: float) -> float:
+    """A sum without float noise: zero where its parts cancel but for the noise of adding them. `size` is the sum of
+    the parts' magnitudes."""
+    return 0.0 if abs(total) <= WHOLE_NOISE * size else snap_noise(total)
 
 
 def places_for(size: float) -> int:
@@ -159,6 +202,21 @@ def significant_places(value: float, least: int = 2) -> int:
     return capped_places(max(least, places_for(abs(value)) + 1), abs(value))
 
 
+def places_showing(value: float, digits: int) -> int:
+    """`digits`, or the decimals that show a value which would read as zero with them."""
+    return places_for(abs(value)) if 0 < abs(value) < 0.5 * 10.0 ** -digits else digits
+
+
+def given_places(value: float, most: int = GIVEN_DIGITS) -> int:
+    """The fewest decimals that write a number as it was given (12.5, 25, 0.125), up to `most`; a smaller one keeps two
+    significant digits."""
+    value = snap_noise(value)
+    if not value or not math.isfinite(value):
+        return 0
+    most = max(most, places_for(abs(value)) + 1)
+    return next((places for places in range(most) if math.isclose(round(value, places), value, rel_tol=1e-9)), most)
+
+
 def capped_places(places: int, magnitude: float) -> int:
     """`places` up to study.max_digits, unless the magnitude (above zero) needs that many to show at all: then two
     significant digits of it, so values near 1e-9 read 0.0000000012, not 0.000000."""
@@ -168,16 +226,18 @@ def capped_places(places: int, magnitude: float) -> int:
     return min(places, most)
 
 
-def auto_digits(values) -> int:
+def auto_digits(values, coarse: bool = False) -> int:
     """Decimals for values and their quantiles: none for whole numbers (counts, scores), otherwise by the median
-    magnitude: none from 10, one from 1, two below (tokens study.digit_steps). More where the interquartile range
-    (or, without one, the magnitude) would round away, so 1000.2 ± 0.1 and 0.0004 keep their digits, up to
-    study.max_digits; values too small to show within it keep two significant digits. Means take one more for whole
-    data."""
+    magnitude: none from 10, one from 1, two below (tokens study.digit_steps). Values that lie close together, their
+    interquartile range below 10 (study.close_spread), keep one: haemoglobin reads 12.7 and 13.3, not 13 twice, while
+    ages in years stay whole. More where the interquartile range (or, without one, the magnitude) would round away, so
+    1000.2 ± 0.1 and 0.0004 keep their digits, up to study.max_digits; values too small to show within it keep two
+    significant digits. Percentages (from 0 to 100) and computed distances, `coarse`, stay whole from 10 unless they
+    would round away. Means take one more for whole data."""
     import numpy as np
     array = np.asarray(values, dtype=float)
     array = array[np.isfinite(array)]
-    if is_whole(array) or not len(array):
+    if not len(array) or is_whole(array):
         return 0
     magnitude = float(np.median(np.abs(array)))
     rules = load_tokens()["study"]
@@ -185,6 +245,8 @@ def auto_digits(values) -> int:
     digits = next((step["digits"] for step in steps if magnitude >= step["min"]), steps[-1]["digits"])
     low, high = np.quantile(array, [0.25, 0.75])
     spread = float(high - low) or float(array.max() - array.min())
+    if spread < rules["close_spread"] * (1 - ROUNDING_TOLERANCE) and not coarse:
+        digits = max(digits, rules["close_digits"])
     for size in (spread, magnitude):
         if size > 0:
             digits = max(digits, places_for(size))

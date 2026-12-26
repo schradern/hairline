@@ -156,7 +156,7 @@ def test_a_quantile_clip_takes_the_limit_from_every_value():
     data = pd.DataFrame({"group": ["a"] * 100, "value": list(range(100))})
     result = spread_spec(data, "group", "value", clip=0.95)
     assert result["rows"][0]["high"] == 94.0
-    assert result["notes"] == ["5 values above 94 not drawn; the statistics use every value."]
+    assert result["notes"] == ["5 values above 94.1 not drawn; the statistics use every value."]
 
 
 def test_a_median_between_two_large_levels_is_warned_about_and_levels_show_them():

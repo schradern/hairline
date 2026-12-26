@@ -62,7 +62,7 @@ falls between two large levels is warned about.}
 
 \item{percent}{Values are shares (0-1), shown as percentages.}
 
-\item{digits}{Decimals; default by magnitude (none for whole numbers).}
+\item{digits}{Decimals of the numbers; by default the values' size and spread decide (none for whole numbers).}
 
 \item{zero}{Include zero on the axis.}
 
@@ -125,8 +125,8 @@ line; one labelled reference at most.}
 \item{columns}{Other measures of each group written beside its numbers, not drawn: a column name, several, or
 \code{c(column = "label")}. Then every number column beside the plot is named once under its values, on the axis
 title's line, and the rows hold values alone. Each shows the centre and
-interval named in \code{stats} (\code{stats = c("mean", "iqr")} gives "61.4 (53-73)"; the median alone without them),
-and the caption says which.}
+interval named in \code{stats} (\code{stats = c("mean", "iqr")} gives "61.4 (53-73)"; the median alone without them) in
+its own decimals (\code{digits} sets those of the drawn measure), and the caption says which.}
 }
 \value{
 A ggplot with the hairline frame.

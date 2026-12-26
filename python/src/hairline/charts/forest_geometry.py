@@ -40,23 +40,36 @@ def x_scale(axis: dict, ratio: bool, left: float, right: float):
     return lambda value: left + (transform(value) - low) / (high - low) * (right - left)
 
 
+def labels_fit(axis: dict, ratio: bool, plot: tuple[float, float], measure: Measure, style: dict) -> bool:
+    """Whether the axis's labels, each centred on its break, keep `ticks.label_rows_gap` apart on the plot's width."""
+    gap, scale = load_tokens()["ticks"]["label_rows_gap"] * style["sizes"]["label"], x_scale(axis, ratio, *plot)
+    spans = [(scale(value) - measure(label, "label") / 2, scale(value) + measure(label, "label") / 2)
+             for value, label in zip(axis["breaks"], axis["labels"], strict=True)]
+    return all(second[0] - first[1] >= gap for first, second in zip(spans, spans[1:], strict=False))
+
+
+def every_power(axis: dict, step: int) -> dict:
+    """The axis over its own range with every `step`-th power of ten labelled, counted from 1."""
+    kept = [(value, label) for value, label in zip(axis["breaks"], axis["labels"], strict=True)
+            if math.isclose(math.log10(value), round(math.log10(value)), abs_tol=1e-9)
+            and round(math.log10(value)) % step == 0]
+    return {**axis, "breaks": [value for value, _ in kept], "labels": [label for _, label in kept]}
+
+
 def fitted_axis(axis: dict, ratio: bool, plot: tuple[float, float], measure: Measure, style: dict) -> dict:
-    """The axis with the most ticks, from its own target down to `ticks.min`, whose labels (each centred on its
-    break) keep `ticks.label_rows_gap` apart on the plot's width, as the axes charts thin theirs; the fewest when
-    none does. An axis without `rebuild` is kept."""
+    """The axis with the most ticks, from its own target down to `ticks.min`, whose labels fit on the plot's width, as
+    the axes charts thin theirs. Where none does, a ratio axis over many powers of ten labels every second, third, …
+    of them; any other keeps the fewest. An axis without `rebuild` is kept."""
     if "rebuild" not in axis:
         return axis
-    rules = load_tokens()["ticks"]
-    gap = rules["label_rows_gap"] * style["sizes"]["label"]
     candidate = axis
-    for target in range(axis["target"], rules["min"] - 1, -1):
+    for target in range(axis["target"], load_tokens()["ticks"]["min"] - 1, -1):
         candidate = axis if target == axis["target"] else axis["rebuild"](target)
-        scale = x_scale(candidate, ratio, *plot)
-        spans = [(scale(value) - measure(label, "label") / 2, scale(value) + measure(label, "label") / 2)
-                 for value, label in zip(candidate["breaks"], candidate["labels"], strict=True)]
-        if all(second[0] - first[1] >= gap for first, second in zip(spans, spans[1:], strict=False)):
+        if labels_fit(candidate, ratio, plot, measure, style):
             return candidate
-    return candidate
+    thinned = [every_power(candidate, step) for step in range(2, len(candidate["breaks"]))] if ratio else []
+    fitting = (one for one in thinned if len(one["breaks"]) > 1 and labels_fit(one, ratio, plot, measure, style))
+    return next(fitting, candidate)
 
 
 def column_widths(spec: dict, measure: Measure) -> tuple[float, list[float], float, float]:

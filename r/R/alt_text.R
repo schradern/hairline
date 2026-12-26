@@ -3,7 +3,8 @@
 # figure_alt() puts it after the title and subtitle, so every file, the HTML figure and the host manifest carry it.
 # Mirrors the Python package's alt_text.py: the same words, numbers and order in both packages.
 
-# Values equal to this many decimals are a tie: shares divided in Python and R may differ in their last bits.
+# Lengths, distances and counts equal to this many decimals are a tie: divided in Python and R they may differ in their
+# last bits. Values of the data, which may be tiny, tie by snap_noise().
 alt_tie_digits <- 9
 
 # Names joined by commas, at most `alt_text.max_names` of them and how many more.
@@ -31,7 +32,7 @@ alt_extremes <- function(names, values, texts, words = alt_value_words, ...) {
   known <- is.finite(values)
   names <- names[known]
   texts <- texts[known]
-  values <- round(values[known], alt_tie_digits)
+  values <- snap_noise(values[known])
   if (!length(values)) return("")
   if (length(values) == 1) return(word(words[2], name = names, value = texts, ...))
   high <- max(values)
@@ -56,7 +57,7 @@ alt_grid_extremes <- function(grid, tips, titles) {
     list(at = word("grid_point", x_title = titles$x, x = tips$x[[column]], y_title = titles$y, y = tips$y[[row]]),
          text = tips$z[[row]][[column]])
   }
-  if (round(high, alt_tie_digits) == round(low, alt_tie_digits)) {
+  if (snap_noise(high) == snap_noise(low)) {
     return(word("all_same", value = point(grid[known][1])$text))
   }
   highest <- point(high)

@@ -22,7 +22,8 @@ spread_column_measures <- function(stats) {
   list(centre = if (is.na(centre)) "median" else centre, interval = if (is.na(interval)) NULL else interval)
 }
 
-# Each column's formatters, from all its values, so every row of a column has the same decimals.
+# Each column's formatters, from all its values, so every row of a column has the same decimals. The chart's `digits`
+# are the drawn measure's: an age beside a creatinine with two decimals keeps its own.
 spread_column_numbers <- function(data, columns) {
   lapply(stats::setNames(names(columns), names(columns)), function(column) {
     values <- as.numeric(data[[column]])
@@ -32,12 +33,13 @@ spread_column_numbers <- function(data, columns) {
 
 # A (label, value) pair per column for group `name`: 'Age', '61.4 (53-73)'; a dash without values.
 spread_column_pairs <- function(data, group, name, columns, measures, numbers) {
+  shares <- vapply(names(columns), function(column) are_shares(data[[column]]), logical(1))
   rows <- !is.na(data[[group]]) & as.character(data[[group]]) == name
   lapply(names(columns), function(column) {
     values <- as.numeric(data[[column]][rows])
     values <- values[!is.na(values)]
     if (!length(values)) return(c(columns[[column]], missing_text))
-    found <- summary_values(values, FALSE)
+    found <- summary_values(values, FALSE, shares[[column]])
     text <- stat_text(measures$centre, found, numbers[[column]], values)
     if (!is.null(measures$interval)) {
       text <- paste0(text, " (", stat_text(measures$interval, found, numbers[[column]], values), ")")

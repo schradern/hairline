@@ -4,6 +4,8 @@ can tell apart, negatively worded items recoded, sections as blocks, and median 
 
 from __future__ import annotations
 
+import math
+import warnings
 from collections.abc import Mapping, Sequence
 
 import numpy as np
@@ -16,8 +18,10 @@ from hairline.charts.common import (
     check_numeric,
     check_present,
     coarse_groups,
+    distinct,
     humanise,
     joined,
+    missing_notes,
     ordered_names,
     titled,
     with_caption,
@@ -43,9 +47,13 @@ DASH = "–"
 
 
 def scale_levels(values: np.ndarray, levels: Sequence[float] | None) -> list[float]:
-    """The scale's levels, given or found in the data; a rating off the scale is refused."""
+    """The scale's levels: as given, where a rating off the scale is refused, or from the lowest to the highest
+    rating found, whole numbers without gaps (a level nobody chose is still on the scale)."""
     found = sorted({float(value) for value in values})
     if levels is None:
+        if found and all(level.is_integer() for level in found):
+            found = [float(level) for level in range(int(found[0]), int(found[-1]) + 1)]
+        warn_found_scale(found)
         return found
     scale = sorted(float(level) for level in levels)
     off = [value for value in found if value not in scale]
@@ -53,6 +61,15 @@ def scale_levels(values: np.ndarray, levels: Sequence[float] | None) -> list[flo
         raise ValueError(f"hairline: likert: rating {level_number(off[0])} is not a level of the scale "
                          f"({level_number(scale[0])} to {level_number(scale[-1])})")
     return scale
+
+
+def warn_found_scale(found: list[float]) -> None:
+    """The answers do not show an end of the scale nobody chose, and that end moves the middle and the recoding of
+    reversed items, so the scale taken from them is said aloud."""
+    if len(found) > 1:
+        warnings.warn(f"hairline: likert: the scale is read from the answers, {level_number(found[0])} to "
+                      f"{level_number(found[-1])}. If it goes further, the middle and the reversed items are wrong; "
+                      f"give every level, e.g. levels=range(1, 6)", stacklevel=5)
 
 
 def sides(levels: list[float], split: float | None) -> tuple[list[float], list[float], list[float]]:
@@ -143,6 +160,9 @@ def item_rows(data: pd.DataFrame, item: str, rating: str, names: list[str], scal
         if not len(values):
             continue
         shares = [float(np.isin(values, entry["levels"]).mean()) * 100 for entry in scale["bins"]]
+        if not math.isclose(sum(shares), 100):
+            raise ValueError(f"hairline: likert: reversing '{name}' gives ratings that are not levels of the scale; "
+                             f"give every level (levels=)")
         label = f"{name} ({word('reversed')})" if name in reverse else name
         rows.append({"name": label, "item": name, "section": scale["sections"].get(name), "n": len(values),
                      "shares": shares, "pairs": stat_pairs(values, scale["stats"])})
@@ -218,10 +238,11 @@ def likert(data: pd.DataFrame, item: str, rating: str, *, levels: Sequence[float
            subtitle: str | None = None, caption: str | None = None, size: str = "double", min_n: int | None = None,
            x_title: str | None = None, facet: str | None = None, show_n: bool = True) -> HairlineFigure:
     """Ratings per item (one row per answer), as diverging bars: the share of each bin stacked away from the split
-    between the low and the high half of the scale, a middle level centred on it. `levels` is the scale (by default the
-    ratings found), `split` where it divides (by default its middle). `bins` names ranges of levels ({"1–2": (1, 2),
-    "3–5": (3, 5), ...}); by default each side keeps its levels up to `likert.levels_per_side`, else two bins, so a
-    ten-point scale reads 1–2, 3–5 | 6–8, 9–10. `reverse` names negatively worded items, recoded (low becomes high) and
+    between the low and the high half of the scale, a middle level centred on it. `levels` is every level of the
+    scale; without it the scale runs from the lowest to the highest rating found, with a warning naming it. `split` is
+    where it divides (by default its middle). `bins` names ranges of levels ({"1–2": (1, 2), "3–5": (3, 5), ...}); by
+    default each side keeps its levels up to `likert.levels_per_side`, else two bins, so a ten-point scale reads
+    1–2, 3–5 | 6–8, 9–10. `reverse` names negatively worded items, recoded (low becomes high) and
     marked, so colour keeps one meaning. `group` draws the items in blocks under their section's name; `sort="balance"`
     orders a block by agreement less disagreement. The median, IQR (on the data's levels) and n stand beside each row
     (`show_n=False` leaves n out); the binned key sits in the legend row. `ramp` names a diverging ramp; the high half
@@ -229,22 +250,33 @@ def likert(data: pd.DataFrame, item: str, rating: str, *, levels: Sequence[float
     `x_title` is the same as `axis_title`; `facet` draws a block of items per value of that column, under its name (as
     `group` does for sections), so the same items can be compared across blocks.
 
-    `axis_title` is the old name of `x_title`; it still works until hairline 0.7, with a warning."""
+    `axis_title` is the old name of `x_title`; it still works until hairline 0.7, with a warning.
+
+    Example::
+
+        answers = pd.DataFrame({"question": ["Teamwork"] * 5 + ["Workload"] * 5,
+                                "rating": [5, 4, 4, 3, 2, 3, 2, 1, 4, 2]})
+        hl.likert(answers, "question", "rating", levels=range(1, 6))
+    """
     x_title = deprecations.renamed("likert", "axis_title", "x_title", axis_title, x_title)
     axis_title = None
     check_columns(data, [item, rating])
     title = title or titled("by", value=humanise(rating), group=joined([item]))
     if facet is not None:
         data, item, group, order, reverse = faceted_items(data, item, facet, group, order, reverse)
-    data, small = without_small_categories(data[data[rating].notna()], item, min_n, "likert") if min_n else (data,
-                                                                                                         None)
+    rated = data[item].astype(str).isin(data.loc[data[rating].notna(), item].astype(str))
+    unrated = missing_notes([(str(name), 1, 1) for name in distinct(data.loc[~rated, item])
+                             if not order or str(name) in map(str, order)])
+    small = None
+    if min_n:
+        data, small = without_small_categories(data[data[rating].notna()], item, min_n, "likert")
     spec = likert_spec(data, item, rating, levels=levels, split=split, bins=bins, group=group, reverse=reverse,
                        order=order, sort=sort, stats=[name for name in stats if show_n or name != "n"],
                        axis_title=axis_title or x_title, ramp_name=ramp)
     if facet is not None:
         for row in spec["rows"]:
             row["name"] = row["name"].split(" · ", 1)[1]
-    result = figure(title, subtitle=subtitle, caption=with_caption(caption, small), size=size)
+    result = figure(title, subtitle=subtitle, caption=with_caption(caption, unrated, small), size=size)
     result.description = likert_description(spec, bin_label(high_levels(spec["bins"])), facet is not None,
                                             current_settings().locale)
     result.draw(0, lambda box, measure, style: likert_drawing(spec, box, measure, style))

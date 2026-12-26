@@ -30,7 +30,8 @@ hl_donut(
 
 \item{title, subtitle, caption}{Frame texts.}
 
-\item{labels}{\code{"outside"} (one ring), \code{"key"} or \code{"ring"}; \code{NULL} picks outside for one ring, key otherwise.}
+\item{labels}{\code{"outside"} (one ring), \code{"key"} or \code{"ring"}; \code{NULL} picks outside for one ring (a key where many
+small segments would tangle their leader lines), key otherwise.}
 
 \item{total}{Show the total in the centre.}
 

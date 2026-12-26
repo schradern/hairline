@@ -11,11 +11,17 @@ number_text <- "^[\u2212-]?[0-9\u202f\u00a0 .,]*[0-9]([\u202f\u00a0 ]?%)?$"
 column_texts <- function(values, digits) {
   if (is.numeric(values)) {
     places <- digits %||% auto_digits(values)
-    return(vapply(as.numeric(values), hl_format_number, character(1), digits = places))
+    if (!is.null(digits)) return(vapply(as.numeric(values), hl_format_number, character(1), digits = places))
+    return(vapply(as.numeric(values), function(value) hl_format_number(value, shown_places(value, places)), ""))
   }
   texts <- as.character(values)
   texts[is.na(values)] <- ""
   texts
+}
+
+# The column's decimals, or as many as a value needs that would round to zero: 0.0004 among 0.05 and 0.01.
+shown_places <- function(value, places) {
+  if (is.finite(value) && value != 0 && round(value, places) == 0) significant_places(value) else places
 }
 
 # Numbers, or text that is a formatted number in every row (missing cells aside).
@@ -78,7 +84,8 @@ table_spec <- function(data, digits = NULL, align = NULL, bold_rows = NULL) {
     stop("hairline: table needs a data frame with at least one column", call. = FALSE)
   }
   if (!nrow(data)) stop("hairline: table: the data has no rows to show", call. = FALSE)
-  places <- if (!is.null(names(digits))) digits else stats::setNames(rep(list(digits), ncol(data)), names(data))
+  every <- stats::setNames(rep(list(digits), ncol(data)), names(data))
+  places <- if (is.null(names(digits))) every else as.list(digits)
   columns <- lapply(names(data), function(column) column_texts(data[[column]], places[[column]]))
   list(header = names(data), rows = lapply(seq_len(nrow(data)), function(row) vapply(columns, `[`, "", row)),
        align = column_aligns(data, align), bold = bold_positions(data, as.list(bold_rows)))
@@ -157,7 +164,8 @@ table_html_style <- function(settings, rules) {
 }
 
 # The table as one self-contained <figure> with a real <table>, in hairline's font, sizes, inks and rules.
-table_html <- function(plot) {
+# `titled = FALSE` leaves out its title, where the document writes it.
+table_html <- function(plot, titled = TRUE) {
   spec <- plot@meta$hairline_tabular
   settings <- plot@meta$hairline_settings %||% hl_settings()
   rules <- hl_tokens()$table
@@ -174,8 +182,9 @@ table_html <- function(plot) {
   notes <- paste0("<p>", html_escaped(lines[nzchar(lines)]), "</p>", collapse = "")
   subtitle <- if (is.null(plot@labels$subtitle)) "" else
     sprintf('<p class="hl-subtitle">%s</p>', html_escaped(plot@labels$subtitle))
-  paste0('<figure class="hl-table"><style>', table_html_style(settings, rules), "</style><figcaption>",
-         html_escaped(plot@labels$title %||% ""), "</figcaption>", subtitle, "<table><thead><tr>", head,
+  paste0('<figure class="hl-table"><style>', table_html_style(settings, rules), "</style>",
+         if (titled) paste0("<figcaption>", html_escaped(plot@labels$title %||% ""), "</figcaption>"), subtitle,
+         "<table><thead><tr>", head,
          "</tr></thead><tbody>", body, '</tbody></table><div class="hl-notes">', if (length(lines)) notes else "",
          "</div></figure>")
 }

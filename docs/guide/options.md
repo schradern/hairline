@@ -40,7 +40,8 @@ A surface's and a heatmap's `z_title` names the colour key (and the surface's he
 | `x_title`, `y_title` | Axis titles: under the plot on the right, above the plot on the left. |
 | `reference` | Dashed lines on the value axis: a value, several, or labelled ones, `{"Target": 0.9}` (`c(Target = 0.9)` in R). Labels sit at the line's end, or above the rows on charts drawn as rows. |
 | `reference_legend` | The labelled reference's name in the legend row, as a dashed entry, instead of at its line: `reference={"Target": 0.9}, reference_legend=True`. One labelled reference at most, since two dashed entries look alike. |
-| `percent` | Shares (0 to 1) drawn and labelled as percent. |
+| `percent` | Shares (0 to 1) drawn and labelled as percent; references are shares too (0.10 is 10%). A warning says when the data look like percentages already. |
+| `digits` | Decimals of the key numbers, tooltips included, on dot plot, spread, raincloud, ridgeline and time series. Without it the values decide: whole numbers stay whole, values close together keep a decimal (12.7), widely spread ones from 10 up have none (62); the mean of whole numbers takes one more. A dot plot of estimates you give, without `summary`, writes two. A study sets them once per variable: `study(..., digits={"haemoglobin": 1})`. |
 | `show_n` | Each group's n: after its name, under it on raincloud, among the key numbers on Likert, in the panel header with `facet`. Where it is on by default (raincloud, Likert, the dot plot's `n=` column), `show_n=False` leaves it out. Spread and ridgeline leave it out by default and say so in a warning until hairline 0.7, from which they write it too; bars, whose labels are the counts, keep it off. |
 | `min_n` | Groups with fewer values (rows) are left out; the caption names them. |
 | `clip` | Implausible values hidden: `0.99` hides those above the 99th percentile, `(low, high)` those outside; the caption says how many, and the statistics use every value unless `clip_stats`. |
@@ -54,8 +55,8 @@ hl.scatter(patients, "SOFA score", "Lactate (mmol/l)", by="group", facet="site",
            order=["Low risk", "Medium risk", "High risk"], colors="oranges", key_title="Risk",
            reference={"Upper normal": 2})
 hl.spread(occupancy, "ward", "occupied", facet="year", highlight=["Unit B"], reference={"Planned": 10},
-          x_title="Occupied beds at 00:00")
-hl.dotplot(rates, "unit", "mortality", "low", "high", percent=True, reference={"Benchmark": 10},
+          x_title="Occupied beds at 00:00", show_n=True)
+hl.dotplot(rates, "unit", "mortality", "low", "high", percent=True, reference={"Benchmark": 0.10},
            highlight="Burns", min_n=30, n="patients")
 ```
 
@@ -64,10 +65,31 @@ hl_scatter(patients, "SOFA score", "Lactate (mmol/l)", by = "group", facet = "si
            order = c("Low risk", "Medium risk", "High risk"), colors = "oranges", key_title = "Risk",
            reference = c(`Upper normal` = 2))
 hl_spread(occupancy, "ward", "occupied", facet = "year", highlight = "Unit B", reference = c(Planned = 10),
-          x_title = "Occupied beds at 00:00")
-hl_dotplot(rates, "unit", "mortality", "low", "high", percent = TRUE, reference = c(Benchmark = 10),
+          x_title = "Occupied beds at 00:00", show_n = TRUE)
+hl_dotplot(rates, "unit", "mortality", "low", "high", percent = TRUE, reference = c(Benchmark = 0.10),
            highlight = "Burns", min_n = 30, n = "patients")
 ```
+
+## Axis limits, log axes and your own ticks
+
+Charts drawn on axes choose their range and ticks from the data. To set them yourself, use the plotting library's
+own calls on the finished figure; hairline keeps what you set and lays out the rest:
+
+```python
+figure = hl.scatter(patients, "sofa", "lactate")
+figure.ax.set_ylim(0, 10)                          # the range; .set_yscale("log") for a log axis
+figure.ax.set_xticks([0, 12, 24], ["none", "half", "all"])
+figure.save("lactate")
+```
+
+```r
+plot <- hl_scatter(patients, "sofa", "lactate") + scale_y_hairline(limits = c(0, 10))
+plot <- plot + scale_x_hairline(breaks = c(0, 12, 24), labels = c("none", "half", "all"))
+hl_save(plot, "lactate")
+```
+
+`figure.legend([])` in Python and `+ hl_legend(list())` or `+ theme(legend.position = "none")` in R leave the legend
+out.
 
 In R, `?chart_option_params` documents the shared options once; every chart's help page inherits them.
 

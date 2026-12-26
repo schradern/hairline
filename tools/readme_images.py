@@ -66,7 +66,8 @@ def branded_charts(folder: Path) -> list[Path]:
     hl.use(brand=BRAND)
     try:
         bars = hl.bars(pd.read_csv(DATA / "admissions.csv"), "diagnosis", by="sex",
-                       subtitle="Admissions to all ICUs, 2025", caption="Synthetic data.", size="double")
+                       title="Count by diagnosis and sex", subtitle="Admissions to all ICUs, 2025",
+                       caption="Synthetic data.", size="double")
         survival = hl.kaplan_meier(pd.read_csv(DATA / "trial.csv"), "months", "died", by="arm",
                                    order=["Standard care", "Early mobilisation"], title="Survival after ICU discharge",
                                    subtitle="Kaplan–Meier estimate with 95% bands", caption="Synthetic data.",

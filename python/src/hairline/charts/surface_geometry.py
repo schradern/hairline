@@ -36,7 +36,7 @@ def surface_scene(spec: dict, measure: Measure, style: dict) -> dict:
             "lines": {"axis": neutral["axis"], "grid": neutral["grid"], "axis_width": style["axis_width"],
                       "grid_width": style["grid"]},
             "gap": load_tokens()["spacing"]["y_labels_plot"] * style["base"], "align": rules["align"],
-            "seam": rules["seam_pt"],
+            "corner": rules["corner_shift"] * style["cap_height"] * size, "seam": rules["seam_pt"],
             "pair": {"share": rules["pair_share"], "gap": rules["pair_gap"] * style["base"]}}
 
 
@@ -113,14 +113,24 @@ def reach(direction: list[float], labels: list[dict], scene: dict) -> float:
 
 
 def floor_labels(scene: dict, frame: dict, project, axis: str) -> list[dict]:
-    """Tick labels and the title of the x or y axis, set off outward from the floor's centre."""
+    """Tick labels and the title of the x or y axis, set off outward from the floor's centre. A tick at the corner
+    the height axis stands on moves a little along its own edge, clear of that axis's lowest number."""
     floor, (near_x, near_y) = frame["floor"], frame["near"]
     edge = (lambda at: (at, near_y, floor)) if axis == "x" else (lambda at: (near_x, at, floor))
+    upright, own = frame["z_corner"], AXES.index(axis)
+    corner = upright[own] if upright[1 - own] == frame["near"][1 - own] else None
     middle, centre = project(edge(0.0)), project((0.0, 0.0, floor))
     direction, gap = unit([middle[0] - centre[0], middle[1] - centre[1]]), scene["gap"]
     placed, colours = placement(direction, scene), scene["text"]
-    ticks = [label(project(edge(tick["at"])), [direction[0] * gap, direction[1] * gap], tick["text"],
-                   tick["width"], colours["ticks"], "tick", placed) for tick in scene["ticks"][axis]]
+
+    def offset(at: float) -> list[float]:
+        if corner is None or abs(at - corner) > SHORT:
+            return [direction[0] * gap, direction[1] * gap]
+        meeting = project(edge(corner))
+        inward = unit([middle[0] - meeting[0], middle[1] - meeting[1]])
+        return [direction[0] * gap + inward[0] * scene["corner"], direction[1] * gap + inward[1] * scene["corner"]]
+    ticks = [label(project(edge(tick["at"])), offset(tick["at"]), tick["text"], tick["width"], colours["ticks"],
+                   "tick", placed) for tick in scene["ticks"][axis]]
     title = scene["titles"][axis]
     if not title["text"]:
         return ticks

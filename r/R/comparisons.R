@@ -4,8 +4,12 @@
 # the Wilcoxon rank-sum p, with the mean alone the difference in means and Welch's t-test.
 
 compare_adjacent <- "adjacent"
-# Pairwise differences the shift computes at most (two groups of 3,000 values); beyond, its CI is left out.
+# Pairwise differences the shift writes out at most (two groups of 3,000 values); beyond, it finds the few it needs.
 compare_max_pairs <- 9e6
+compare_halvings <- 100
+# Decimals a difference may take beyond the chart's, and beyond those to show a limit near 0 as other than 0.
+compare_most_more <- 6
+compare_more_for_zero <- 2
 
 # A group to compare against, or "adjacent"; NULL compares nothing.
 check_compare <- function(compare, names, chart) {
@@ -25,14 +29,17 @@ check_compare <- function(compare, names, chart) {
 # "means" when the chart's centre is the mean alone, "shift" (rank-based) otherwise.
 compare_method <- function(marks) if ("mean" %in% marks && !"median" %in% marks) "means" else "shift"
 
+# The sample variance, exactly 0 for equal values. As Python's variance().
+sample_variance <- function(values) if (max(values) > min(values)) stats::var(values) else 0
+
 # Difference in means (first minus second) with Welch's 95% CI and two-sided p; NaN where a group has fewer than two
 # values or neither varies. As stats::t.test().
 welch_difference <- function(first, second) {
   difference <- mean(first) - mean(second)
   undefined <- list(estimate = difference, low = NaN, high = NaN, p = NaN)
   if (length(first) < 2 || length(second) < 2) return(undefined)
-  share_x <- stats::var(first) / length(first)
-  share_y <- stats::var(second) / length(second)
+  share_x <- sample_variance(first) / length(first)
+  share_y <- sample_variance(second) / length(second)
   error <- sqrt(share_x + share_y)
   if (error == 0) return(undefined)
   freedom <- (share_x + share_y)^2 / (share_x^2 / (length(first) - 1) + share_y^2 / (length(second) - 1))
@@ -41,15 +48,47 @@ welch_difference <- function(first, second) {
        p = min(1, 2 * stats::pt(-abs(difference) / error, freedom)))
 }
 
+# The `rank`-th smallest of every pairwise difference first - second of two sorted samples, without writing them all
+# out: the interval that holds it is halved, counting the differences up to the middle, and the result is the
+# difference of two values that lies in it.
+ranked_difference <- function(first, second, rank) {
+  # The values of `second` below first - limit; the others give a difference up to the limit.
+  below <- function(limit) findInterval(first - limit, second, left.open = TRUE)
+  up_to <- function(limit) sum(as.numeric(length(second) - below(limit)))
+  low <- first[1] - second[length(second)]
+  high <- first[length(first)] - second[1]
+  if (up_to(low) >= rank) return(low)
+  for (halving in seq_len(compare_halvings)) {
+    middle <- (low + high) / 2
+    if (!(low < middle && middle < high)) break
+    if (up_to(middle) >= rank) high <- middle else low <- middle
+  }
+  nearest <- below(low)
+  found <- first[nearest > 0] - second[nearest]
+  found <- found[found > low]
+  if (length(found)) min(found) else high
+}
+
+# shift_difference() for two large samples: the middle difference and the interval's two, each found on its own.
+large_shift <- function(first, second, p) {
+  first <- sort(first)
+  second <- sort(second)
+  pairs <- as.numeric(length(first)) * length(second)
+  rank <- floor(pairs / 2 - stats::qnorm(0.975) * sqrt(pairs * (length(first) + length(second) + 1) / 12))
+  middles <- unique(c((pairs + 1) %/% 2, pairs %/% 2 + 1))
+  list(estimate = mean(vapply(middles, function(middle) ranked_difference(first, second, middle), numeric(1))),
+       low = if (rank >= 1) ranked_difference(first, second, rank) else NaN,
+       high = if (rank >= 1) ranked_difference(first, second, pairs - rank + 1) else NaN, p = p)
+}
+
 # Hodges-Lehmann shift (first minus second): the median of every pairwise difference, its distribution-free 95% CI
 # between two of those differences (Bauer 1972) and the rank-sum p. As wilcox.test(), the interval is exact for two
 # samples below 50, else from the normal approximation; samples too small for a 95% interval have none.
 shift_difference <- function(first, second) {
-  pairs <- length(first) * length(second)
+  # As doubles: the product of two large group sizes passes R's largest integer.
+  pairs <- as.numeric(length(first)) * length(second)
   p <- rank_sum_p(first, second)
-  if (pairs > compare_max_pairs) {
-    return(list(estimate = stats::median(first) - stats::median(second), low = NaN, high = NaN, p = p))
-  }
+  if (pairs > compare_max_pairs) return(large_shift(first, second, p))
   differences <- sort(as.vector(outer(first, second, "-")))
   estimate <- stats::median(differences)
   exact <- exact_applies(length(first), length(second))
@@ -69,10 +108,39 @@ p_text <- function(value) {
   sub("^= ", "", sub("^p ", "", format_p(value)))
 }
 
+# Whether an estimate (the first value) reads unlike each limit it differs from.
+told_apart <- function(values, texts) all(texts[1] != texts[-1] | values[1] == values[-1])
+
+# Whether no limit other than 0 reads as 0.
+limits_off_zero <- function(values, texts, zero) all(values[-1] == 0 | texts[-1] != zero)
+
+# An estimate and its limits as `write` writes them, or with the fewest decimals more that keep them apart and a limit
+# near 0 from reading as 0: 0.6 [0.1; 1.2], not 1 [0; 1]. Without `closer` the decimals stay.
+interval_texts <- function(values, write, closer = NULL) {
+  written <- function(writer) vapply(values, writer, character(1))
+  if (is.null(closer)) return(written(write))
+  found <- NULL
+  for (more in 0:compare_most_more) {
+    writer <- if (more) closer(more) else write
+    texts <- written(writer)
+    if (is.null(found) && told_apart(values, texts)) {
+      first <- more
+      found <- texts
+    }
+    if (is.null(found)) next
+    if (limits_off_zero(values, texts, writer(0))) return(texts)
+    if (more - first == compare_more_for_zero) return(found)
+  }
+  found %||% written(write)
+}
+
 difference_text <- function(found, numbers, method) {
-  number <- if (method == "means") numbers[[2]] else numbers[[1]]
-  if (is.na(found$low)) return(number(found$estimate))
-  sprintf("%s [%s; %s]", number(found$estimate), number(found$low), number(found$high))
+  means <- method == "means"
+  write <- if (means) numbers$mean else numbers$quantile
+  if (is.na(found$low)) return(write(found$estimate))
+  values <- snap_noise(c(found$estimate, found$low, found$high))
+  texts <- interval_texts(values, write, if (!is.null(numbers$closer)) function(more) numbers$closer(more, means))
+  sprintf("%s [%s; %s]", texts[1], texts[2], texts[3])
 }
 
 # Each group's delta and p as key-number pairs, in the groups' order: against the reference ("Reference" on its own

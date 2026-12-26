@@ -74,7 +74,7 @@ test_that("the dot plot takes order, min_n and facets", {
   rates <- data.frame(unit = rep(c("A", "B", "C"), 2), year = rep(c("2024", "2025"), each = 3),
                       rate = rep(c(0.1, 0.2, 0.3), 2), n = rep(c(50, 40, 3), 2))
   plot <- hl_dotplot(rates, "unit", "rate", n = "n", min_n = 10, facet = "year", order = c("B", "A"))
-  expect_match(plot@labels$caption, "Not shown (under 10): C, C.", fixed = TRUE)
+  expect_match(plot@labels$caption, "Not shown (under 10): 2024 · C, 2025 · C.", fixed = TRUE)
   expect_true(all(c("2024", "2025") %in% drawn_texts(plot)))
   expect_error(hl_dotplot(rates, "unit", "rate", min_n = 10), "min_n needs n =")
 })

@@ -3,8 +3,9 @@
 # place clear of everything wins, else the first clear of labels and marks. As the Python package's map_labels.py.
 
 map_directions <- list(c(1, 0), c(-1, 0), c(0, -1), c(0, 1), c(1, -1), c(1, 1), c(-1, -1), c(-1, 1))
-# A round mark's edge towards a corner direction lies at cos(45 degrees) of its radius on each axis.
-map_diagonal <- 0.7071067811865476
+# Between those, for a label no place in the eight directions keeps clear.
+map_finer_directions <- list(c(1, -0.5), c(1, 0.5), c(-1, -0.5), c(-1, 0.5), c(0.5, -1), c(0.5, 1), c(-0.5, -1),
+                             c(-0.5, 1))
 
 block_size <- function(lines, measure, style) {
   widths <- vapply(lines, function(line) measure(line$text, "label", line$weight), numeric(1))
@@ -33,7 +34,7 @@ map_reach <- function(request, direction, distance) {
 }
 
 map_mark_edge <- function(request, direction) {
-  share <- if (isTRUE(request$round) && direction[1] != 0 && direction[2] != 0) map_diagonal else 1
+  share <- if (isTRUE(request$round)) 1 / sqrt(sum(direction^2)) else 1
   request$center + direction * request$half * share
 }
 
@@ -80,15 +81,15 @@ map_crossings <- function(rect, lines) {
   count
 }
 
-map_candidates <- function(request, rules, base) {
+map_candidates <- function(request, steps, rules, base, directions = map_directions) {
   gap <- rules$label_gap * base
   step <- rules$leader_step * base
-  found <- lapply(map_directions, function(direction) {
+  found <- lapply(directions, function(direction) {
     list(point = map_reach(request, direction, gap), direction = direction, leader = NULL)
   })
-  counts <- if (isTRUE(request$leader)) seq_len(rules$leader_steps) else integer()
+  counts <- if (isTRUE(request$leader)) seq_len(steps) else integer()
   for (count in counts) {
-    for (direction in map_directions) {
+    for (direction in directions) {
       end <- map_reach(request, direction, count * step)
       found[[length(found) + 1]] <- list(point = map_reach(request, direction, count * step + gap),
                                          direction = direction, leader = rbind(map_mark_edge(request, direction), end))
@@ -99,12 +100,19 @@ map_candidates <- function(request, rules, base) {
 
 own_rect <- function(request) c(request$center - request$half, request$center + request$half)
 
+# Whether the mark `own` is the rectangle's or has its centre in it (a small circle on a large one).
+map_holds <- function(rect, own) {
+  x <- (own[1] + own[3]) / 2
+  y <- (own[2] + own[4]) / 2
+  identical(rect, own) || (rect[1] <= x && x <= rect[3] && rect[2] <= y && y <= rect[4])
+}
+
 map_is_free <- function(option, rect, context, strict) {
   if (!map_inside(rect, context$area)) return(FALSE)
   if (any(vapply(context$taken, map_overlaps, logical(1), first = rect))) return(FALSE)
   if (!is.null(option$leader)) {
     for (other in context$taken) {
-      if (!identical(other, context$own) && segment_crosses(other, option$leader[1, ], option$leader[2, ])) {
+      if (!map_holds(other, context$own) && segment_crosses(other, option$leader[1, ], option$leader[2, ])) {
         return(FALSE)
       }
     }
@@ -113,7 +121,7 @@ map_is_free <- function(option, rect, context, strict) {
 }
 
 # The first place clear of everything; else, of the places clear of labels and marks, the one crossing the fewest
-# drawn line segments (the first of equals); else the first. As in Python.
+# drawn line segments (the first of equals); NULL when every place meets a label or mark. As in Python.
 map_chosen_place <- function(options, size, context) {
   rects <- lapply(options, function(option) map_attached(option$point, option$direction, size)$rect)
   for (index in seq_along(options)) {
@@ -122,7 +130,7 @@ map_chosen_place <- function(options, size, context) {
   loose <- which(vapply(seq_along(options), function(index) {
     map_is_free(options[[index]], rects[[index]], context, FALSE)
   }, logical(1)))
-  if (length(loose) == 0) return(options[[1]])
+  if (length(loose) == 0) return(NULL)
   counts <- vapply(loose, function(index) map_crossings(rects[[index]], context$lines), numeric(1))
   options[[loose[which.min(counts)]]]
 }
@@ -134,14 +142,26 @@ map_halo_shape <- function(rect, pad, style) {
 }
 
 # Texts (and leader lines) for every request list(center, half, round, leader, lines, halo), clear of the
-# obstacles' rectangles and, where any place allows, of the drawn `lines`.
+# obstacles' rectangles and, where any place allows, of the drawn `lines`. Where no place near the mark is free the
+# leader reaches further; a label that finds none at all stays beside its mark, with a warning.
 place_labels <- function(requests, obstacles, area, measure, style, rules, lines = list()) {
   taken <- obstacles
   shapes <- list()
+  crowded <- character()
   for (request in requests) {
     size <- block_size(request$lines, measure, style)
     context <- list(area = area, taken = taken, lines = lines, own = own_rect(request), halo = isTRUE(request$halo))
-    chosen <- map_chosen_place(map_candidates(request, rules, style$base), size, context)
+    near <- map_candidates(request, rules$leader_steps, rules, style$base)
+    chosen <- map_chosen_place(near, size, context)
+    if (is.null(chosen)) {
+      far <- map_candidates(request, rules$leader_steps_far, rules, style$base,
+                            c(map_directions, map_finer_directions))
+      chosen <- map_chosen_place(far, size, context)
+    }
+    if (is.null(chosen)) {
+      chosen <- near[[1]]
+      crowded <- c(crowded, request$lines[[1]]$text)
+    }
     placed <- map_attached(chosen$point, chosen$direction, size)
     taken[[length(taken) + 1]] <- placed$rect
     if (!is.null(chosen$leader)) {
@@ -153,6 +173,12 @@ place_labels <- function(requests, obstacles, area, measure, style, rules, lines
       shapes[[length(shapes) + 1]] <- map_halo_shape(placed$rect, rules$halo_pad * style$base, style)
     }
     shapes <- c(shapes, block_texts(request$lines, placed$left, placed$top, size[1], placed$align, style))
+  }
+  # Once per map: a figure is laid out in several passes.
+  if (length(crowded) && !identical(hairline_state$crowded_labels, crowded)) {
+    hairline_state$crowded_labels <- crowded
+    warning(sprintf(paste("hairline: map: no free place for the label of %s, which overlaps another; draw the map",
+                          "larger, or label fewer places"), listed(crowded)), call. = FALSE)
   }
   shapes
 }

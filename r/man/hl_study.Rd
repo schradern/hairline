@@ -15,7 +15,8 @@ hl_study(
   types = NULL,
   order = NULL,
   unit = NULL,
-  units = NULL
+  units = NULL,
+  digits = NULL
 )
 }
 \arguments{
@@ -41,6 +42,9 @@ singular and plural pair, e.g. \code{c("mouse", "mice")}.}
 
 \item{units}{Named units of numeric columns, e.g. \code{c(age = "years", lactate = "mmol/l")}; tables, panel
 headers and texts name them.}
+
+\item{digits}{Named decimals of variables, e.g. \code{c(haemoglobin = 1)}, for every table, text and figure of the
+study; otherwise the size and spread of a variable's values decide.}
 }
 \value{
 A \code{hairline_study}.

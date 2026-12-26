@@ -13,13 +13,15 @@ as_times <- function(values, column, chart) {
     return(as.POSIXct(format(values, "%Y-%m-%d %H:%M:%OS6"), tz = "UTC", format = "%Y-%m-%d %H:%M:%OS"))
   }
   if (inherits(values, "Date")) return(as.POSIXct(format(values), tz = "UTC"))
-  parsed <- tryCatch(study_iso_dates(values, column), error = function(error) NULL)
-  if (inherits(parsed, "Date")) parsed <- as.POSIXct(format(parsed), tz = "UTC")
-  if (is.null(parsed) || sum(!is.na(parsed)) != sum(!is.na(values))) {
-    first <- values[!is.na(values)][1]
-    stop(sprintf("hairline: %s: '%s' needs dates with times (2026-03-02 07:15); got '%s'", chart, column, first),
-         call. = FALSE)
+  present <- !is.na(values)
+  read <- tryCatch(study_iso_dates(values[present], column), error = function(error) NULL)
+  if (inherits(read, "Date")) read <- as.POSIXct(format(read), tz = "UTC")
+  if (any(present) && (is.null(read) || anyNA(read))) {
+    stop(sprintf("hairline: %s: '%s' needs dates with times (2026-03-02 07:15); got '%s'", chart, column,
+                 values[present][1]), call. = FALSE)
   }
+  parsed <- rep(as.POSIXct(NA, tz = "UTC"), length(values))
+  if (any(present)) parsed[present] <- read
   parsed
 }
 
@@ -101,9 +103,22 @@ binned <- function(minutes, bin, how) {
   if (how == "peak") peaks else (peaks > 0) * 1
 }
 
+# An interval without its start or end cannot be counted: leaving it out in silence would count a patient still there as
+# absent.
+check_closed <- function(times, chart) {
+  for (column in names(times)) {
+    open <- which(is.na(times[[column]]))
+    if (length(open)) {
+      stop(sprintf(paste("hairline: %s: row %d has no '%s'; for an interval still open give the end of the",
+                         "observation, or leave the row out"), chart, open[1], column), call. = FALSE)
+    }
+  }
+}
+
 interval_rows <- function(data, start, end, chart) {
   starts <- as_times(data[[start]], start, chart)
   ends <- as_times(data[[end]], end, chart)
+  check_closed(stats::setNames(list(starts, ends), c(start, end)), chart)
   backwards <- which(ends < starts)
   if (length(backwards)) {
     stop(sprintf("hairline: %s: row %d ends before it starts (%s to %s)", chart, backwards[1],

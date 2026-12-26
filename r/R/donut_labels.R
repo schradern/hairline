@@ -54,44 +54,82 @@ leader_entries <- function(ring, cx, cy, radius, style, rules, spans = NULL) {
   })
 }
 
-# Labels beside the ring on leader lines that meet their first line; labels taller than the panel run on below it
-# (the figure grows to hold them).
-outside_labels <- function(ring, cx, cy, radius, box, measure, style, rules, spans = NULL, lines = NULL) {
+# Each label's side, lines, height `y` and leader `points`, in the segments' own order down each side; `routed` marks
+# a leader that turns beyond the ring (see leader_points()). As Python's placed_leaders().
+placed_leaders <- function(ring, cx, cy, radius, box, style, rules, spans = NULL, lines = NULL) {
   line <- line_height(style, "label")
-  reach <- radius + (rules$leader_elbow + rules$leader_run) * style$base
   entries <- leader_entries(ring, cx, cy, radius, style, rules, spans)
   lines <- lines %||% lapply(ring, `[[`, "name")
   for (index in seq_along(entries)) entries[[index]]$lines <- lines[[index]]
-  shapes <- list()
+  elbow <- radius + rules$leader_elbow * style$base
+  run <- rules$leader_run * style$base
+  placed <- list()
   for (side in c("left", "right")) {
     direction <- if (side == "left") -1 else 1
     group <- Filter(function(entry) entry$side == side, entries)
+    group <- group[order(vapply(group, function(entry) entry$knee[2], numeric(1)))]
     counts <- vapply(group, function(entry) length(entry$lines), numeric(1))
     lifts <- (counts - 1) * line / 2
     centres <- spread_blocks(vapply(group, function(entry) entry$knee[2], numeric(1)) + lifts, counts * line,
-                             box[2], box[2] + box[4])
+                             box[2], box[2] + box[4], in_order = TRUE)
     for (index in seq_along(group)) {
-      entry <- group[[index]]
-      y <- centres[index] - lifts[index]
-      end_x <- cx + direction * reach
-      turn_x <- cx + direction * (radius + rules$leader_elbow * style$base)
-      points <- leader_points(entry, y, c(cx, cy), radius, end_x, turn_x)
-      shapes[[length(shapes) + 1]] <- list(kind = "line", points = unname(points), color = style$neutral$axis,
-                                           width = style$leader_width)
-      shapes <- c(shapes, label_pair(entry$segment, end_x + direction * rules$label_gap * style$base, y, side,
-                                     measure, style, rules, entry$lines))
+      group[[index]]$y <- centres[index] - lifts[index]
+      group[[index]]$end_x <- cx + direction * (elbow + run)
+      direct <- leader_points(group[[index]], c(cx, cy), radius)
+      group[[index]]$routed <- is.null(direct)
+      group[[index]]$points <- direct
     }
+    for (turn in leader_turns(group, run)) {
+      entry <- group[[turn$index]]
+      turn_x <- cx + direction * (elbow + turn$run)
+      group[[turn$index]]$points <- rbind(entry$anchor, entry$knee, c(turn_x, entry$knee[2]), c(turn_x, entry$y),
+                                          c(entry$end_x, entry$y))
+    }
+    placed <- c(placed, group)
+  }
+  placed
+}
+
+# How far past the elbow each routed leader of a side turns: every one on a line of its own, so that neighbours
+# neither share a line nor cross. Among labels pushed down the lowest turns first, among those pushed up the highest.
+# As Python's turns().
+leader_turns <- function(group, run) {
+  routed <- which(vapply(group, function(entry) entry$routed, logical(1)))
+  down <- vapply(group[routed], function(entry) entry$y >= entry$knee[2], logical(1))
+  unlist(lapply(list(rev(routed[down]), routed[!down]), function(pushed) {
+    lapply(seq_along(pushed), function(rank) list(index = pushed[rank], run = run * (rank - 1) / length(pushed)))
+  }), recursive = FALSE)
+}
+
+# Whether more than `most_routed` labels of one side stand away from their segments, or any does beside a ring that
+# the labels have pressed to its minimum radius. As Python's tangled().
+leaders_tangled <- function(leaders, radius, style, rules) {
+  allowed <- if (radius > rules$min_radius * style$base) rules$most_routed else 0
+  routed <- vapply(leaders, function(entry) entry$routed, logical(1))
+  sides <- vapply(leaders, function(entry) entry$side, character(1))
+  max(c(0, tapply(routed, sides, sum))) > allowed
+}
+
+# Labels beside the ring on leader lines that meet their first line; labels taller than the panel run on below it
+# (the figure grows to hold them).
+outside_labels <- function(ring, cx, cy, radius, box, measure, style, rules, spans = NULL, lines = NULL) {
+  shapes <- list()
+  for (entry in placed_leaders(ring, cx, cy, radius, box, style, rules, spans, lines)) {
+    direction <- if (entry$side == "left") -1 else 1
+    shapes[[length(shapes) + 1]] <- list(kind = "line", points = unname(entry$points), color = style$neutral$axis,
+                                         width = style$leader_width)
+    shapes <- c(shapes, label_pair(entry$segment, entry$end_x + direction * rules$label_gap * style$base, entry$y,
+                                   entry$side, measure, style, rules, entry$lines))
   }
   shapes
 }
 
 # From the segment to its label's line: across to the label's height at the knee, then along it. A label pushed past
-# its segment's height (labels spread apart near the top or bottom) would draw that across the ring; such a leader
-# runs out at the knee's height and turns beyond the ring's widest point instead. As in Python.
-leader_points <- function(entry, y, centre, radius, end_x, turn_x) {
-  direct <- rbind(entry$anchor, c(entry$knee[1], y), c(end_x, y))
-  if (clear_of_ring(direct, centre, radius)) return(direct)
-  rbind(entry$anchor, entry$knee, c(turn_x, entry$knee[2]), c(turn_x, y), c(end_x, y))
+# its segment's height (labels spread apart near the top or bottom) would draw that across the ring: NULL, and the
+# leader runs out at the knee's height and turns beyond the ring's widest point instead. As in Python.
+leader_points <- function(entry, centre, radius) {
+  direct <- rbind(entry$anchor, c(entry$knee[1], entry$y), c(entry$end_x, entry$y))
+  if (clear_of_ring(direct, centre, radius)) direct else NULL
 }
 
 # Every point along the polyline at least `radius` from the centre.

@@ -47,6 +47,8 @@ class HairlineFigure:
     collect_legend: bool = False
     percent_axes: set[tuple[int, str]] = field(default_factory=set)
     axis_digits: dict[tuple[int, str], int] = field(default_factory=dict)
+    # The decimals a chart writes on (panel, axis, whether in percent), for tooltips where the reader set none.
+    chart_digits: dict[tuple[int, str, bool], int] = field(default_factory=dict)
     auto_limits: dict[tuple[int, str], bool] = field(default_factory=dict)
     applied_limits: dict[tuple[int, str], tuple[float, float]] = field(default_factory=dict)
     light_slot_done: set[int] = field(default_factory=set)
@@ -69,6 +71,7 @@ class HairlineFigure:
     category_axes: dict = field(default_factory=dict)
     table_value_xs: list = field(default_factory=list)
     table_keys: list[str] = field(default_factory=list)
+    table_names_above: bool = False
     min_plot: float | None = None
     fitted_height: str | None = None
     row_heights: tuple[float, ...] = ()
@@ -310,6 +313,10 @@ class HairlineFigure:
         """Write `name.<format>` for each format, as hl.save(figure, ...) does; returns the paths."""
         from hairline.export import save
         return save(self, name, formats, dpi, background, download)
+
+    def close(self) -> None:
+        """Free the figure in a script that draws many: matplotlib keeps every figure open until it is closed."""
+        plt.close(self.figure)
 
     def __repr__(self) -> str:
         width, height = (value * MM_PER_INCH for value in self.figure.get_size_inches())

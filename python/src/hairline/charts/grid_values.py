@@ -11,19 +11,23 @@ import pandas as pd
 
 from hairline.charts.common import check_columns, check_numeric, check_present
 from hairline.charts.time_of_day import step_index
-from hairline.numbers import auto_digits, format_number, format_percent, snap_noise
+from hairline.layout.axes_style import decimals_for
+from hairline.numbers import auto_digits, format_number, format_percent, is_whole, snap_noise
 from hairline.palettes import default_ramp, ramp, ramp_kind
 from hairline.ticks import nice_breaks
 from hairline.tokens import load_tokens
 
+# How far steps may differ, as a share of the first, and still count as even.
+EVEN_STEPS = 1e-5
 
-def value_texts(values, percent: bool, locale: str) -> list[str]:
-    """Values with the shared digits rule (percentages for shares), in the figure's locale."""
+
+def value_texts(values, percent: bool, locale: str, digits: int | None = None) -> list[str]:
+    """Values with `digits` decimals or the shared digits rule (percentages for shares), in the figure's locale."""
     array = np.asarray(values, dtype=float)
+    if digits is None:
+        digits = auto_digits(array * 100 if percent else array, percent)
     if percent:
-        digits = auto_digits(array * 100)
         return [format_percent(snap_noise(value), digits, locale) for value in array]
-    digits = auto_digits(array)
     return [format_number(snap_noise(value), digits, locale) for value in array]
 
 
@@ -108,19 +112,48 @@ def corner_means(grid: np.ndarray) -> np.ndarray:
     return np.stack([grid[:-1, :-1], grid[:-1, 1:], grid[1:, 1:], grid[1:, :-1]]).mean(axis=0)
 
 
+def own_places(values: np.ndarray) -> int | None:
+    """The fewest decimals, up to `surface.place_digits`, that write every place of a grid as it was given (1.25, not
+    1.3); None where that takes more."""
+    array = np.asarray(values, dtype=float)
+    step = float(np.abs(np.diff(array)).min()) if len(array) > 1 else 1.0
+    tolerance = max(min(1e-9, 1e-6 * step), 1e-15 * float(np.abs(array).max()))
+    return next((places for places in range(load_tokens()["surface"]["place_digits"] + 1)
+                 if np.all(np.abs(np.round(array, places) - array) <= tolerance)), None)
+
+
+def evenly_spaced(values: np.ndarray) -> bool:
+    """Whether the steps between the values are equal (same rule in R)."""
+    steps = np.diff(values)
+    return bool(np.all(np.abs(steps - steps[0]) <= EVEN_STEPS * abs(steps[0])))
+
+
+def place_texts(values: np.ndarray, locale: str) -> list[str]:
+    """The grid's places as they were given; those with more decimals than own_places() allows are written by the
+    shared digits rule."""
+    places = own_places(values)
+    digits = auto_digits(values) if places is None else places
+    return [format_number(snap_noise(value), digits, locale) for value in np.asarray(values, dtype=float)]
+
+
 def grid_tips(xs: np.ndarray, ys: np.ndarray, grid: np.ndarray, percent: bool, locale: str) -> dict:
     """What a pointer reads at each grid point: its x, its y and its value."""
     known = grid[np.isfinite(grid)]
-    digits = auto_digits(known * 100 if percent else known)
+    digits = auto_digits(known * 100 if percent else known, percent)
     write = (lambda value: format_percent(snap_noise(value), digits, locale)) if percent else \
         (lambda value: format_number(snap_noise(value), digits, locale))
-    return {"x": value_texts(xs, False, locale), "y": value_texts(ys, False, locale),
+    return {"x": place_texts(xs, locale), "y": place_texts(ys, locale),
             "z": [[write(value) if np.isfinite(value) else "" for value in row] for row in grid]}
 
 
-def inner_ticks(low: float, high: float, locale: str, place) -> list[dict]:
-    """Round values within low to high, each placed by `place(value)`."""
-    target = load_tokens()["surface"]["ticks"]
-    inside = [tick for tick in nice_breaks(low, high, target) if low - 1e-9 <= tick <= high + 1e-9]
-    return [{"at": place(tick), "text": text} for tick, text in zip(inside, value_texts(inside, False, locale),
-                                                                       strict=True)]
+def inner_ticks(values: np.ndarray, locale: str, place) -> list[dict]:
+    """The axis's `values` themselves where they are few, evenly spaced and short to write, else round values within
+    their range, with the decimals their step needs and whole where the values are; each placed by `place(value)`."""
+    low, high, target = float(values[0]), float(values[-1]), load_tokens()["surface"]["ticks"]
+    if len(values) <= target + 1 and evenly_spaced(values) and own_places(values) is not None:
+        return [{"at": place(float(value)), "text": text}
+                for value, text in zip(values, place_texts(values, locale), strict=True)]
+    breaks = nice_breaks(low, high, target, whole=is_whole(values))
+    digits = decimals_for(breaks[1] - breaks[0]) if len(breaks) > 1 else auto_digits(np.asarray(breaks))
+    return [{"at": place(tick), "text": format_number(snap_noise(tick), digits, locale)} for tick in breaks
+            if low - 1e-9 <= tick <= high + 1e-9]

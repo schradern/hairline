@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import warnings
 from typing import TYPE_CHECKING
 
 import pandas as pd
@@ -12,7 +13,7 @@ from hairline.charts.forest import forest, model_table, ratio_model
 from hairline.charts.kaplan_meier import estimates_from, kaplan_meier
 from hairline.numbers import format_interval, format_number, format_p, word
 from hairline.stats.survival import km_median, median_digits
-from hairline.stats.tests import logrank
+from hairline.stats.tests import logrank, logrank_from_tables
 from hairline.study.columns import is_missing, level_text, level_texts
 from hairline.study.describe import counted_rows, group_role
 from hairline.study.result import Result, figure_for
@@ -58,7 +59,8 @@ def survival_estimates(study: Study, data: pd.DataFrame | None, fit) -> tuple[li
 
 def survival(study: Study, fit=None, size: str = "double") -> Result:
     """Kaplan–Meier by group from the study's time and event, or from a fit already made (a lifelines
-    KaplanMeierFitter or a mapping of group to one); the log-rank test needs the study's own columns."""
+    KaplanMeierFitter or a mapping of group to one). The log-rank test always compares the curves drawn: a fit's own
+    groups, left out where the fit is weighted or people enter late."""
     roles = study.roles
     if fit is None and ("time" not in roles or "event" not in roles):
         raise ValueError("hairline: survival needs time and event; set time= and event= in study(), or pass fit=")
@@ -70,8 +72,15 @@ def survival(study: Study, fit=None, size: str = "double") -> Result:
     estimates, names = survival_estimates(study, data, fit)
     rows, groups = survival_rows(estimates, study.overall)
     grouped = len(estimates) > 1
-    shown = data[data[study.group_key].isin(names)] if fit is None and has_data else data
-    test = logrank_test(shown, roles, study.group_key) if grouped and has_data and study.group else None
+    # A fit may hold other groups or other people than the study: what describes the study's rows is said only of them.
+    own = fit is None or set(names) <= set(study.groups or [study.overall])
+    complete = has_data and own and sum(total for _, _, total in estimates) == (
+        len(data) if fit is not None else data[study.group_key].isin(names).sum())
+    if fit is not None:
+        test = named_test(logrank_from_tables([table for _, table, _ in estimates])) if grouped else None
+    else:
+        test = logrank_test(data[data[study.group_key].isin(names)], roles, study.group_key) \
+            if grouped and study.group else None
     p = None if test is None or math.isnan(test["p"]) else format_p(test["p"])
     values = {"groups": {row[0]: row[3] for row in rows}, **({"test": word("km_log_rank"), "p": p} if p else {})}
     time_label = study.label_unit(roles["time"]) if "time" in roles else word("km_time")
@@ -79,20 +88,23 @@ def survival(study: Study, fit=None, size: str = "double") -> Result:
     figure = figure_for("survival", names, "groups", lambda: kaplan_meier(
         fit if fit is not None else data, roles.get("time"), roles.get("event"), by=by,
         order=names if fit is None else None,
-        title=titled("by", value=titled("survival"), group=study.in_sentence(study.group)) if grouped and study.group
-        else titled("survival"), x_title=time_label, size=size, test=False,
+        title=titled("by", value=titled("survival"), group=study.in_sentence(study.group))
+        if grouped and study.group and own else titled("survival"), x_title=time_label, size=size, test=False,
         stats=[(word("km_log_rank"), p)] if p else ()))
     # Time and event cannot be missing: the study's checks block survival() then.
-    found = {**({"rows": counted_rows(study, group_role(study))} if has_data else {}), "groups": groups,
+    found = {**({"rows": counted_rows(study, group_role(study))} if complete else {}), "groups": groups,
              **({"test": test} if test else {})}
-    text = survival_text(study, rows, grouped, p) + (left_out_text(found["rows"], study.nouns) if has_data else "")
+    text = survival_text(study, rows, grouped, p) + (left_out_text(found["rows"], study.nouns) if complete else "")
     columns = [word("study_group"), "n", word("study_events"), word("median")]
     return Result(figure, pd.DataFrame(rows, columns=columns), values, text, found)
 
 
 def logrank_test(data: pd.DataFrame, roles: dict, key: str) -> dict:
     """The log-rank test over the groups shown (in column `key`); p is NaN when no event makes it undefined."""
-    found = logrank(data[roles["time"]], data[roles["event"]], data[key])
+    return named_test(logrank(data[roles["time"]], data[roles["event"]], data[key]))
+
+
+def named_test(found: dict) -> dict:
     return {"method": "Log-rank", "statistic": found["chisq"], "df": int(found["df"]), "p": found["p"]}
 
 
@@ -131,11 +143,39 @@ def model_references(model) -> dict[str, str]:
     return references
 
 
+def ratio_measure(measure: str | None) -> bool:
+    """Whether a measure's name says ratio: "OR", "aHR", "adjusted odds ratio", in any case."""
+    if not measure:
+        return False
+    rules, name = load_tokens()["study"], " ".join(str(measure).lower().split())
+    for qualifier in rules["measure_qualifiers"]:
+        name = name.removeprefix(f"{qualifier} ")
+    known = rules["ratio_measures"]
+    return name in known or (name[:1] in rules["measure_prefixes"] and name[1:] in known)
+
+
+def effect_scale(modelled: bool, exponentiated: bool, measure: str | None, ratio: bool | None,
+                 estimates: list[dict]) -> bool:
+    """Whether the estimates are ratios: as `ratio` says, else by the model or the measure's name. A table whose
+    limits are all above zero could be either, so without a name that settles it the choice is said aloud."""
+    if ratio is not None:
+        return bool(ratio)
+    if exponentiated or ratio_measure(measure):
+        return True
+    if not modelled and all(item["low"] > 0 for item in estimates):
+        named = f"measure {measure!r} does not say" if measure else "no measure says"
+        warnings.warn(f"hairline: effects: every interval lies above 0 and {named} whether these are ratios; "
+                      f"drawn as differences around 0. Pass ratio=True for ratios (OR, HR, RR) or ratio=False to "
+                      f"keep this", stacklevel=3)
+    return False
+
+
 def effects(study: Study, model_or_table, measure: str | None = None, size: str = "double", *,
             study_column: str = "study", estimate: str = "estimate", low: str = "low", high: str = "high",
-            exponentiate: bool | None = None, digits: int = 2, **options) -> Result:
+            exponentiate: bool | None = None, digits: int = 2, ratio: bool | None = None, **options) -> Result:
     """Estimates with 95 % intervals per term from a fitted model or a table; term names that are study columns
-    take their labels. `options` go to forest()."""
+    take their labels. `ratio` says whether the estimates are ratios, drawn on a log axis around 1; by default the
+    model or the name in `measure` decides ("OR", "aHR", "adjusted odds ratio"). `options` go to forest()."""
     rows = effect_rows(model_or_table, (study_column, estimate, low, high), exponentiate).reset_index(drop=True)
     prefix = f"{measure} " if measure else ""
     terms = [study.label(term) if term in study.data.columns else str(term) for term in rows["term"]]
@@ -150,7 +190,7 @@ def effects(study: Study, model_or_table, measure: str | None = None, size: str 
     modelled = hasattr(model_or_table, "params")
     exponentiated = (ratio_model(model_or_table) if exponentiate is None else exponentiate) if modelled \
         else bool(exponentiate)
-    ratio = exponentiated or measure in load_tokens()["study"]["ratio_measures"]
+    ratio = effect_scale(modelled, exponentiated, measure, ratio, estimates)
     figure = forest(rows.assign(term=terms), "term", "estimate", "low", "high", ratio=ratio, size=size,
                     digits=digits, **options)
     text = "; ".join(f"{term} {value}" for term, value in zip(terms, texts, strict=True)) + "."

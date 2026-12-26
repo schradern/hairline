@@ -20,7 +20,8 @@ respondent_shares <- function(data, category, facet, respondents) {
   first <- !duplicated(cell)
   shares <- rows[first, keys, drop = FALSE]
   answers <- as.numeric(table(factor(cell, levels = cell[first])))
-  shares$.share <- answers / as.numeric(totals[panels[first]])
+  shares$.answers <- answers
+  shares$.share <- answers / as.numeric(totals[match(panels[first], names(totals))])
   list(data = shares, n = as.list(totals))
 }
 
@@ -88,18 +89,19 @@ answer_greys <- function(count) rev(interpolate_colors(hl_ramp("greys"), count +
 
 # Stacked rows whose groups differ per row: one segment per answer, in greys by position (first answer darkest),
 # with its name and value for the label inside and the tooltip.
-named_segments <- function(parts, category, by, divide, percent) {
+named_segments <- function(parts, category, by, options) {
   table <- parts$table
+  if (!is.null(options$divide)) check_parts(table, category, by, options$value)
   rows <- lapply(parts$names, function(name) table[as.character(table[[category]]) == name, , drop = FALSE])
   colours <- answer_greys(max(vapply(rows, nrow, integer(1))))
   count <- length(parts$names)
+  digits <- if (options$percent) 0 else auto_digits(options$shared_values %||% table$.value)
   segments <- lapply(seq_along(parts$names), function(index) {
     found <- rows[[index]]
     total <- sum(found$.value, na.rm = TRUE)
-    widths <- ifelse(is.na(found$.value) | !(found$.value > 0), 0, found$.value / if (divide) total else 1)
-    shown <- vapply(widths, function(width) {
-      if (percent) hl_format_percent(width, 0) else format_compact(width, auto_digits(width), NULL)
-    }, character(1))
+    whole <- if (is.null(options$divide)) 1 else total
+    widths <- ifelse(is.na(found$.value) | !(found$.value > 0), 0, found$.value / whole)
+    shown <- vapply(widths, bar_label, character(1), options$percent, digits)
     keep <- widths > 0
     data.frame(name = parts$names[index], group = as.character(found[[by]]), x0 = (cumsum(widths) - widths),
                x1 = cumsum(widths), y = count - index + 1, fill = colours[seq_len(nrow(found))],
@@ -109,8 +111,8 @@ named_segments <- function(parts, category, by, divide, percent) {
 }
 
 # The named segments as rectangles on a numeric row axis, their labels and tooltips for the frame.
-named_plot <- function(plot, parts, category, by, divide, percent) {
-  segments <- named_segments(parts, category, by, divide, percent)
+named_plot <- function(plot, parts, category, by, options) {
+  segments <- named_segments(parts, category, by, options)
   rules <- hl_tokens()$bars
   settings <- hl_settings()
   half <- rules$width * 0.92 / 2
