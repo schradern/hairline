@@ -32,7 +32,7 @@ hundred small layout decisions, the same way every time.
 - **Files ready to use.** PDF with embedded fonts, PNG and TIFF at 600 dpi, SVG with text as text, and
   interactive HTML with tooltips; files carry the figure's title and no timestamps.
 
-![One data set in four chart types: each destination keeps its colour and every figure has the same frame](docs/images/consistency.png)
+![One question in four chart types, where patients go after the ICU: each destination keeps its colour and every figure has the same frame](docs/images/consistency.png)
 
 Every chart puts its title, legend, panel names, numbers and caption in the same places, in the same type scale.
 Names are set in ink and numbers recede; a key always starts at the left; an interval always reads
@@ -102,7 +102,7 @@ overview <- hl_describe(study)   # $table (Table 1), $figure, $values, $text, $n
 hl_save(overview$figure, "cohort", formats = c("pdf", "png"), size = "double")
 ```
 
-![Cohort overview: age, SOFA score and lactate by arm, with the sex split](docs/images/gallery/study_describe.png)
+![Cohort overview: range, interquartile range and median of age, SOFA score and lactate by arm](docs/images/gallery/study_describe.png)
 
 The same study gives `compare()`, `distribution()`, `effects()`, `survival()` and `over_time()` in Python,
 and `hl_compare()`, `hl_distribution()`, `hl_effects()`, `hl_survival()` and `hl_over_time()` in R.
@@ -204,6 +204,9 @@ A figure saves itself too, `figure.save("figures/cohort")`, and a study result w
   tooltip's text). Numbers come unrounded and ready to calculate with, shares as percentages; a German figure's file
   has decimal commas and is separated by semicolons.
   `download=False` on `save()` or a report's `write()` leaves the link out.
+- **Patient data:** the file holds the values it draws. A chart with a point per person, such as a scatter or a
+  raincloud, therefore holds each person's values, and `download=False` removes the link, not the values. For
+  publication, choose an aggregated chart or a static format where that matters.
 - **Turn a surface:** drag a 3D surface, or use the arrow keys, to see it from another angle; Home or a double
   click returns to the printed view, and the pointer reads the nearest grid point's values. Beside its heatmap,
   pointing at either marks the same grid point in both.
@@ -398,7 +401,7 @@ reads [`CITATION.cff`](CITATION.cff); each package prints its reference:
 ```python
 import hairline as hl
 
-print(hl.citation())             # Schrader N (2026). hairline: ... Python package version 0.6.0.
+print(hl.citation())             # Schrader N (2026). hairline: ... Python package version 0.6.1.
 print(hl.citation("bibtex"))
 ```
 
@@ -411,12 +414,12 @@ citation("hairline")
   title = {hairline: Clean, Predictable Figures for Medical and Data Science},
   author = {Nikolas Schrader},
   year = {2026},
-  note = {Python package version 0.6.0},
+  note = {Python package version 0.6.1},
   doi = {10.5281/zenodo.23456211},
 }
 ```
 
-Cite the package you used: in R, the note reads "R package version 0.6.0".
+Cite the package you used: in R, the note reads "R package version 0.6.1".
 
 ## Author
 

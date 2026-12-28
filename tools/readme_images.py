@@ -1,4 +1,4 @@
-"""Images for the repository README: a hero figure, one thumbnail per chart, a Python-next-to-R sheet, one data set
+"""Images for the repository README: a hero figure, one thumbnail per chart, a Python-next-to-R sheet, one question
 in four charts and two charts with and without a brand, from the gallery output (run the gallery first:
 tools/parity.py runs it). Run from python/: uv run python ../tools/readme_images.py."""
 
@@ -55,7 +55,7 @@ def compose(tiles: list[tuple[Path, str]], title: str, subtitle: str, height_mm:
 
 
 def consistency_sheet(target: Path) -> None:
-    """One data set in four chart types: the same frame slots and the same colour for each destination."""
+    """One question in four chart types: the same frame slots and the same colour for each destination."""
     compose([(OUT / "python" / f"{name}.png", label) for name, label in CONSISTENT], "One design, every chart",
             "Where patients go after the ICU, four ways: each destination keeps its colour, each figure its frame",
             CONSISTENT_HEIGHT_MM, target)

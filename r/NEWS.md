@@ -1,4 +1,4 @@
-# hairline (unreleased)
+# hairline 0.6.1
 
 Corrections, on results first: several figures showed a number, an interval or a label that the data did not
 support, and now either show the right one or stop with a message. Each change that can alter a figure you already
