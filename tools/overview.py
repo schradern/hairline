@@ -30,6 +30,7 @@ CHARTS = [("bars_admissions", "Bar chart"), ("bars_stacked", "Stacked bars"), ("
           ("chord_transfers", "Chord diagram"), ("venn_comorbidities", "Venn diagram"),
           ("map_helicopter", "Map: reach rings and flight times"), ("map_sites", "Map: charts on locations"),
           ("map_transfers", "Map: numbers per place"), ("map_distances", "Map: distances as areas"),
+          ("map_years", "Map: numbers by year"),
           ("map_coverage", "Map: coverage of several bases"), ("map_catchments", "Map: catchment areas"),
           ("study_describe", "Study: cohort overview"), ("study_profile", "Study: the cohort at a glance"),
           ("study_profile_sex", "Study: the cohort by sex"),

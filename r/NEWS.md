@@ -5,6 +5,7 @@ New on maps:
 * `routes` also takes your own lines, such as roads from a routing engine (GeoJSON, sf object), with their
   length in `km` and travel time in `minutes`; they are drawn smoothed.
 * `fill_rings = TRUE` colours the distances of `rings`, darker the nearer.
+* `kind = "stacked"` shows values split by `group`, such as years, as one column per place, its height the total.
 * `cities` adds towns for orientation, small and in grey, where there is room.
 * `credit` names the source of what you supply (`"osm"` for OpenStreetMap, or any text) in the caption. An attribution
   stated in the GeoJSON is credited by itself, and a source nobody names gives a warning.
@@ -21,6 +22,9 @@ Changes to existing maps:
 * With a brand, driving times take its sequential ramp instead of hairline's blues, and the land a light tint of its
   first colour (or the brand file's `band`).
 * `value` without `points` is an error; it used to be ignored.
+* A map reaches further north where bars would stand out of its top edge.
+* Groups follow the order of a factor, the same at every place, and rows of one place and group add up.
+* Negative values in a donut are an error; they used to be drawn wrongly.
 
 # hairline 0.6.1
 

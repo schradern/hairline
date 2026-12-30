@@ -1,6 +1,6 @@
-"""Charts on map locations, in pt: proportional circles (area by value), small bars per group standing on the
-location, or small donuts (area by total, segments by group); each with the rectangle its label must keep clear of.
-Pure; mirrored in R's map_marks.R."""
+"""Charts on map locations, in pt: proportional circles (area by value), small bars per group or one
+stacked column standing on the location, or small donuts (area by total, segments by group); each with the rectangle
+its label must keep clear of. Pure; mirrored in R's map_marks.R."""
 
 from __future__ import annotations
 
@@ -39,6 +39,15 @@ def circle_mark(mark: dict, at: list[float], largest: float, rules: dict, style:
     return [shape], {"center": at, "half": [radius, radius], "round": True}
 
 
+def standing(left: float, right: float, foot: float, top: float, rules: dict, style: dict) -> tuple[dict, dict]:
+    """The line bars or a column stand on, and the extent of both."""
+    gap = rules["bar_gap"] * style["base"]
+    line = {"kind": "line", "role": "bar_base", "points": [[left - gap, foot], [right + gap, foot]],
+            "color": style["neutral"]["ink"], "width": style["axis_width"]}
+    return line, {"center": [(left + right) / 2, (foot + top) / 2], "half": [(right - left) / 2 + gap,
+                                                                             (foot - top) / 2], "round": False}
+
+
 def bar_marks(mark: dict, at: list[float], largest: float, rules: dict, style: dict) -> tuple[list[dict], dict]:
     """Bars side by side, centred on the location and standing on it; height by value on one scale for the map."""
     base = style["base"]
@@ -53,10 +62,29 @@ def bar_marks(mark: dict, at: list[float], largest: float, rules: dict, style: d
                               "points": [[x, at[1]], [x + width, at[1]], [x + width, at[1] - height],
                                          [x, at[1] - height]]}, part["name"], part["tip"]))
     right = left + count * width + (count - 1) * gap
-    shapes.append({"kind": "line", "role": "bar_base", "points": [[left - gap, at[1]], [right + gap, at[1]]],
-                   "color": style["neutral"]["ink"], "width": style["axis_width"]})
-    half = [(right - left) / 2 + gap, (at[1] - top) / 2]
-    return shapes, {"center": [at[0], (at[1] + top) / 2], "half": half, "round": False}
+    line, extent = standing(left, right, at[1], top, rules, style)
+    return [*shapes, line], extent
+
+
+def stacked_marks(mark: dict, at: list[float], largest: float, rules: dict, style: dict) -> tuple[list[dict], dict]:
+    """One column standing on the location, its height by the location's total on one scale for the map, the parts
+    from the foot up in group order."""
+    base = style["base"]
+    half, tallest = rules["column_width"] * base / 2, rules["column_height"] * base
+    left, right, foot, shapes = at[0] - half, at[0] + half, at[1], []
+    parts = [part for part in mark["parts"] if part["value"] > 0]
+    # Dividers leave most of the smallest step to its colour.
+    smallest = min((tallest * part["value"] / largest for part in parts), default=0.0)
+    edge = min(rules["edge_width"] * base, rules["column_edge_share"] * smallest)
+    for part in parts:
+        top = foot - tallest * part["value"] / largest
+        shapes.append(tagged({"kind": "polygon", "role": "stack", "name": mark["name"], "fill": part["color"],
+                              "points": [[left, foot], [right, foot], [right, top], [left, top]],
+                              "edge": style["neutral"]["surface"], "edge_width": edge},
+                             part["name"], part["tip"]))
+        foot = top
+    line, extent = standing(left, right, at[1], foot, rules, style)
+    return [*shapes, line], extent
 
 
 def donut_marks(mark: dict, at: list[float], largest: float, rules: dict, style: dict) -> tuple[list[dict], dict]:
@@ -83,13 +111,25 @@ def dot_mark(mark: dict, at: list[float], largest: float, rules: dict, style: di
     return [shape], {"center": at, "half": [radius, radius], "round": True}
 
 
-DRAWERS = {"dot": dot_mark, "circle": circle_mark, "bars": bar_marks, "donut": donut_marks}
+DRAWERS = {"dot": dot_mark, "circle": circle_mark, "bars": bar_marks, "stacked": stacked_marks,
+           "donut": donut_marks}
 
 
 def largest_value(spec: dict) -> float:
     if spec["kind"] == "bars":
         return max((part["value"] for mark in spec["marks"] for part in mark["parts"]), default=0.0)
     return max((mark["value"] for mark in spec["marks"]), default=0.0)
+
+
+def mark_heights(spec: dict, rules: dict, style: dict) -> list[float]:
+    """How far each mark rises above its place, for bars and columns, which stand on it."""
+    tallest = {"bars": rules["bar_height"], "stacked": rules["column_height"]}.get(spec["kind"], 0.0)
+    largest = largest_value(spec)
+    if tallest == 0 or largest <= 0:
+        return [0.0] * len(spec["marks"])
+    highest = [max((part["value"] for part in mark["parts"]), default=0.0) if spec["kind"] == "bars" else mark["value"]
+               for mark in spec["marks"]]
+    return [tallest * style["base"] * value / largest for value in highest]
 
 
 def mark_shapes(spec: dict, places: list[list[float]], rules: dict, style: dict) -> tuple[list[dict], list[dict]]:

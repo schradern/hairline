@@ -1,7 +1,7 @@
-"""Maps for regional medical questions: numbers per place (circles, small bars or donuts), distances from a base
-(straight lines or supplied roads, reach rings, distances or driving times as coloured areas), and the areas several
-bases serve, on bundled German states or the user's own boundaries, with labels clear of each other and the sources'
-credits in the caption. Drawing never needs the network."""
+"""Maps for regional medical questions: numbers per place (circles, small bars, stacked columns or donuts), distances
+from a base (straight lines or supplied roads, reach rings, distances or driving times as coloured areas), and the
+areas several bases serve, on bundled German states or the user's own boundaries, with labels clear of each other and
+the sources' credits in the caption. Drawing never needs the network."""
 
 from __future__ import annotations
 
@@ -160,12 +160,12 @@ def map(regions: object = "germany_states", *, points: pd.DataFrame | None = Non
         caption: str | None = None, size: str = "onehalf") -> HairlineFigure:
     """A map of numbers per place, of distances, or both; layers combine freely.
 
-    Numbers: `points` with `value` draws circles (`kind` and `group`: small bars or donuts). Distances from `center`:
-    `routes`, a table of places (straight lines) or your own lines such as roads (GeoJSON, GeoDataFrame); `rings` in
-    km, as outlines or with `fill_rings` as coloured areas; `isochrones`, driving-time areas you supply. With numbers
-    on the map distances move to the tooltips, unless `show_distances`. Areas: `bases` within `reach` km, or by nearest
-    base in a colour per `by` group; `region_group` colours boundaries by a property. `cities` adds towns for
-    orientation, in grey, where there is room.
+    Numbers: `points` with `value` draws circles (`kind` and `group`: 'bars', 'stacked' or 'donut'). Distances from
+    `center`: `routes`, a table of places (straight lines) or your own lines such as roads (GeoJSON, GeoDataFrame);
+    `rings` in km, as outlines or with `fill_rings` as coloured areas; `isochrones`, driving-time areas you supply.
+    With numbers on the map distances move to the tooltips, unless `show_distances`. Areas: `bases` within `reach` km,
+    or by nearest base in a colour per `by` group; `region_group` colours boundaries by a property. `cities` adds towns
+    for orientation, in grey, where there is room.
 
     `credit` names the source of supplied boundaries, lines and areas ('osm' for OpenStreetMap, or any text). `colors`
     is one colour, a colour per group, or a ramp's name; without it the map takes the active brand's. See the guide

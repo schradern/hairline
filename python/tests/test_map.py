@@ -385,3 +385,52 @@ def test_the_credit_follows_the_language():
     finally:
         hl.use(locale="en")
     assert caption.endswith("\u00a9 OpenStreetMap-Mitwirkende (openstreetmap.org/copyright).")
+
+
+def yearly(**changed):
+    """Three places by year, the northernmost with the tallest column; the first lacks the first year."""
+    rows = [("South", 9.7, 50.7, "2024", 5), ("North", 9.5, 51.6, "2023", 9), ("North", 9.5, 51.6, "2024", 34),
+            ("South", 9.7, 50.7, "2023", 0), ("West", 8.9, 51.2, "2024", 1), ("West", 8.9, 51.2, "2024", 2)]
+    return pd.DataFrame(rows, columns=["name", "lon", "lat", "year", "n"]).assign(**changed)
+
+
+def yearly_spec(data, kind="stacked"):
+    return map_spec(points=data, columns={**COLUMNS, "value": "n", "group": "year"}, kind=kind, center=[9.4, 51.2])
+
+
+def test_stacked_columns_are_as_high_as_their_totals():
+    shapes = map_drawing(yearly_spec(yearly()), BOX, fake_measure, FIXTURE["style"])
+    heights = {}
+    for shape in shapes:
+        if shape.get("role") == "stack":
+            ys = [y for _, y in shape["points"]]
+            heights[shape["name"]] = heights.get(shape["name"], 0) + max(ys) - min(ys)
+    assert heights["North"] / heights["South"] == pytest.approx(43 / 5)
+    assert heights["North"] / heights["West"] == pytest.approx(43 / 3)
+    assert {"North\u00a0\u00a043", "West\u00a0\u00a03"} <= {s["text"] for s in shapes if s["kind"] == "text"}
+
+
+@pytest.mark.parametrize("kind", ["stacked", "bars"])
+def test_the_map_reaches_north_to_hold_its_columns(kind):
+    shapes = map_drawing(yearly_spec(yearly(), kind), BOX, fake_measure, FIXTURE["style"])
+    assert min(y for shape in shapes if shape.get("role") in ("stack", "bar") for _, y in shape["points"]) > BOX.y
+
+
+def test_groups_keep_one_order_at_every_place():
+    ordered = pd.Categorical(yearly()["year"], ["2023", "2024"])
+    spec = yearly_spec(yearly(year=ordered))
+    assert list(spec["groups"]) == ["2023", "2024"]
+    parts = {mark["name"]: [(part["name"], part["value"]) for part in mark["parts"]] for mark in spec["marks"]}
+    assert parts == {"North": [("2023", 9), ("2024", 34)], "South": [("2023", 0), ("2024", 5)], "West": [("2024", 3)]}
+
+
+@pytest.mark.parametrize("kind", ["stacked", "donut"])
+def test_parts_of_a_total_are_not_negative(kind):
+    with pytest.raises(ValueError, match="must be 0 or more; 'South' has -5"):
+        yearly_spec(yearly(n=[-5, 9, 34, 0, 1, 2]), kind)
+
+
+def test_places_without_any_keep_their_line():
+    shapes = map_drawing(yearly_spec(yearly(n=0)), BOX, fake_measure, FIXTURE["style"])
+    assert [shape for shape in shapes if shape.get("role") == "stack"] == []
+    assert len([shape for shape in shapes if shape.get("role") == "bar_base"]) == 3

@@ -29,7 +29,8 @@ FIGURES = ["theme_scatter", "occupancy_rows", "grid_panels", "brand_example", "d
            "spread_years", "ridgeline_sites", "raincloud_means", "dotplot_means",
            "spread_compare", "study_profile", "study_profile_sex", "spread_columns", "surface_hours", "heatmap_hours",
            "heatmap_margins", "process", "map_helicopter", "map_sites", "map_coverage", "map_catchments",
-           "map_transfers", "map_distances"]
+           "map_transfers", "map_distances",
+           "map_years"]
 TOLERANCE_PT = 1.0
 # A fitted height in Python is rounded to whole pixels.
 PHONE_TOLERANCE_MM = 1.0

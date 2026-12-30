@@ -6,7 +6,7 @@ a base reaches, which sites grew. Both packages draw the same map from the same 
 | Question | Arguments | What it draws |
 | --- | --- | --- |
 | **How many, where?** | `points`, `value` | A circle by value at each place, with name and number; `previous` adds the change |
-| ... split by group | `group`, `kind` | Small bars or donuts instead of circles |
+| ... split by group | `group`, `kind` | A stacked column, small bars or a donut instead of a circle |
 | **How far is each place?** | `center`, `routes` | Straight lines, or your own road lines, labelled with distance and time |
 | **What lies within reach?** | `center`, `rings`, `speed` | Circles at the given km as outlines, or as coloured areas with `fill_rings` |
 | ... by road | `isochrones` | Driving-time areas you supply, shaded light to dark |
@@ -115,7 +115,35 @@ The nearer, the darker; the legend names the distances (with `speed=`, also the 
 `cities=` is a table of towns (`name`, `lon`, `lat`) for orientation. They give way to everything else: a town without
 room, outside the map or already named on it is left out, so the table can be generous. The most important come first.
 
-## Changes and groups
+## Numbers by year or group
+
+```python
+figure = hl.map(points=by_year, value="patients", group="year", kind="stacked", colors="blues",
+                title="Where transferred patients come from", subtitle="Patients per place and year")
+```
+
+```r
+hl_map(points = by_year, value = "patients", group = "year", kind = "stacked", colors = "blues",
+       title = "Where transferred patients come from", subtitle = "Patients per place and year")
+```
+
+`points=` then has one row per place and group; rows of the same group add up. Three kinds show the split:
+
+| `kind` | Reads best | Width on the map |
+| --- | --- | --- |
+| `"stacked"` | Totals between places, and the rough make-up of each; the choice for many places or many groups | One column |
+| `"bars"` | One group against another at a place | A bar per group, so for two to four groups |
+| `"donut"` | Shares at a few places | A ring, its area by the total |
+
+* Columns and bars stand on their place and share one scale over the whole map. The number beside the name is the
+  total; in HTML every step shows its own.
+* Steps follow the order of the legend: that of a categorical (R: a factor), otherwise that in the data. Sort the rows
+  by year, or a place without the first year can put it last.
+* Years and other ordered groups read best light to dark (`colors="blues"`); without `colors=` groups get distinct
+  colours.
+* Two places in one town can cover each other. Move one a little in the data, and say so in the caption.
+
+## Changes over time
 
 ```python
 figure = hl.map(points=centres, value="cases", previous="previous", period="2024",
@@ -123,8 +151,6 @@ figure = hl.map(points=centres, value="cases", previous="previous", period="2024
 ```
 
 * `kind="circle"` (default): circle area by `value`, the largest about 2 base sizes across.
-* `kind="bars"` or `"donut"`: one row per location and group (`group=`), bars on one scale for the whole map, donut
-  area by the location's total. The groups get their colours as in every chart and a key in the legend row.
 * `previous=` adds the change below the number ("+11%") and, with `period=`, to the tooltip
   ("+11% vs 2024").
 * Without `value=` each location is a dot with its name.

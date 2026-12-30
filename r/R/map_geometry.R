@@ -197,15 +197,27 @@ scale_bar <- function(frame, rules, style) {
   list(shapes = shapes, rect = c(left, y - tick, right + rules$label_gap * base, y))
 }
 
-map_frame <- function(spec, box, rules) {
+frame_passes <- 3 # the scale shrinks a little as the frame grows, so its height is settled in steps
+
+# The frame around all places, reaching further north where a column would stand out of it.
+map_frame <- function(spec, box, rules, style) {
   km <- t(apply(spec$frame_points, 1, function(point) map_project(spec$origin, point)))
-  map_frame_for(map_padded(map_bounds(km), rules$pad, rules$least_km), box, rules$most_tall)
+  extent <- map_padded(map_bounds(km), rules$pad, rules$least_km)
+  frame <- map_frame_for(extent, box, rules$most_tall)
+  heights <- mark_heights(spec, rules, style)
+  feet <- vapply(spec$marks, function(mark) map_project(spec$origin, mark$point)[2], numeric(1))[heights > 0]
+  heights <- heights[heights > 0] + rules$label_gap * style$base
+  for (pass in seq_len(frame_passes)) {
+    extent[4] <- max(extent[4], feet + heights / frame$scale)
+    frame <- map_frame_for(extent, box, rules$most_tall)
+  }
+  frame
 }
 
 # All shapes and texts of one map inside `box` (pt from the figure's top-left corner).
 map_drawing <- function(spec, box, measure, style) {
   rules <- hl_tokens()$map
-  frame <- map_frame(spec, box, rules)
+  frame <- map_frame(spec, box, rules, style)
   page <- function(point) map_to_page(frame, map_project(spec$origin, point))
   rect <- frame$rect
   shapes <- c(region_shapes(spec, page, rect, rules, style), area_shapes(spec, page, rect, rules),

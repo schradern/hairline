@@ -12,7 +12,7 @@ from collections.abc import Callable
 from hairline.charts.donut_geometry import Measure, baseline_for, text
 from hairline.charts.map_areas import area_shapes, band_shapes, border_lines
 from hairline.charts.map_labels import overlaps, own_rect, place_labels
-from hairline.charts.map_marks import disc, mark_shapes
+from hairline.charts.map_marks import disc, mark_heights, mark_shapes
 from hairline.charts.map_projection import (
     bounds,
     circle,
@@ -201,15 +201,26 @@ def scale_bar(frame: dict, rules: dict, style: dict) -> tuple[list[dict], list[f
     return shapes, [left, y - tick, right + rules["label_gap"] * base, y]
 
 
-def map_frame(spec: dict, box: Box, rules: dict) -> dict:
+FRAME_PASSES = 3  # the scale shrinks a little as the frame grows, so its height is settled in steps
+
+
+def map_frame(spec: dict, box: Box, rules: dict, style: dict) -> dict:
+    """The frame around all places, reaching further north where a column would stand out of it."""
     km = [project(spec["origin"], point) for point in spec["frame_points"]]
-    return frame_for(padded(bounds(km), rules["pad"], rules["least_km"]), box, rules["most_tall"])
+    west, south, east, north = padded(bounds(km), rules["pad"], rules["least_km"])
+    frame = frame_for([west, south, east, north], box, rules["most_tall"])
+    risen = [(project(spec["origin"], mark["point"])[1], height + rules["label_gap"] * style["base"])
+             for mark, height in zip(spec["marks"], mark_heights(spec, rules, style), strict=True) if height > 0]
+    for _ in range(FRAME_PASSES):
+        north = max([north, *(foot + height / frame["scale"] for foot, height in risen)])
+        frame = frame_for([west, south, east, north], box, rules["most_tall"])
+    return frame
 
 
 def map_drawing(spec: dict, box: Box, measure: Measure, style: dict) -> list[dict]:
     """All shapes and texts of one map inside `box` (pt from the figure's top-left corner)."""
     rules = load_tokens()["map"]
-    frame = map_frame(spec, box, rules)
+    frame = map_frame(spec, box, rules, style)
 
     def page(point):
         return to_page(frame, project(spec["origin"], point))
