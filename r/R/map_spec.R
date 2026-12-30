@@ -2,7 +2,8 @@
 # their distances and times, and driving-time areas (routes: map_routes.R). Texts and colours are settled here, so
 # the geometry only places them. As the Python package's map_spec.py.
 
-map_kinds <- c("circle", "bars", "donut")
+map_kinds <- c("circle", "bars", "stacked", "donut")
+map_wholes <- c("stacked", "donut") # parts of a total
 
 # "50 km", or with a speed in km/h "50 km · 17 min" (straight-line flight time, whole minutes).
 distance_text <- function(distance, speed, digits) {
@@ -115,6 +116,22 @@ check_kind <- function(columns, kind) {
   }
 }
 
+# Parts of a total are 0 or more; a negative one has no height in a column and no angle in a donut.
+check_map_parts <- function(points, columns, kind) {
+  below <- which(points[[columns$value]] < 0)
+  if (kind %in% map_wholes && length(below)) {
+    stop(sprintf("hairline: map: kind = '%s' shows parts of a total, so '%s' must be 0 or more; '%s' has %g", kind,
+                 columns$value, points[[columns$name]][below[1]], points[[columns$value]][below[1]]), call. = FALSE)
+  }
+}
+
+# The groups of the places drawn: a factor's order, otherwise that of first appearance.
+shown_groups <- function(points, columns, located) {
+  if (is.null(columns$group)) return(character())
+  values <- points[[columns$group]]
+  intersect(group_names(values), as.character(values[unlist(lapply(located, `[[`, "rows"))]))
+}
+
 # The marks' kind ("dot" without values), the marks largest first, and the group colours. `look` holds what all marks
 # share: lone (colour), quiet (text colour), period, shows_zero.
 mark_parts <- function(points, columns, kind, colors, look) {
@@ -130,12 +147,10 @@ mark_parts <- function(points, columns, kind, colors, look) {
   if (!is.null(columns$value)) {
     check_present(points, columns$value, "map")
     check_numeric(points, c(columns$value, columns$previous), "map")
+    check_map_parts(points, columns, kind)
     located <- Filter(function(entry) !is.null(map_summed(points, entry$rows, columns$value)), located)
   }
-  groups <- character()
-  if (!is.null(columns$group)) {
-    groups <- unique(unlist(lapply(located, function(entry) as.character(points[[columns$group]][entry$rows]))))
-  }
+  groups <- shown_groups(points, columns, located)
   look$palette <- if (length(groups)) colours_for(groups, colors) else list()
   rows <- unlist(lapply(located, `[[`, "rows"))
   look$digits <- if (is.null(columns$value)) 0 else auto_digits(as.numeric(points[[columns$value]][rows]))
@@ -155,6 +170,19 @@ mark_lines <- function(name, shown, change, is_none, look) {
   c(lines, if (!is.null(change)) list(list(text = change, color = look$quiet)))
 }
 
+# The place's value per group, in the order of the legend at every place; rows of one group add up.
+group_parts <- function(entry, points, columns, look) {
+  if (is.null(columns$group)) return(list())
+  parts <- lapply(names(look$palette), function(group) {
+    rows <- entry$rows[as.character(points[[columns$group]][entry$rows]) == group]
+    value <- map_summed(points, rows, columns$value)
+    if (is.null(value)) return(NULL)
+    list(name = group, value = value, color = look$palette[[group]],
+         tip = paste0(entry$name, ", ", group, ": ", hl_format_number(value, look$digits)))
+  })
+  Filter(Negate(is.null), parts)
+}
+
 location_mark <- function(entry, points, columns, look) {
   name <- entry$name
   value <- map_summed(points, entry$rows, columns$value) %||% 0
@@ -172,15 +200,9 @@ location_mark <- function(entry, points, columns, look) {
     tip <- paste0(name, ": ", shown, if (is.null(since)) "" else paste0(" (", since, ")"))
   }
   is_none <- look$kind == "circle" && value == 0
-  valued <- if (is.null(columns$group)) integer() else entry$rows[!is.na(points[[columns$value]][entry$rows])]
-  parts <- lapply(valued, function(row) {
-    group <- as.character(points[[columns$group]][row])
-    amount <- as.numeric(points[[columns$value]][row])
-    list(name = group, value = amount, color = look$palette[[group]],
-         tip = paste0(name, ", ", group, ": ", hl_format_number(amount, look$digits)))
-  })
   list(name = name, point = entry$point, value = value, color = look$lone, tip = tip,
-       lines = mark_lines(name, shown, change, is_none, look), parts = parts, digits = look$digits,
+       lines = mark_lines(name, shown, change, is_none, look),
+       parts = group_parts(entry, points, columns, look), digits = look$digits,
        is_none = is_none)
 }
 

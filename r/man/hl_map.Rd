@@ -40,15 +40,16 @@ hl_map(
 \arguments{
 \item{regions}{\code{"germany_states"} (bundled), a GeoJSON path, a parsed GeoJSON list, an sf object or \code{NULL}.}
 
-\item{points}{A data frame of locations: one row each, or one per location and group for bars and donuts.}
+\item{points}{A data frame of locations: one row each, or one per location and group for the other kinds.}
 
 \item{lon, lat, name}{Columns of \code{points} and \code{routes} with longitude, latitude and the location's name.}
 
 \item{value, previous}{Columns of \code{points} with this period's and the previous period's amount (circle area, change).}
 
-\item{group}{Column naming the group of each row, for \code{kind = "bars"} or \code{"donut"}.}
+\item{group}{Column naming the group of each row, for \code{kind = "bars"}, \code{"stacked"} or \code{"donut"}.}
 
-\item{kind}{\code{"circle"}, \code{"bars"} or \code{"donut"}.}
+\item{kind}{\code{"circle"}, or for values split by \code{group} \code{"bars"} (side by side), \code{"stacked"} (one column, its height
+the total) or \code{"donut"}.}
 
 \item{period}{Name of the previous period in tooltips ("2024").}
 
@@ -98,8 +99,8 @@ A ggplot with the hairline frame.
 }
 \description{
 A map of numbers per place, of distances, or both; layers combine freely.
-\code{points} with \code{value} draws circles (\code{kind} and \code{group}: small bars or
-donuts). Distances from \code{center} come as \code{routes} (straight lines, or roads
+\code{points} with \code{value} draws circles (\code{kind} and \code{group}: small bars,
+stacked columns or donuts). Distances from \code{center} come as \code{routes} (straight lines, or roads
 you supply), as \code{rings} in km (outlines, or coloured areas with
 \code{fill_rings}) or as \code{isochrones}, driving-time areas you supply. With
 numbers on the map distances move to the tooltips, unless \code{show_distances}.

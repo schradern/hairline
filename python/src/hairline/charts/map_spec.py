@@ -14,6 +14,7 @@ from hairline.charts.common import (
     check_labels,
     check_numeric,
     check_present,
+    group_names,
     missing_cells,
     missing_notes,
 )
@@ -23,7 +24,8 @@ from hairline.numbers import auto_digits, format_number, format_percent, given_p
 from hairline.settings import current_settings
 from hairline.tokens import load_tokens
 
-KINDS = ("circle", "bars", "donut")
+KINDS = ("circle", "bars", "stacked", "donut")
+WHOLES = ("stacked", "donut")  # parts of a total
 
 
 def distance_text(distance: float, speed: float | None, digits: int) -> str:
@@ -130,6 +132,20 @@ def check_kind(columns: dict, kind: str) -> None:
         raise ValueError("hairline: map: group= splits a value into parts; give value= too")
 
 
+def check_parts(points: pd.DataFrame, columns: dict, kind: str) -> None:
+    """Parts of a total are 0 or more; a negative one has no height in a column and no angle in a donut."""
+    below = points[points[columns["value"]] < 0] if kind in WHOLES else points.iloc[:0]
+    if len(below):
+        raise ValueError(f"hairline: map: kind='{kind}' shows parts of a total, so '{columns['value']}' must be 0 or "
+                         f"more; '{below[columns['name']].iloc[0]}' has {below[columns['value']].iloc[0]:g}")
+
+
+def shown_groups(points: pd.DataFrame, columns: dict, located: list[dict]) -> list[str]:
+    """The groups of the places drawn: a categorical's order, otherwise that of first appearance."""
+    drawn = {str(row[columns["group"]]) for entry in located for row in entry["rows"]}
+    return [group for group in group_names(points[columns["group"]]) if group in drawn]
+
+
 def mark_parts(points: pd.DataFrame | None, columns: dict, kind: str,
                colors: Mapping[str, str] | None, look: dict) -> tuple[str, list[dict], dict[str, str]]:
     """The marks' kind ('dot' without values), the marks largest first, and the group colours. `look` holds what all
@@ -144,9 +160,9 @@ def mark_parts(points: pd.DataFrame | None, columns: dict, kind: str,
     if columns["value"] is not None:
         check_present(points, columns["value"], "map")
         check_numeric(points, [column for column in (columns["value"], columns["previous"]) if column], "map")
+        check_parts(points, columns, kind)
         located = [entry for entry in located if summed(entry["rows"], columns["value"]) is not None]
-    groups = list(dict.fromkeys(str(row[columns["group"]]) for entry in located for row in entry["rows"])) \
-        if columns["group"] else []
+    groups = shown_groups(points, columns, located) if columns["group"] else []
     palette = entities.colors_for(groups, colors) if groups else {}
     digits = auto_digits([row[columns["value"]] for entry in located for row in entry["rows"]]) \
         if columns["value"] else 0
@@ -169,6 +185,18 @@ def mark_lines(name: str, shown: str | None, change: str | None, is_none: bool, 
     return lines + ([{"text": change, "color": look["quiet"]}] if change else [])
 
 
+def group_parts(entry: dict, columns: dict, look: dict) -> list[dict]:
+    """The place's value per group, in the order of the legend at every place; rows of one group add up."""
+    found = []
+    for group, color in look["palette"].items():
+        rows = [row for row in entry["rows"] if str(row[columns["group"]]) == group]
+        value = summed(rows, columns["value"])
+        if value is not None:
+            found.append({"name": group, "value": value, "color": color,
+                          "tip": f"{entry['name']}, {group}: {format_number(value, look['digits'])}"})
+    return found
+
+
 def location_mark(entry: dict, columns: dict, look: dict) -> dict:
     name, digits = entry["name"], look["digits"]
     value, shown, change, tip = summed(entry["rows"], columns["value"]) or 0.0, None, None, name
@@ -177,10 +205,7 @@ def location_mark(entry: dict, columns: dict, look: dict) -> dict:
         since = word("map_change", None, change=change, period=look["period"]) if change and look["period"] else change
         tip = f"{name}: {shown}" + (f" ({since})" if since else "")
     is_none = look["kind"] == "circle" and value == 0
-    parts = [{"name": str(row[columns["group"]]), "value": float(row[columns["value"]]),
-              "color": look["palette"][str(row[columns["group"]])],
-              "tip": f"{name}, {row[columns['group']]}: {format_number(float(row[columns['value']]), digits)}"}
-             for row in entry["rows"] if not pd.isna(row[columns["value"]])] if columns["group"] else []
+    parts = group_parts(entry, columns, look) if columns["group"] else []
     return {"name": name, "point": entry["point"], "value": value, "color": look["lone"], "tip": tip,
             "lines": mark_lines(name, shown, change, is_none, look), "parts": parts, "digits": digits,
             "is_none": is_none}

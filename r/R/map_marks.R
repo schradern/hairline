@@ -1,6 +1,6 @@
-# Charts on map locations, in pt: dots, proportional circles (area by value), small bars per group standing on the
-# location, or small donuts (area by total, segments by group); each with the extent its label keeps clear of. As
-# the Python package's map_marks.py.
+# Charts on map locations, in pt: dots, proportional circles (area by value), small bars per group or one stacked
+# column standing on the location, or small donuts (area by total, segments by group); each with the extent its label
+# keeps clear of. As the Python package's map_marks.py.
 
 disc_steps <- 48
 
@@ -39,6 +39,15 @@ circle_mark <- function(mark, at, largest, rules, style) {
   list(shapes = list(tagged_shape(shape, mark$name, mark$tip)), extent = round_extent(at, radius))
 }
 
+# The line bars or a column stand on, and the extent of both.
+standing <- function(left, right, foot, top, rules, style) {
+  gap <- rules$bar_gap * style$base
+  line <- list(kind = "line", role = "bar_base", points = rbind(c(left - gap, foot), c(right + gap, foot)),
+               color = style$neutral$ink, width = style$axis_width)
+  list(line = line, extent = list(center = c((left + right) / 2, (foot + top) / 2),
+                                  half = c((right - left) / 2 + gap, (foot - top) / 2), round = FALSE))
+}
+
 # Bars side by side, centred on the location and standing on it; height by value on one scale for the map.
 bar_marks <- function(mark, at, largest, rules, style) {
   base <- style$base
@@ -58,11 +67,34 @@ bar_marks <- function(mark, at, largest, rules, style) {
     shapes[[index]] <- tagged_shape(bar, part$name, part$tip)
   }
   right <- left + count * width + (count - 1) * gap
-  base_line <- rbind(c(left - gap, at[2]), c(right + gap, at[2]))
-  shapes[[count + 1]] <- list(kind = "line", role = "bar_base", points = base_line, color = style$neutral$ink,
-                              width = style$axis_width)
-  list(shapes = shapes, extent = list(center = c(at[1], (at[2] + top) / 2),
-                                      half = c((right - left) / 2 + gap, (at[2] - top) / 2), round = FALSE))
+  ground <- standing(left, right, at[2], top, rules, style)
+  list(shapes = c(shapes, list(ground$line)), extent = ground$extent)
+}
+
+# One column standing on the location, its height by the location's total on one scale for the map, the parts from the
+# foot up in group order.
+stacked_marks <- function(mark, at, largest, rules, style) {
+  half <- rules$column_width * style$base / 2
+  left <- at[1] - half
+  right <- at[1] + half
+  foot <- at[2]
+  shapes <- list()
+  parts <- Filter(function(part) part$value > 0, mark$parts)
+  # Dividers leave most of the smallest step to its colour.
+  smallest <- min(vapply(parts, `[[`, numeric(1), "value"), largest)
+  edge <- if (length(parts)) {
+    min(rules$edge_width, rules$column_edge_share * rules$column_height * smallest / largest) * style$base
+  }
+  for (part in parts) {
+    top <- foot - rules$column_height * style$base * part$value / largest
+    piece <- list(kind = "polygon", role = "stack", name = mark$name, fill = part$color,
+                  points = rbind(c(left, foot), c(right, foot), c(right, top), c(left, top)),
+                  edge = style$neutral$surface, edge_width = edge)
+    shapes[[length(shapes) + 1]] <- tagged_shape(piece, part$name, part$tip)
+    foot <- top
+  }
+  ground <- standing(left, right, at[2], foot, rules, style)
+  list(shapes = c(shapes, list(ground$line)), extent = ground$extent)
 }
 
 # A small donut with its area by the location's total, segments clockwise from the top in group order.
@@ -85,7 +117,8 @@ donut_marks <- function(mark, at, largest, rules, style) {
   list(shapes = shapes, extent = round_extent(at, radius))
 }
 
-map_drawers <- list(dot = dot_mark, circle = circle_mark, bars = bar_marks, donut = donut_marks)
+map_drawers <- list(dot = dot_mark, circle = circle_mark, bars = bar_marks, stacked = stacked_marks,
+                    donut = donut_marks)
 
 largest_value <- function(spec) {
   values <- if (spec$kind == "bars") {
@@ -94,6 +127,18 @@ largest_value <- function(spec) {
     vapply(spec$marks, function(mark) mark$value, numeric(1))
   }
   if (length(values)) max(values) else 0
+}
+
+# How far each mark rises above its place, for bars and columns, which stand on it.
+mark_heights <- function(spec, rules, style) {
+  tallest <- switch(spec$kind, bars = rules$bar_height, stacked = rules$column_height, 0)
+  largest <- largest_value(spec)
+  if (tallest == 0 || largest <= 0) return(rep(0, length(spec$marks)))
+  highest <- vapply(spec$marks, function(mark) {
+    if (spec$kind == "stacked") return(mark$value)
+    max(0, vapply(mark$parts, `[[`, numeric(1), "value"))
+  }, numeric(1))
+  tallest * style$base * highest / largest
 }
 
 # Every location's mark, and per location the label request with its mark's extent.

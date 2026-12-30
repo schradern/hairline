@@ -1,6 +1,7 @@
-# Maps for regional medical questions, mirroring the Python map(): numbers per place (circles, small bars or donuts),
-# distances from a base (straight lines or supplied roads, reach rings, distances or driving times as coloured areas),
-# and the areas several bases serve, with labels clear of each other and the sources' credits in the caption.
+# Maps for regional medical questions, mirroring the Python map(): numbers per place (circles, small bars,
+# stacked columns or donuts), distances from a base (straight lines or supplied roads, reach rings, distances or driving
+# times as coloured areas), and the areas several bases serve, with labels clear of each other and the sources' credits
+# in the caption.
 
 # Points of a ring that frame the map: enough that the ring's widest reach lies inside.
 map_frame_steps <- 72
@@ -131,8 +132,8 @@ map_legend <- function(spec) {
 #' Map
 #'
 #' A map of numbers per place, of distances, or both; layers combine freely.
-#' `points` with `value` draws circles (`kind` and `group`: small bars or
-#' donuts). Distances from `center` come as `routes` (straight lines, or roads
+#' `points` with `value` draws circles (`kind` and `group`: small bars,
+#' stacked columns or donuts). Distances from `center` come as `routes` (straight lines, or roads
 #' you supply), as `rings` in km (outlines, or coloured areas with
 #' `fill_rings`) or as `isochrones`, driving-time areas you supply. With
 #' numbers on the map distances move to the tooltips, unless `show_distances`.
@@ -141,11 +142,12 @@ map_legend <- function(spec) {
 #' map), so distances from the base are true.
 #'
 #' @param regions `"germany_states"` (bundled), a GeoJSON path, a parsed GeoJSON list, an sf object or `NULL`.
-#' @param points A data frame of locations: one row each, or one per location and group for bars and donuts.
+#' @param points A data frame of locations: one row each, or one per location and group for the other kinds.
 #' @param lon,lat,name Columns of `points` and `routes` with longitude, latitude and the location's name.
 #' @param value,previous Columns of `points` with this period's and the previous period's amount (circle area, change).
-#' @param group Column naming the group of each row, for `kind = "bars"` or `"donut"`.
-#' @param kind `"circle"`, `"bars"` or `"donut"`.
+#' @param group Column naming the group of each row, for `kind = "bars"`, `"stacked"` or `"donut"`.
+#' @param kind `"circle"`, or for values split by `group` `"bars"` (side by side), `"stacked"` (one column, its height
+#'   the total) or `"donut"`.
 #' @param period Name of the previous period in tooltips ("2024").
 #' @param center,center_name The base as `c(longitude, latitude)` and its label.
 #' @param rings Ring radii in km around the base, drawn geodesically.

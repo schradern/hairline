@@ -244,3 +244,37 @@ test_that("sources are credited once and a missing one is named", {
   expect_warning(credited(), "no source is named for the routes")
   expect_error(credited(TRUE), "credit names the source")
 })
+
+test_that("stacked columns are as high as their totals, in one order, inside the map", {
+  hl_use(brand = FALSE)
+  fixture <- map_fixture()
+  yearly <- data.frame(name = c("South", "North", "North", "South", "West", "West"),
+                       lon = c(9.7, 9.5, 9.5, 9.7, 8.9, 8.9), lat = c(50.7, 51.6, 51.6, 50.7, 51.2, 51.2),
+                       year = factor(c(2024, 2023, 2024, 2023, 2024, 2024), c(2023, 2024)), n = c(5, 9, 34, 0, 1, 2))
+  columns <- list(lon = "lon", lat = "lat", name = "name", value = "n", group = "year")
+  spec_of <- function(data, kind = "stacked") {
+    map_spec(points = data, columns = columns, kind = kind, center = c(9.4, 51.2))
+  }
+  box <- as.numeric(unlist(fixture$box))
+  shapes_of <- function(spec, role) {
+    Filter(function(shape) identical(shape$role, role), map_drawing(spec, box, map_width(fixture$style), fixture$style))
+  }
+  spec <- spec_of(yearly)
+  expect_equal(names(spec$groups), c("2023", "2024"))
+  expect_equal(vapply(spec$marks, `[[`, numeric(1), "value"), c(43, 5, 3))
+  expect_equal(vapply(spec$marks[[1]]$parts, `[[`, character(1), "name"), c("2023", "2024"))
+  expect_length(spec$marks[[3]]$parts, 1)
+  stacks <- shapes_of(spec, "stack")
+  tall <- vapply(stacks, function(shape) diff(range(shape$points[, 2])), numeric(1))
+  totals <- tapply(tall, vapply(stacks, `[[`, character(1), "name"), sum)
+  expect_equal(totals[["North"]] / totals[["South"]], 43 / 5)
+  expect_gt(min(vapply(stacks, function(shape) min(shape$points[, 2]), numeric(1))), box[2])
+  bars <- shapes_of(spec_of(yearly, "bars"), "bar")
+  expect_gt(min(vapply(bars, function(shape) min(shape$points[, 2]), numeric(1))), box[2])
+  none <- spec_of(transform(yearly, n = 0))
+  expect_length(shapes_of(none, "stack"), 0)
+  expect_length(shapes_of(none, "bar_base"), 3)
+  for (kind in c("stacked", "donut")) {
+    expect_error(spec_of(transform(yearly, n = c(-5, 9, 34, 0, 1, 2)), kind), "must be 0 or more; 'South' has -5")
+  }
+})
