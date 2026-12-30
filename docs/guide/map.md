@@ -3,15 +3,21 @@
 `hl.map()` (Python) and `hl_map()` (R) draw regional maps for medical questions: where patients come from, how far
 a base reaches, which sites grew. Both packages draw the same map from the same data, to the point.
 
-| Layer | Argument | What it draws |
+| Question | Arguments | What it draws |
 | --- | --- | --- |
-| Boundaries | `regions` | Bundled German states, or your own GeoJSON / GeoDataFrame / sf object |
-| Reach rings | `center`, `rings`, `speed` | Geodesic circles at the given km, labelled with distance (and flight time) |
-| Flight routes | `routes` | Great-circle lines from the base, labelled with distance (and flight time) |
-| Driving times | `isochrones` | Polygons you supply, one per time, nested and shaded light to dark |
-| Several bases | `bases`, `reach`, `by` | Where any base reaches (one colour), or who serves where (a colour per base or group) |
-| Grouped regions | `region_group` | Boundaries coloured by a property, such as each district's hospital |
-| Charts on locations | `points`, `value`, `previous`, `group`, `kind` | Circles, small bars or small donuts with name, count and change |
+| **How many, where?** | `points`, `value` | A circle by value at each place, with name and number; `previous` adds the change |
+| ... split by group | `group`, `kind` | Small bars or donuts instead of circles |
+| **How far is each place?** | `center`, `routes` | Straight lines, or your own road lines, labelled with distance and time |
+| **What lies within reach?** | `center`, `rings`, `speed` | Circles at the given km as outlines, or as coloured areas with `fill_rings` |
+| ... by road | `isochrones` | Driving-time areas you supply, shaded light to dark |
+| **Who serves where?** | `bases`, `reach`, `by` | Where any base reaches (one colour), or a colour per base or group |
+| ... from your analysis | `region_group` | Boundaries coloured by a property, such as each district's hospital |
+| Orientation | `cities`, `regions` | Towns in grey where there is room; bundled German states or your own boundaries |
+| Sources | `credit` | Who made the lines, areas and boundaries you supply, in the caption |
+
+The layers combine: give the arguments of each. One thing leads, though: with numbers on the map the lines turn pale
+and distances move to the tooltips. Only one layer at a time can colour the land (`fill_rings`, `isochrones` or
+`bases`).
 
 Drawing never needs the network.
 
@@ -34,17 +40,92 @@ Rings are geodesic: every point lies the given distance from the base along the 
 (km/h) rings and routes add the straight-line flight time, rounded to whole minutes ("50 km · 14 min"). Real
 missions add start-up, climb and landing time; say so in the subtitle when it matters.
 
-## Charts on locations
+## Numbers per place
+
+```python
+figure = hl.map(points=places, value="patients", center=(9.480, 51.313), center_name="Hospital",
+                title="Where transferred patients come from")
+```
+
+```r
+hl_map(points = places, value = "patients", center = c(9.480, 51.313), center_name = "Hospital",
+       title = "Where transferred patients come from")
+```
+
+* Circle area is in proportion to the value; the number stands beside the name. Several rows of one place add up.
+* A place with 0 is a small grey dot, which the caption explains ("Grey dots: 0."). On a map with `cities`, whose dots
+  are grey too, the 0 is written instead. A place without a value is left out and named in the caption.
+* To show which places belong to the centre, add lines for all of them or only some, and say which in the subtitle:
+  `routes=places[places["patients"] >= 50]` (R: `routes = places[places$patients >= 50, ]`).
+* `show_distances=True` (`TRUE`) writes the distances below the numbers instead of only in the tooltips.
+* The map widens to hold every place given. Leave far places out yourself, and say in the caption how many patients
+  that concerns.
+
+hairline shows the numbers it is given. Whether small counts may be published is your decision, before drawing.
+
+## Distances by road
+
+`routes=` also takes lines (LineString or MultiLineString) as GeoJSON, a GeoDataFrame or an sf object, one feature
+per place, and draws them instead of the straight ones. Each needs its place's `name` and, where known, its length in
+`km` and its travel time in `minutes` ("82 km · 55 min"); without `km` the line is measured. It must start or end at
+the base (within 10 km), in either direction. The line is drawn smoothed, as a road has more bends than a map can
+show; its length is that of the line you gave.
+
+hairline does not route. Ask an engine once and keep the answer as a file, so the figure stays the same:
+
+```python
+import json
+import requests  # your dependency, not hairline's
+
+def road(place, base, server="http://localhost:5000"):
+    reply = requests.get(f"{server}/route/v1/driving/{place.lon},{place.lat};{base[0]},{base[1]}",
+                         params={"overview": "full", "geometries": "geojson"}, timeout=30)
+    reply.raise_for_status()
+    route = reply.json()["routes"][0]
+    return {"type": "Feature", "geometry": route["geometry"],
+            "properties": {"name": place.name, "km": route["distance"] / 1000, "minutes": route["duration"] / 60}}
+
+base = (9.480, 51.313)
+roads = [road(place, base) for place in places.itertuples(index=False)]
+with open("roads.geojson", "w", encoding="utf-8") as file:
+    json.dump({"type": "FeatureCollection", "features": roads}, file)
+
+figure = hl.map(routes="roads.geojson", center=base, center_name="Hospital", credit="osm",
+                title="Distance to the hospital by road", caption="Fastest roads: OSRM, data of 2025-11.")
+```
+
+Such a line is the fastest road, not the one driven; say so in the caption. Where only origin and number matter, the
+straight lines read more easily. Send a public server the coordinates of towns or hospitals, never of patients.
+
+## Distances as coloured areas
+
+```python
+figure = hl.map(center=(9.480, 51.313), center_name="Hospital", rings=[25, 50, 100], fill_rings=True, cities=towns,
+                title="Distance to the hospital", subtitle="Straight-line distance")
+```
+
+```r
+hl_map(center = c(9.480, 51.313), center_name = "Hospital", rings = c(25, 50, 100), fill_rings = TRUE, cities = towns,
+       title = "Distance to the hospital", subtitle = "Straight-line distance")
+```
+
+The nearer, the darker; the legend names the distances (with `speed=`, also the flight time). For driving times see
+[below](#driving-times).
+
+`cities=` is a table of towns (`name`, `lon`, `lat`) for orientation. They give way to everything else: a town without
+room, outside the map or already named on it is left out, so the table can be generous. The most important come first.
+
+## Changes and groups
 
 ```python
 figure = hl.map(points=centres, value="cases", previous="previous", period="2024",
                 title="Stroke unit admissions by centre")
 ```
 
-* `kind="circle"` (default): circle area by `value`, the largest 2 base sizes across.
+* `kind="circle"` (default): circle area by `value`, the largest about 2 base sizes across.
 * `kind="bars"` or `"donut"`: one row per location and group (`group=`), bars on one scale for the whole map, donut
   area by the location's total. The groups get their colours as in every chart and a key in the legend row.
-* `previous=` adds the change to the label ("1,890 · +11%") and, with `period=`, to the tooltip
+* `previous=` adds the change below the number ("+11%") and, with `period=`, to the tooltip
   ("+11% vs 2024").
 * Without `value=` each location is a dot with its name.
 
@@ -59,7 +140,7 @@ GeoDataFrame / sf object), one per time, each with its minutes in a property (`m
 `isochrone_minutes=` names another):
 
 ```python
-figure = hl.map(isochrones="isochrones.geojson", center=(11.08, 49.45), center_name="Hospital",
+figure = hl.map(isochrones="isochrones.geojson", center=(11.08, 49.45), center_name="Hospital", credit="osm",
                 title="Driving times to the hospital")
 ```
 
@@ -121,7 +202,37 @@ figure = hl.map(districts, region_group="hospital", points=hospitals, title="Nea
 ```
 
 Say in the caption which engine, profile and data date the times come from ("Driving times: OSRM car profile,
-OpenStreetMap data of 2025-11"), and credit OpenStreetMap.
+OpenStreetMap data of 2025-11"), and add `credit="osm"`.
+
+## Colours and brand
+
+A map takes the active brand (`hl.use(brand=...)`, `hl_use(brand = ...)`; see the [colour guide](colours.md)) in
+every layer: routes, circles and coverage its first colour, groups its palette, distances and driving times its
+sequential ramp, texts and the base its foreground, and the land a light tint of its first colour. A brand file that
+sets `band` under `defaults: hairline:` gives the land that colour instead.
+
+`colors=` overrides it for one map: a single colour (`"#7a1f3d"`) for routes, circles or coverage, a mapping of names
+to colours for groups, or a ramp's name (`"teals"`) for distances, driving times or ordered groups.
+
+## Sources and licences
+
+Maps are made of other people's data, and most licences ask for their name. hairline puts credits in the caption, so
+they travel with the figure:
+
+* **Bundled boundaries** are credited by themselves ("Boundaries: Natural Earth.").
+* **`credit="osm"`** adds "© OpenStreetMap contributors (openstreetmap.org/copyright)", in the figure's language. Use it
+  for boundaries, roads and driving times from OpenStreetMap, also by way of OSRM, Valhalla or openrouteservice. The
+  address is written out because a printed figure has no link.
+* **Any other source** goes in as text, and several as a list: `credit=["© GeoBasis-DE / BKG (2025)", "osm"]`.
+* **An attribution in the GeoJSON** (`attribution`, at the top or under `metadata`, as openrouteservice writes it) is
+  used without your doing anything.
+* **When nobody is named** for boundaries, lines or areas you supply, a warning says so. `credit=False` (`FALSE`)
+  says none is due, for data of your own. A caption with a © or OpenStreetMap in it also counts.
+
+What hairline cannot check: whether the credit is the right one, and what else a licence asks. OpenStreetMap's
+[attribution guidelines](https://osmfoundation.org/wiki/Licence/Attribution_Guidelines) cover maps in print and on
+screen, but not driving-time areas by name; crediting them too is the safe reading. Passing on the data itself, rather
+than a figure, has further conditions (ODbL). This is not legal advice.
 
 ## Boundaries
 
@@ -138,7 +249,7 @@ Your own boundaries can be:
 
 Coordinates must be longitude and latitude (EPSG:4326); GeoDataFrames and sf objects are transformed for you. Each
 feature's name comes from its `name` property (`region_name=` names another). Holes in polygons are not cut out: a
-region inside another (Berlin in Brandenburg) is drawn over it. Credit your source in `caption=`.
+region inside another (Berlin in Brandenburg) is drawn over it. Name your source with `credit=`.
 
 ### More detailed boundaries
 
@@ -181,8 +292,8 @@ reply.raise_for_status()
 minutes = [seconds / 60 for seconds in reply.json()["durations"][0][1:]]
 ```
 
-Put the minutes in your points table (`value="minutes"`), or in the subtitle of a route map. A `null` duration
-means no route was found.
+Put the minutes in your points table (`value="minutes"`), or draw the roads themselves (see
+"Distances by road"). A `null` duration means no route was found.
 
 **openrouteservice** (self-hosted or the hosted API with a key) returns isochrones as GeoJSON. A POST to
 `/v2/isochrones/driving-car` with `{"locations": [[lon, lat]], "range": [900, 1800, 2700], "range_type": "time"}`
@@ -201,7 +312,7 @@ The hosted API limits driving isochrones to one hour and a few locations per req
 such limits. Valhalla offers the same isochrones and is a good alternative.
 
 Whichever engine you use, state it and its data date in the caption ("Driving times: OSRM, OpenStreetMap data of
-2025-11"), and credit OpenStreetMap.
+2025-11"), and add `credit="osm"`.
 
 ## Interactive export
 

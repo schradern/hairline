@@ -81,12 +81,29 @@ def outer_rings(geometry: dict | None) -> list[Ring]:
     return []
 
 
+def lines_of(geometry: dict | None) -> list[list]:
+    """The lines of a LineString or MultiLineString, also inside a collection; none for other geometries."""
+    kind = (geometry or {}).get("type")
+    if kind == "LineString":
+        return [geometry["coordinates"]]
+    if kind == "MultiLineString":
+        return list(geometry["coordinates"])
+    if kind == "GeometryCollection":
+        return [line for part in geometry.get("geometries", []) for line in lines_of(part)]
+    return []
+
+
+def line_parts(geometry: dict | None, where: str) -> list[Ring]:
+    """A route's lines as checked points; a line needs two."""
+    return [checked_ring(line, where) for line in lines_of(geometry) if len(line) > 1]
+
+
 def checked_ring(ring: list, where: str) -> Ring:
     points = [[float(point[0]), float(point[1])] for point in ring]
     for lon, lat in points:
         if not (-180 <= lon <= 180 and -90 <= lat <= 90):
             raise ValueError(f"hairline: map: {where} has the coordinate ({lon:g}, {lat:g}), outside longitude and "
-                             "latitude; give the boundaries in EPSG:4326")
+                             "latitude; give coordinates in EPSG:4326")
     return points
 
 

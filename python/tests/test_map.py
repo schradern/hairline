@@ -9,7 +9,8 @@ from test_donut import fake_measure
 
 import hairline as hl
 from hairline.charts.map import map_spec
-from hairline.charts.map_geometry import map_drawing
+from hairline.charts.map_colors import distance_shades
+from hairline.charts.map_geometry import map_drawing, smoothed
 from hairline.charts.map_projection import destination, distance_km, project
 from hairline.charts.map_shapes import clipped, contains, read_collection
 from hairline.charts.map_spec import change_text
@@ -52,7 +53,7 @@ def test_projection_keeps_distances_from_its_centre():
 
 
 def test_rings_are_circles_and_routes_straight_on_the_page():
-    shapes = drawn({"routes": True, "center": [10.0, 50.0], "rings": [10, 25, 50]})
+    shapes = drawn({"routes": "routes", "center": [10.0, 50.0], "rings": [10, 25, 50]})
     base = [s for s in shapes if s.get("role") == "base"][0]["points"]
     cx, cy = sum(p[0] for p in base) / len(base), sum(p[1] for p in base) / len(base)
     for ring in [s for s in shapes if s.get("role") == "ring"]:
@@ -155,7 +156,7 @@ def test_catchments_without_reach_stay_in_the_regions_holding_a_base():
 
 def test_area_tints_match_their_legend():
     hl.use(brand=False)
-    figure = hl.map(FIXTURE["regions"], bases=pd.DataFrame(FIXTURE["bases"]), by="operator")
+    figure = hl.map(FIXTURE["regions"], bases=pd.DataFrame(FIXTURE["bases"]), by="operator", credit=False)
     keyed = {item.label: item.color for item in figure.legend_items}
     figure.figure.canvas.draw()
     assert {shape["fill"] for shape in figure.shapes if shape.get("role") == "area"} == set(keyed.values())
@@ -182,3 +183,205 @@ def test_a_label_no_place_keeps_off_the_lines_takes_the_fewest_crossings_on_a_ha
     assert [shape["role"] for shape in shapes if shape["kind"] == "polygon"] == ["halo"]
     label = next(shape for shape in shapes if shape["kind"] == "text")
     assert label["x"] < 100  # left of the mark, away from the extra lines
+
+
+def road(name="North", coordinates=None, **properties):
+    line = {"type": "LineString", "coordinates": coordinates or [[10.0, 50.0], [10.2, 50.2], [10.1, 50.6]]}
+    return {"type": "Feature", "properties": {"name": name, **properties}, "geometry": line}
+
+
+def routed(routes, value=None, **options):
+    hl.use(brand=False)
+    return map_spec(FIXTURE["regions"], columns={**COLUMNS, "value": value}, routes=routes, center=[10.0, 50.0],
+                    **options)
+
+
+def collected(*features):
+    return {"type": "FeatureCollection", "features": list(features)}
+
+
+def test_supplied_lines_state_their_own_length_and_time_whichever_way_they_run():
+    there = [[10.0, 50.0], [10.2, 50.2], [10.1, 50.6]]
+    given = routed(collected(road(km=82, minutes=55), road("Back", there[::-1])), speed=220)["routes"]
+    assert given[0]["reach"] == "82 km \u00b7 55 min"
+    assert given[0]["point"] == given[1]["point"] == [10.1, 50.6]
+    assert given[1]["distance"] == pytest.approx(distance_km(there[0], there[1]) + distance_km(there[1], there[2]))
+    assert "min" not in given[1]["reach"]  # the flight speed says nothing about a road
+
+
+def test_supplied_lines_are_framed_and_smoothed_between_their_ends():
+    zigzag = [[10.0 + step / 1000, 50.0 + (step % 2) / 100] for step in range(1, 2000)]
+    spec = routed(collected(road(coordinates=[[10.0, 50.0], *zigzag, [10.3, 50.3]])))
+    line = next(shape for shape in map_drawing(spec, BOX, fake_measure, FIXTURE["style"])
+                if shape.get("role") == "route")
+    assert max(x for x, _ in line["points"]) <= BOX.x + BOX.width
+    ends = [[0.0, 0.0], [100.0, 0.0]]
+    bent = smoothed([ends[0], *([x, 3.0 * (-1) ** x] for x in range(1, 100)), ends[1]], 1.0, 6)
+    assert [bent[0], bent[-1]] == ends and max(abs(y) for _, y in bent[6:-6]) < 1.5
+
+
+def test_objects_with_lines_are_routes_and_tables_with_points_stay_tables():
+    class Frame(pd.DataFrame):
+        geometry_kind = "LineString"
+
+        @property
+        def __geo_interface__(self):
+            line = road(km=82)
+            return collected(line if self.geometry_kind == "LineString" else
+                             {**line, "geometry": {"type": "Point", "coordinates": [10.1, 50.6]}})
+    table = {"name": ["North"], "lon": [10.1], "lat": [50.6]}
+    assert routed(Frame(table))["routes"][0]["paths"] is not None
+    places = Frame(table)
+    Frame.geometry_kind = "Point"
+    assert routed(places)["routes"][0]["paths"] is None
+
+
+def test_a_place_with_a_number_and_a_route_has_one_label_and_its_distance_in_the_tooltip():
+    option = {"points": "points", "routes": "points", "value": "cases", "center": [10.0, 50.0]}
+    shapes = drawn(option)
+    texts = [shape["text"] for shape in shapes if shape["kind"] == "text"]
+    assert sum(text.startswith("Alpha") for text in texts) == 1 and "Alpha\u00a0\u00a0420" in texts
+    assert not any(text.endswith("km") for text in texts if text != "20 km")
+    tip = next(shape["tip"] for shape in shapes if shape.get("role") == "symbol" and shape["name"] == "Alpha")
+    assert tip.startswith("Alpha: 420 \u00b7 ") and tip.endswith("km")
+    assert not [shape for shape in shapes if shape.get("role") == "destination"]
+    shown = [shape["text"] for shape in drawn({**option, "show_distances": True}) if shape["kind"] == "text"]
+    assert sum(text.endswith("km") for text in shown) == len(FIXTURE["points"]["name"]) + 1  # and the scale bar
+
+
+def test_lines_step_back_beside_numbers_only():
+    alone = fill_of("route", routes=pd.DataFrame(FIXTURE["routes"]))
+    beside = fill_of("route", routes=pd.DataFrame(FIXTURE["routes"]), points=pd.DataFrame(FIXTURE["points"]),
+                     value="cases")
+    assert set(alone) == {hl.palette(n=1)[0]} and set(alone).isdisjoint(beside)
+    assert len({shape["width"] for shape in drawn({"routes": "routes", "center": [10.0, 50.0]})
+                if shape.get("role") == "route"}) == 1
+
+
+@pytest.mark.parametrize(("features", "message"), [
+    ([road(coordinates=[[11.0, 50.0], [11.5, 50.6]])], "neither starts nor ends at the base"),
+    ([road(), road()], "more than once"),
+    ([road(km="far")], "must be a number"),
+    ([{**road(), "properties": {}}], "route 1 has no property 'name'"),
+    ([{**road(), "geometry": {"type": "Point", "coordinates": [10.0, 50.0]}}], "has no line"),
+])
+def test_faulty_lines_are_named(features, message):
+    with pytest.raises(ValueError, match=message):
+        routed(collected(*features))
+
+
+def test_numbers_belong_to_points():
+    with pytest.raises(ValueError, match="give the places as points="):
+        routed(collected(road(n=4)), "n")
+
+
+BRAND = Path(__file__).resolve().parents[2] / "brands" / "example" / "_brand.yml"
+
+
+def fill_of(role, colors=None, brand=None, **options):
+    hl.use(brand=brand or False)
+    spec = map_spec(FIXTURE["regions"], columns={**COLUMNS, "value": options.pop("value", None)}, colors=colors,
+                    center=[10.0, 50.0], **options)
+    shapes = map_drawing(spec, BOX, fake_measure, FIXTURE["style"])
+    return [shape.get("fill", shape.get("color")) for shape in shapes if shape.get("role") == role]
+
+
+@pytest.mark.skipif(not BRAND.exists(), reason="the example brand comes with the repository")
+def test_every_layer_takes_the_brand(tmp_path):
+    routes = pd.DataFrame(FIXTURE["routes"])
+    plain, branded = fill_of("region"), fill_of("region", brand=BRAND)
+    assert set(plain) == {hl.load_tokens()["neutral"]["band"]} and set(plain).isdisjoint(branded)
+    times = fill_of("isochrone", brand=BRAND, isochrones=FIXTURE["isochrones"])
+    assert times == distance_shades("brand-sequential", 2)
+    assert fill_of("band", brand=BRAND, rings=[10, 25], fill_rings=True)[0] == times[0]
+    assert set(fill_of("route", brand=BRAND, routes=routes)) == {hl.palette(n=1)[0]}
+    own = tmp_path / "_brand.yml"
+    own.write_text('color:\n  primary: "#7a1f3d"\ndefaults:\n  hairline:\n    categorical: ["#7a1f3d"]\n'
+                   '    band: "#eee8e0"\n', encoding="utf-8")
+    assert set(fill_of("region", brand=own)) == {"#eee8e0"}
+    hl.use(brand=False)
+
+
+def test_one_colour_is_for_a_map_without_groups_and_a_ramp_for_driving_times():
+    routes = pd.DataFrame(FIXTURE["routes"])
+    assert set(fill_of("route", "#7a1f3d", routes=routes)) == {"#7a1f3d"}
+    assert set(fill_of("symbol", "#7a1f3d", points=routes, value="patients")) == {
+        "#7a1f3d", FIXTURE["style"]["neutral"]["faint"]}  # grey: the place with 0
+    assert fill_of("isochrone", "teals", isochrones=FIXTURE["isochrones"]) == distance_shades("teals", 2)
+    with pytest.raises(ValueError, match="not a colour"):
+        fill_of("route", "harbour", routes=routes)
+
+
+def test_a_place_with_zero_is_a_grey_dot_and_only_the_given_routes_are_drawn():
+    places = pd.DataFrame(FIXTURE["routes"])
+    shapes = drawn({"points": "routes", "value": "patients", "routes": "roads", "center": [10.0, 50.0]})
+    fills = {shape["name"]: shape["fill"] for shape in shapes if shape.get("role") == "symbol"}
+    assert fills["South-east"] == FIXTURE["style"]["neutral"]["faint"]
+    assert fills["North"] == fills["West"] != fills["South-east"]
+    lined = {shape["series"] for shape in shapes if shape.get("role") == "route"}
+    assert "South-east" in set(places["name"]) and "South-east" not in lined
+
+
+def test_zero_is_explained_in_the_caption_or_written_where_towns_are_grey_too():
+    hl.use(brand=False)
+    places = pd.DataFrame(FIXTURE["routes"])
+    assert hl.map(points=places, value="patients").caption.startswith("Grey dots: 0.")
+    beside_towns = hl.map(points=places, value="patients", cities=pd.DataFrame(FIXTURE["bases"]))
+    assert "Grey dots" not in beside_towns.caption
+    beside_towns.figure.canvas.draw()
+    assert "South-east\u00a0\u00a00" in [shape["text"] for shape in beside_towns.shapes if shape["kind"] == "text"]
+
+
+def test_filled_rings_are_keyed_and_exclude_other_areas():
+    hl.use(brand=False)
+    figure = hl.map(rings=[50, 25], fill_rings=True, center=(10.0, 50.0), speed=200)
+    assert [item.label for item in figure.legend_items] == ["25 km \u00b7 8 min", "50 km \u00b7 15 min"]
+    assert "Rings at 25, 50 km" in figure.description
+    with pytest.raises(ValueError, match="fill_rings colours the areas"):
+        routed(None, fill_rings=True)
+    with pytest.raises(ValueError, match="choose one"):
+        routed(None, rings=[10], fill_rings=True, isochrones=FIXTURE["isochrones"])
+
+
+def test_towns_give_way_and_never_widen_the_map():
+    towns = pd.DataFrame({"name": ["Alpha", "Beside", "Room", "Far"], "lon": [9.3, 9.301, 10.4, 30.0],
+                          "lat": [49.8, 49.801, 49.7, 60.0]})
+    hl.use(brand=False)
+    options = {"points": pd.DataFrame(FIXTURE["points"]), "columns": {**COLUMNS, "value": "cases"}}
+    spec, bare = (map_spec(FIXTURE["regions"], cities=cities, **options) for cities in (towns, None))
+    assert spec["frame_points"] == bare["frame_points"]
+    shapes = map_drawing(spec, BOX, fake_measure, FIXTURE["style"])
+    assert [shape["name"] for shape in shapes if shape.get("role") == "city"] == ["Room"]
+
+
+def credited(credit=None, caption=None, **data):
+    hl.use(brand=False)
+    routes = {**collected(road(km=71)), **data}
+    return hl.map(routes=routes, center=(10.0, 50.0), credit=credit, caption=caption).caption
+
+
+OSM_CREDIT = "\u00a9 OpenStreetMap contributors (openstreetmap.org/copyright)."
+
+
+def test_sources_are_credited_once_and_a_missing_one_is_named(recwarn):
+    assert credited("osm") == f"Boundaries: Natural Earth. {OSM_CREDIT}"
+    assert credited(["OSRM", "osm"]).endswith(f"OSRM. {OSM_CREDIT}")
+    stated = credited(metadata={"attribution": "openrouteservice.org, OpenStreetMap contributors"})
+    assert stated.endswith("openrouteservice.org, OpenStreetMap contributors (openstreetmap.org/copyright).")
+    assert credited("osm", caption=OSM_CREDIT).count("OpenStreetMap") == 1
+    assert credited(False) == "Boundaries: Natural Earth."
+    credited(caption="Roads: \u00a9 Survey office")
+    assert not recwarn.list
+    with pytest.warns(UserWarning, match="no source is named for the routes"):
+        credited()
+    with pytest.raises(ValueError, match="credit names the source"):
+        credited(True)
+
+
+def test_the_credit_follows_the_language():
+    hl.use(brand=False, locale="de")
+    try:
+        caption = hl.map(routes=collected(road(km=71)), center=(10.0, 50.0), credit="osm").caption
+    finally:
+        hl.use(locale="en")
+    assert caption.endswith("\u00a9 OpenStreetMap-Mitwirkende (openstreetmap.org/copyright).")

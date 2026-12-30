@@ -17,16 +17,23 @@ def disc(cx: float, cy: float, radius: float) -> list[list[float]]:
              cy + radius * math.sin(2 * math.pi * step / DISC_STEPS)] for step in range(DISC_STEPS)]
 
 
-def scaled_radius(value: float, largest: float, rules: dict, base: float) -> float:
-    """Radius whose area is proportional to the value, the largest at `symbol_radius`, none below `least_radius`."""
+def scaled_radius(value: float, largest: float, most: float, rules: dict, base: float) -> float:
+    """Radius whose area is proportional to the value, the largest at `most`, none below `least_radius`."""
     share = math.sqrt(value / largest) if largest > 0 and value > 0 else 0.0
-    return max(rules["symbol_radius"] * share, rules["least_radius"]) * base
+    return max(most * share, rules["least_radius"]) * base
+
+
+def valued_disc(value: float, color: str, largest: float, rules: dict, style: dict) -> tuple[float, str]:
+    """Radius and colour of a place's circle; a place with 0 is a small grey dot, there but without any."""
+    if value == 0:
+        return rules["quiet_radius"] * style["base"], style["neutral"]["faint"]
+    return scaled_radius(value, largest, rules["symbol_radius"], rules, style["base"]), color
 
 
 def circle_mark(mark: dict, at: list[float], largest: float, rules: dict, style: dict) -> tuple[list[dict], dict]:
-    radius = scaled_radius(mark["value"], largest, rules, style["base"])
+    radius, fill = valued_disc(mark["value"], mark["color"], largest, rules, style)
     shape = tagged({"kind": "polygon", "role": "symbol", "name": mark["name"], "radius": radius,
-                    "points": disc(at[0], at[1], radius), "fill": mark["color"], "alpha": rules["symbol_opacity"],
+                    "points": disc(at[0], at[1], radius), "fill": fill, "alpha": rules["symbol_opacity"],
                     "edge": style["neutral"]["surface"], "edge_width": rules["edge_width"] * style["base"]},
                    mark["name"], mark["tip"])
     return [shape], {"center": at, "half": [radius, radius], "round": True}
@@ -54,7 +61,7 @@ def bar_marks(mark: dict, at: list[float], largest: float, rules: dict, style: d
 
 def donut_marks(mark: dict, at: list[float], largest: float, rules: dict, style: dict) -> tuple[list[dict], dict]:
     """A small donut with its area by the location's total, segments clockwise from the top in group order."""
-    radius = scaled_radius(mark["value"], largest, rules, style["base"])
+    radius = scaled_radius(mark["value"], largest, rules["donut_radius"], rules, style["base"])
     inner, start, shapes = radius * rules["donut_hole"], 90.0, []
     for part in mark["parts"]:
         end = start - 360 * part["value"] / mark["value"] if mark["value"] > 0 else start

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 import warnings
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from hairline.charts.donut_geometry import Measure, baseline_for, line_height, text
 from hairline.numbers import listed
@@ -116,7 +116,7 @@ def is_free(option: dict, rect: list[float], context: dict, strict: bool) -> boo
     if option["leader"] and any(segment_crosses(other, *option["leader"]) for other in context["taken"]
                                 if not holds(other, context["own"])):
         return False
-    return not strict or context["halo"] or not crosses(rect, context["lines"])
+    return not strict or not crosses(rect, context["lines"])
 
 
 def holds(rect: list[float], own: list[float]) -> bool:
@@ -142,41 +142,62 @@ def chosen_place(options: list[dict], size: tuple[float, float], context: dict) 
     return min(loose, key=lambda option: crossings(option_rect(option, size), context["lines"]))
 
 
+def found_place(request: dict, size: tuple[float, float], context: dict, rules: dict, base: float) -> dict | None:
+    """The best place near the mark, else further out; an optional label only where nothing at all is in the way."""
+    near = candidates(request, rules["leader_steps"], rules, base)
+    if request.get("optional"):
+        if any(overlaps(context["own"], other) for other in context["taken"]):
+            return None
+        return next((option for option in near if is_free(option, option_rect(option, size), context, True)), None)
+    return chosen_place(near, size, context) or \
+        chosen_place(candidates(request, rules["leader_steps_far"], rules, base, DIRECTIONS + FINER_DIRECTIONS), size,
+                     context)
+
+
+def label_shapes(request: dict, chosen: dict, size: tuple[float, float], context: dict, rules: dict, style: dict,
+                 ground: Callable[[list[float]], str]) -> list[dict]:
+    """The leader line, the halo where the label lies on a line, and the texts."""
+    shapes, rect = [], option_rect(chosen, size)
+    if chosen["leader"]:
+        shapes.append({"kind": "line", "role": "leader", "points": chosen["leader"],
+                       "color": style["neutral"]["axis"], "width": style["leader_width"]})
+    if crosses(rect, context["lines"]):
+        shapes.append(halo_shape(rect, rules["halo_pad"] * style["base"], ground))
+    left, top, align = attached(chosen["point"], chosen["direction"], size)
+    return shapes + block_texts(request["lines"], left, top, size[0], align, style)
+
+
 def place_labels(requests: list[dict], obstacles: list[list[float]], area: list[float], measure: Measure,
-                 style: dict, rules: dict, lines: list[list[list[float]]] | None = None) -> list[dict]:
-    """Texts (and leader lines) for every request {center, half, round, leader, lines, halo}, clear of the
-    obstacles' rectangles and, where any place allows, of the drawn `lines` (rings, routes); a request with `halo`
-    may sit on lines, on a surface halo. Where no place near the mark is free the leader reaches further; a label
-    that finds none at all stays beside its mark, with a warning."""
+                 style: dict, rules: dict, lines: list[list[list[float]]] | None = None,
+                 ground: Callable[[list[float]], str] | None = None) -> list[dict]:
+    """Texts (and leader lines) for every request {center, half, round, leader, lines}, clear of the obstacles'
+    rectangles and, where any place allows, of the drawn `lines` (rings, routes); one that must lie on a line gets a
+    halo in the `ground` colour there. A label that finds no place at all stays beside its mark, with a warning; an
+    `optional` one is left out with its `mark`."""
+    ground = ground or (lambda point: style["neutral"]["surface"])
     taken, shapes, crowded = [list(rect) for rect in obstacles], [], []
     for request in requests:
-        size = block_size(request["lines"], measure, style)
-        context = {"area": area, "taken": taken, "lines": lines or [], "own": own_rect(request),
-                   "halo": request.get("halo", False)}
-        near = candidates(request, rules["leader_steps"], rules, style["base"])
-        chosen = chosen_place(near, size, context) or \
-            chosen_place(candidates(request, rules["leader_steps_far"], rules, style["base"],
-                                    DIRECTIONS + FINER_DIRECTIONS), size, context)
-        if chosen is None:
-            chosen = near[0]
+        size, own = block_size(request["lines"], measure, style), own_rect(request)
+        context = {"area": area, "taken": taken, "lines": lines or [], "own": own}
+        chosen = found_place(request, size, context, rules, style["base"])
+        if request.get("optional"):
+            if chosen is None:
+                continue
+            shapes.append(request["mark"])
+            taken.append(own)
+        elif chosen is None:
+            chosen = candidates(request, 0, rules, style["base"])[0]
             crowded.append(request["lines"][0]["text"])
-        left, top, align = attached(chosen["point"], chosen["direction"], size)
-        taken.append([left, top, left + size[0], top + size[1]])
-        if chosen["leader"]:
-            shapes.append({"kind": "line", "role": "leader", "points": chosen["leader"],
-                           "color": style["neutral"]["axis"], "width": style["leader_width"]})
-        # A label left on a line (no place clear of the rings and routes) gets a halo, so the line breaks behind it.
-        if context["halo"] or crosses(taken[-1], context["lines"]):
-            shapes.append(halo_shape(taken[-1], rules["halo_pad"] * style["base"], style))
-        shapes += block_texts(request["lines"], left, top, size[0], align, style)
+        taken.append(option_rect(chosen, size))
+        shapes += label_shapes(request, chosen, size, context, rules, style, ground)
     if crowded:
         warnings.warn(f"hairline: map: no free place for the label of {listed(crowded)}, which overlaps another; draw "
                       "the map larger, or label fewer places", stacklevel=2)
     return shapes
 
 
-def halo_shape(rect: list[float], pad: float, style: dict) -> dict:
-    """A surface rectangle under a label that may sit on lines (the base's name among its routes)."""
+def halo_shape(rect: list[float], pad: float, ground: Callable[[list[float]], str]) -> dict:
+    """A rectangle in the colour of the ground under a label that may sit on lines, so the lines break behind it."""
     left, top, right, bottom = rect[0] - pad, rect[1] - pad, rect[2] + pad, rect[3] + pad
     return {"kind": "polygon", "role": "halo", "points": [[left, top], [right, top], [right, bottom], [left, bottom]],
-            "fill": style["neutral"]["surface"]}
+            "fill": ground([(left + right) / 2, (top + bottom) / 2])}

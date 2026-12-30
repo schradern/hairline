@@ -7,17 +7,21 @@ map_texts <- function(items) vapply(Filter(function(shape) shape$kind == "text",
 map_frame_of <- function(columns) as.data.frame(lapply(columns, unlist), stringsAsFactors = FALSE)
 
 map_case_spec <- function(fixture, option) {
-  frames <- list(points = map_frame_of(fixture$points), grouped = map_frame_of(fixture$grouped))
+  frames <- list(points = map_frame_of(fixture$points), grouped = map_frame_of(fixture$grouped),
+                 routes = map_frame_of(fixture$routes), roads = fixture$roads,
+                 bases = map_frame_of(fixture$bases))
   data <- if (is.null(option$points)) NULL else frames[[option$points]]
   columns <- list(lon = "lon", lat = "lat", name = "name", value = option$value, previous = option$previous,
                   group = option$group)
   map_spec(fixture$regions, points = data, columns = columns, kind = option$kind %||% "circle",
            period = option$period, center = if (is.null(option$center)) NULL else unlist(option$center),
            center_name = option$center_name, rings = unlist(option$rings), speed = option$speed,
-           routes = if (isTRUE(option$routes)) map_frame_of(fixture$routes) else NULL,
+           routes = if (is.null(option$routes)) NULL else frames[[option$routes]],
            isochrones = if (isTRUE(option$isochrones)) fixture$isochrones else NULL,
            bases = if (isTRUE(option$bases)) map_frame_of(fixture$bases) else NULL, by = option$by,
-           reach = option$reach, region_group = option$region_group)
+           reach = option$reach, region_group = option$region_group,
+           cities = if (is.null(option$cities)) NULL else frames[[option$cities]],
+           fill_rings = isTRUE(option$fill_rings), show_distances = option$show_distances)
 }
 
 test_that("map geometry matches the shared fixture in every case", {
@@ -106,4 +110,137 @@ test_that("a label no place keeps off the lines takes the fewest crossings, on a
   expect_equal(vapply(polygons, `[[`, character(1), "role"), "halo")
   label <- Filter(function(shape) shape$kind == "text", shapes)[[1]]
   expect_lt(label$x, 100)
+})
+
+road <- function(name = "North", coordinates = list(list(10, 50), list(10.2, 50.2), list(10.1, 50.6)), ...) {
+  list(type = "Feature", properties = list(name = name, ...),
+       geometry = list(type = "LineString", coordinates = coordinates))
+}
+collected <- function(...) list(type = "FeatureCollection", features = list(...))
+routed <- function(routes, value = NULL, ...) {
+  map_spec(map_fixture()$regions, columns = list(lon = "lon", lat = "lat", name = "name", value = value),
+           routes = routes, center = c(10, 50), ...)
+}
+
+test_that("supplied lines state their own length and time, whichever way they run", {
+  hl_use(brand = FALSE)
+  back <- list(list(10.1, 50.6), list(10.2, 50.2), list(10, 50))
+  given <- routed(collected(road(km = 82, minutes = 55), road("Back", back)), speed = 220)$routes
+  expect_equal(given[[1]]$reach, "82 km \u00b7 55 min")
+  expect_equal(given[[1]]$point, given[[2]]$point)
+  expect_equal(given[[2]]$distance, distance_km(c(10, 50), c(10.2, 50.2)) + distance_km(c(10.2, 50.2), c(10.1, 50.6)))
+  expect_no_match(given[[2]]$reach, "min")
+})
+
+test_that("sf lines are routes and sf points stay a table", {
+  skip_if_not_installed("sf")
+  hl_use(brand = FALSE)
+  line <- sf::st_linestring(rbind(c(10, 50), c(10.1, 50.6)))
+  lines <- sf::st_sf(name = "North", n = 4L, geometry = sf::st_sfc(line, crs = 4326))
+  route <- routed(lines)$routes[[1]]
+  expect_length(route$paths, 1)
+  places <- sf::st_sf(name = "North", lon = 10.1, lat = 50.6,
+                      geometry = sf::st_sfc(sf::st_point(c(10.1, 50.6)), crs = 4326))
+  expect_null(routed(places)$routes[[1]]$paths)
+})
+
+test_that("faulty lines are named, and numbers belong to points", {
+  hl_use(brand = FALSE)
+  unnamed <- road()
+  unnamed$properties <- list()
+  pointed <- road()
+  pointed$geometry <- list(type = "Point", coordinates = list(10, 50))
+  expect_error(routed(collected(road(coordinates = list(list(11, 50), list(11.5, 50.6))))),
+               "neither starts nor ends at the base")
+  expect_error(routed(collected(road(), road())), "more than once")
+  expect_error(routed(collected(road(km = "far"))), "must be a number")
+  expect_error(routed(collected(unnamed)), "route 1 has no property 'name'")
+  expect_error(routed(collected(pointed)), "has no line")
+  expect_error(routed(collected(road(cases = 4)), "cases"), "give the places as points")
+})
+
+map_fills <- function(role, colors = NULL, value = NULL, ...) {
+  fixture <- map_fixture()
+  spec <- map_spec(fixture$regions, columns = list(lon = "lon", lat = "lat", name = "name", value = value),
+                   colors = colors, center = c(10, 50), ...)
+  shapes <- map_drawing(spec, as.numeric(unlist(fixture$box)), map_width(fixture$style), fixture$style)
+  found <- Filter(function(shape) identical(shape$role, role), shapes)
+  vapply(found, function(shape) shape$fill %||% shape$color, character(1))
+}
+
+test_that("every layer of a map takes the brand", {
+  withr::defer(hl_use(brand = FALSE))
+  fixture <- map_fixture()
+  hl_use(brand = FALSE)
+  expect_equal(unique(map_fills("region")), hl_tokens()$neutral$band)
+  hl_use(brand = test_path("fixtures", "example_brand.yml"))
+  expect_false(hl_tokens()$neutral$band %in% map_fills("region"))
+  expect_equal(map_fills("isochrone", isochrones = fixture$isochrones), distance_shades("brand-sequential", 2))
+  expect_equal(map_fills("band", rings = c(10, 25), fill_rings = TRUE)[1], distance_shades("brand-sequential", 2)[1])
+  expect_equal(unique(map_fills("route", routes = map_frame_of(fixture$routes))), hl_settings()$palette[1])
+})
+
+test_that("one colour is for a map without groups, a ramp for driving times", {
+  hl_use(brand = FALSE)
+  fixture <- map_fixture()
+  routes <- map_frame_of(fixture$routes)
+  expect_equal(unique(map_fills("route", "#7a1f3d", routes = routes)), "#7a1f3d")
+  expect_setequal(map_fills("symbol", "#7a1f3d", value = "patients", points = routes),
+                  c("#7a1f3d", fixture$style$neutral$faint)) # grey: the place with 0
+  expect_equal(map_fills("isochrone", "teals", isochrones = fixture$isochrones), distance_shades("teals", 2))
+  expect_error(map_fills("route", "harbour", routes = routes), "not a colour")
+})
+
+test_that("a place with 0 is a grey dot", {
+  hl_use(brand = FALSE)
+  fixture <- map_fixture()
+  fills <- map_fills("symbol", value = "patients", points = map_frame_of(fixture$routes))
+  expect_equal(sum(fills == fixture$style$neutral$faint), 1)
+  expect_length(unique(fills), 2)
+})
+
+test_that("a place with a number and a route has one label, its distance in the tooltip", {
+  hl_use(brand = FALSE)
+  fixture <- map_fixture()
+  option <- list(points = "points", routes = "points", value = "cases", center = list(10, 50))
+  shapes <- map_drawing(map_case_spec(fixture, option), as.numeric(unlist(fixture$box)), map_width(fixture$style),
+                        fixture$style)
+  expect_false("destination" %in% vapply(shapes, function(shape) shape$role %||% "", character(1)))
+  expect_equal(sum(startsWith(map_texts(shapes), "Alpha")), 1)
+  symbols <- Filter(function(shape) identical(shape$role, "symbol"), shapes)
+  expect_match(symbols[[1]]$tip, "^Alpha: 420 \u00b7 .* km$")
+})
+
+test_that("filled rings are keyed and exclude other areas, towns never widen the map", {
+  hl_use(brand = FALSE)
+  fixture <- map_fixture()
+  plot <- hl_map(rings = c(50, 25), fill_rings = TRUE, center = c(10, 50), speed = 200)
+  expect_equal(vapply(plot@meta$hairline_legend, `[[`, character(1), "label"),
+               c("25 km \u00b7 8 min", "50 km \u00b7 15 min"))
+  expect_error(routed(NULL, fill_rings = TRUE), "fill_rings colours the areas")
+  expect_error(routed(NULL, rings = 10, fill_rings = TRUE, isochrones = fixture$isochrones), "choose one")
+  far <- data.frame(name = "Far", lon = 30, lat = 60)
+  expect_equal(routed(NULL, rings = 10, cities = far)$frame_points, routed(NULL, rings = 10)$frame_points)
+  places <- map_frame_of(fixture$routes)
+  expect_match(hl_map(points = places, value = "patients")$labels$caption, "^Grey dots: 0\\.")
+  expect_no_match(hl_map(points = places, value = "patients", cities = far)$labels$caption, "Grey dots")
+})
+
+test_that("sources are credited once and a missing one is named", {
+  hl_use(brand = FALSE)
+  osm <- "\u00a9 OpenStreetMap contributors (openstreetmap.org/copyright)."
+  credited <- function(credit = NULL, caption = NULL, ...) {
+    hl_map(routes = c(collected(road(km = 71)), list(...)), center = c(10, 50), credit = credit,
+           caption = caption)$labels$caption
+  }
+  expect_no_warning({
+    expect_equal(credited("osm"), paste("Boundaries: Natural Earth.", osm))
+    expect_true(endsWith(credited(c("OSRM", "osm")), paste("OSRM.", osm)))
+    expect_true(endsWith(credited(metadata = list(attribution = "openrouteservice.org, OpenStreetMap contributors")),
+                         "openrouteservice.org, OpenStreetMap contributors (openstreetmap.org/copyright)."))
+    expect_equal(credited("osm", caption = osm), paste(osm, "Boundaries: Natural Earth."))
+    expect_equal(credited(FALSE), "Boundaries: Natural Earth.")
+  })
+  expect_warning(credited(), "no source is named for the routes")
+  expect_error(credited(TRUE), "credit names the source")
 })
