@@ -72,12 +72,25 @@ outer_rings <- function(geometry) {
   list()
 }
 
+# The lines of a LineString or MultiLineString, also inside a collection; none for other geometries.
+lines_of <- function(geometry) {
+  if (identical(geometry$type, "LineString")) return(list(geometry$coordinates))
+  if (identical(geometry$type, "MultiLineString")) return(geometry$coordinates)
+  if (identical(geometry$type, "GeometryCollection")) return(do.call(c, lapply(geometry$geometries, lines_of)))
+  list()
+}
+
+# A route's lines as checked points; a line needs two.
+line_parts <- function(geometry, where) {
+  lapply(Filter(function(line) length(line) > 1, lines_of(geometry)), checked_ring, where = where)
+}
+
 checked_ring <- function(ring, where) {
   points <- do.call(rbind, lapply(ring, function(point) as.numeric(unlist(point))[1:2]))
   outside <- which(abs(points[, 1]) > 180 | abs(points[, 2]) > 90)
   if (length(outside)) {
-    stop(sprintf(paste0("hairline: map: %s has the coordinate (%g, %g), outside longitude and latitude; give the ",
-                        "boundaries in EPSG:4326"), where, points[outside[1], 1], points[outside[1], 2]),
+    stop(sprintf(paste0("hairline: map: %s has the coordinate (%g, %g), outside longitude and latitude; give ",
+                        "coordinates in EPSG:4326"), where, points[outside[1], 1], points[outside[1], 2]),
          call. = FALSE)
   }
   points

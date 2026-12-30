@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+New on maps:
+
+* `routes=` also takes your own lines, such as roads from a routing engine (GeoJSON, GeoDataFrame), with their
+  length in `km` and travel time in `minutes`; they are drawn smoothed.
+* `fill_rings=True` colours the distances of `rings`, darker the nearer.
+* `cities=` adds towns for orientation, small and in grey, where there is room.
+* `credit=` names the source of what you supply (`"osm"` for OpenStreetMap, or any text) in the caption. An attribution
+  stated in the GeoJSON is credited by itself, and a source nobody names gives a warning.
+* `show_distances=` says whether labels state the distances of routes.
+* `colors=` also takes one colour, or a ramp's name for distances and driving times.
+
+Changes to existing maps:
+
+* Circles are about half as wide, dots and lines finer, and a label has its number on the name's line ("Fulda  61").
+  A place with 0 is a grey dot, explained in the caption.
+* Beside numbers, routes are paler and their distances move to the tooltips. A place with both has one label; it used
+  to have two.
+* Driving-time areas are paler, so that names on them stay readable, and boundaries run over them.
+* With a brand, driving times take its sequential ramp instead of hairline's blues, and the land a light tint of its
+  first colour (or the brand file's `band`).
+* `value` without `points` is an error; it used to be ignored.
+
 ## 0.6.1
 
 Corrections, on results first: several figures showed a number, an interval or a label that the data did not

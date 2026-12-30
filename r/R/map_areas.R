@@ -62,9 +62,9 @@ served_regions <- function(spec) {
   if (length(holding)) holding else spec$regions
 }
 
-# The boundaries again over the areas, as the white hairlines they are on the bare land.
+# The boundaries again over coloured areas, as the white hairlines they are on the bare land.
 border_lines <- function(spec, page, rect, rules, style) {
-  if (!length(spec$bases)) return(list())
+  if (!length(spec$bases) && !length(spec$isochrones) && !length(spec$bands)) return(list())
   lines <- list()
   for (region in spec$regions) {
     for (ring in region$rings) {
@@ -94,6 +94,29 @@ area_shapes <- function(spec, page, rect, rules) {
     for (piece in Filter(function(piece) !is.null(piece) && nrow(piece) >= 3, pieces)) {
       shape <- list(kind = "polygon", role = "area", name = base$name, points = piece, fill = base$color)
       shapes[[length(shapes) + 1]] <- tagged_shape(shape, base$series, base$tip)
+    }
+  }
+  shapes
+}
+
+# The rings as filled discs on the land, the widest below, each step nearer the base darker.
+band_shapes <- function(spec, page, rect, rules) {
+  shapes <- list()
+  if (!length(spec$bands)) return(shapes)
+  subjects <- list()
+  for (region in spec$regions) {
+    for (ring in region$rings) subjects[[length(subjects) + 1]] <- map_clipped(map_page_points(ring, page), rect)
+  }
+  if (!length(spec$regions)) {
+    subjects <- list(rbind(rect[c(1, 2)], rect[c(3, 2)], rect[c(3, 4)], rect[c(1, 4)]))
+  }
+  for (band in spec$bands) {
+    window <- map_page_points(map_circle(spec$center, band$radius, rules$circle_steps), page)
+    window <- window[-nrow(window), , drop = FALSE]
+    pieces <- lapply(Filter(Negate(is.null), subjects), convex_clipped, window = window)
+    for (piece in Filter(Negate(is.null), pieces)) {
+      shape <- list(kind = "polygon", role = "band", points = piece, fill = band$color)
+      shapes[[length(shapes) + 1]] <- tagged_shape(shape, band$text, band$tip)
     }
   }
   shapes

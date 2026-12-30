@@ -84,8 +84,8 @@ def served_regions(spec: dict) -> list[dict]:
 
 
 def border_lines(spec: dict, page, rect: list[float], rules: dict, style: dict) -> list[dict]:
-    """The boundaries again over the areas, as the white hairlines they are on the bare land."""
-    if not spec["bases"]:
+    """The boundaries again over coloured areas, as the white hairlines they are on the bare land."""
+    if not (spec["bases"] or spec["isochrones"] or spec["bands"]):
         return []
     lines = []
     for region in spec["regions"]:
@@ -111,4 +111,18 @@ def area_shapes(spec: dict, page, rect: list[float], rules: dict) -> list[dict]:
         shapes += [tagged({"kind": "polygon", "role": "area", "name": base["name"], "points": piece,
                            "fill": base["color"]}, base["series"], base["tip"])
                    for piece in pieces if len(piece) >= 3]
+    return shapes
+
+
+def band_shapes(spec: dict, page, rect: list[float], rules: dict) -> list[dict]:
+    """The rings as filled discs on the land, the widest below, each step nearer the base darker."""
+    land = [clipped([page(point) for point in ring], rect) for region in spec["regions"] for ring in region["rings"]]
+    left, top, right, bottom = rect
+    shapes = []
+    for band in spec["bands"]:
+        window = [page(point) for point in circle(spec["center"], band["radius"], rules["circle_steps"])][:-1]
+        subjects = land if spec["regions"] else [[[left, top], [right, top], [right, bottom], [left, bottom]]]
+        pieces = [convex_clipped(subject, window) for subject in subjects if subject]
+        shapes += [tagged({"kind": "polygon", "role": "band", "points": piece, "fill": band["color"]}, band["text"],
+                          band["tip"]) for piece in pieces if piece]
     return shapes

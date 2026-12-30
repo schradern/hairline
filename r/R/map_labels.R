@@ -117,7 +117,7 @@ map_is_free <- function(option, rect, context, strict) {
       }
     }
   }
-  !strict || context$halo || !map_crosses(rect, context$lines)
+  !strict || !map_crosses(rect, context$lines)
 }
 
 # The first place clear of everything; else, of the places clear of labels and marks, the one crossing the fewest
@@ -135,50 +135,74 @@ map_chosen_place <- function(options, size, context) {
   options[[loose[which.min(counts)]]]
 }
 
-map_halo_shape <- function(rect, pad, style) {
+# A rectangle in the colour of the ground under a label that lies on lines, so the lines break behind it.
+map_halo_shape <- function(rect, pad, ground) {
   box <- c(rect[1:2] - pad, rect[3:4] + pad)
   list(kind = "polygon", role = "halo", points = rbind(box[c(1, 2)], box[c(3, 2)], box[c(3, 4)], box[c(1, 4)]),
-       fill = style$neutral$surface)
+       fill = ground((box[1:2] + box[3:4]) / 2))
 }
 
-# Texts (and leader lines) for every request list(center, half, round, leader, lines, halo), clear of the
-# obstacles' rectangles and, where any place allows, of the drawn `lines`. Where no place near the mark is free the
-# leader reaches further; a label that finds none at all stays beside its mark, with a warning.
-place_labels <- function(requests, obstacles, area, measure, style, rules, lines = list()) {
+# The best place near the mark, else further out; an optional label only where nothing at all is in the way.
+found_place <- function(request, size, context, rules, base) {
+  near <- map_candidates(request, rules$leader_steps, rules, base)
+  if (isTRUE(request$optional)) {
+    if (any(vapply(context$taken, map_overlaps, logical(1), first = context$own))) return(NULL)
+    free <- Filter(function(option) {
+      map_is_free(option, map_attached(option$point, option$direction, size)$rect, context, TRUE)
+    }, near)
+    return(if (length(free)) free[[1]])
+  }
+  map_chosen_place(near, size, context) %||%
+    map_chosen_place(map_candidates(request, rules$leader_steps_far, rules, base,
+                                    c(map_directions, map_finer_directions)), size, context)
+}
+
+# The leader line, the halo where the label lies on a line, and the texts.
+label_shapes <- function(request, chosen, size, context, rules, style, ground) {
+  shapes <- list()
+  placed <- map_attached(chosen$point, chosen$direction, size)
+  if (!is.null(chosen$leader)) {
+    shapes <- list(list(kind = "line", role = "leader", points = chosen$leader, color = style$neutral$axis,
+                        width = style$leader_width))
+  }
+  if (map_crosses(placed$rect, context$lines)) {
+    shapes[[length(shapes) + 1]] <- map_halo_shape(placed$rect, rules$halo_pad * style$base, ground)
+  }
+  c(shapes, block_texts(request$lines, placed$left, placed$top, size[1], placed$align, style))
+}
+
+# Once per map: a figure is laid out in several passes.
+warn_crowded <- function(crowded) {
+  if (!length(crowded) || identical(hairline_state$crowded_labels, crowded)) return(invisible())
+  hairline_state$crowded_labels <- crowded
+  warning(sprintf(paste("hairline: map: no free place for the label of %s, which overlaps another; draw the map",
+                        "larger, or label fewer places"), listed(crowded)), call. = FALSE)
+}
+
+# Texts (and leader lines) for every request list(center, half, round, leader, lines), clear of the
+# obstacles' rectangles and, where any place allows, of the drawn `lines`; one that must lie on a line gets a halo
+# in the `ground` colour there. A label that finds no place at all stays beside its mark, with a warning; an
+# `optional` one is left out with its `mark`.
+place_labels <- function(requests, obstacles, area, measure, style, rules, lines = list(),
+                         ground = function(point) style$neutral$surface) {
   taken <- obstacles
   shapes <- list()
   crowded <- character()
   for (request in requests) {
     size <- block_size(request$lines, measure, style)
-    context <- list(area = area, taken = taken, lines = lines, own = own_rect(request), halo = isTRUE(request$halo))
-    near <- map_candidates(request, rules$leader_steps, rules, style$base)
-    chosen <- map_chosen_place(near, size, context)
-    if (is.null(chosen)) {
-      far <- map_candidates(request, rules$leader_steps_far, rules, style$base,
-                            c(map_directions, map_finer_directions))
-      chosen <- map_chosen_place(far, size, context)
-    }
-    if (is.null(chosen)) {
-      chosen <- near[[1]]
+    context <- list(area = area, taken = taken, lines = lines, own = own_rect(request))
+    chosen <- found_place(request, size, context, rules, style$base)
+    if (isTRUE(request$optional)) {
+      if (is.null(chosen)) next
+      shapes[[length(shapes) + 1]] <- request$mark
+      taken[[length(taken) + 1]] <- context$own
+    } else if (is.null(chosen)) {
+      chosen <- map_candidates(request, 0, rules, style$base)[[1]]
       crowded <- c(crowded, request$lines[[1]]$text)
     }
-    placed <- map_attached(chosen$point, chosen$direction, size)
-    taken[[length(taken) + 1]] <- placed$rect
-    if (!is.null(chosen$leader)) {
-      shapes[[length(shapes) + 1]] <- list(kind = "line", role = "leader", points = chosen$leader,
-                                           color = style$neutral$axis, width = style$leader_width)
-    }
-    # A label left on a line (no place clear of the rings and routes) gets a halo, so the line breaks behind it.
-    if (context$halo || map_crosses(placed$rect, lines)) {
-      shapes[[length(shapes) + 1]] <- map_halo_shape(placed$rect, rules$halo_pad * style$base, style)
-    }
-    shapes <- c(shapes, block_texts(request$lines, placed$left, placed$top, size[1], placed$align, style))
+    taken[[length(taken) + 1]] <- map_attached(chosen$point, chosen$direction, size)$rect
+    shapes <- c(shapes, label_shapes(request, chosen, size, context, rules, style, ground))
   }
-  # Once per map: a figure is laid out in several passes.
-  if (length(crowded) && !identical(hairline_state$crowded_labels, crowded)) {
-    hairline_state$crowded_labels <- crowded
-    warning(sprintf(paste("hairline: map: no free place for the label of %s, which overlaps another; draw the map",
-                          "larger, or label fewer places"), listed(crowded)), call. = FALSE)
-  }
+  warn_crowded(crowded)
   shapes
 }

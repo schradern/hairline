@@ -57,13 +57,27 @@ def bases() -> pd.DataFrame:
 
 def routes() -> pd.DataFrame:
     return pd.DataFrame({"name": ["North", "South-east", "West"], "lon": [10.1, 10.8, 9.2],
-                         "lat": [50.6, 49.6, 50.05]})
+                         "lat": [50.6, 49.6, 50.05],
+                         "patients": [40.0, 0.0, 12.0]})
+
+
+def roads() -> dict:
+    """Invented roads: one from the base, one towards it in two parts, one without a length."""
+    lines = [({"name": "North", "patients": 40, "km": 71, "minutes": 52},
+              {"type": "LineString", "coordinates": [BASE, [10.2, 50.2], [10.0, 50.4], [10.1, 50.6]]}),
+             ({"name": "Beta", "patients": 90, "km": 40.4},
+              {"type": "MultiLineString", "coordinates": [[[10.4, 50.2], [10.3, 50.05]], [[10.3, 50.05], BASE]]}),
+             ({"name": "West", "patients": 12},
+              {"type": "LineString", "coordinates": [[9.2, 50.05], [9.6, 49.9], [9.6001, 49.9001], BASE]})]
+    return {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "properties": properties, "geometry": geometry} for properties, geometry in lines]}
 
 
 def options() -> list[dict]:
     """Each case's arguments (as both packages take them) apart from the data frames."""
     return [
-        {"name": "reach", "routes": True, "center": BASE, "center_name": "Base", "rings": [10, 25, 50], "speed": 220},
+        {"name": "reach", "routes": "routes", "center": BASE, "center_name": "Base", "rings": [10, 25, 50],
+         "speed": 220},
         {"name": "circles", "points": "points", "value": "cases", "previous": "previous", "period": "2024"},
         {"name": "dots", "points": "points"},
         {"name": "bars", "points": "grouped", "value": "n", "group": "group", "kind": "bars"},
@@ -72,22 +86,34 @@ def options() -> list[dict]:
         {"name": "coverage", "bases": True, "reach": 40, "speed": 220},
         {"name": "operators", "bases": True, "by": "operator"},
         {"name": "nearest", "bases": True, "reach": 60, "by": "name"},
+        {"name": "roads", "routes": "roads", "center": BASE, "center_name": "Base"},
+        {"name": "numbers_and_roads", "points": "routes", "value": "patients", "routes": "roads", "center": BASE},
+        {"name": "distances_shown", "points": "points", "value": "cases", "routes": "points", "center": BASE,
+         "show_distances": True},
+        {"name": "dots_and_routes", "points": "points", "routes": "points", "center": BASE},
+        {"name": "filled_rings", "rings": [10, 25, 50], "fill_rings": True, "center": [10.1, 50.05],
+         "center_name": "Base", "cities": "routes"},
+        {"name": "cities", "points": "points", "value": "cases", "cities": "bases", "isochrones": True,
+         "center": BASE},
         {"name": "region_groups", "region_group": "hospital", "points": "points"},
     ]
 
 
 def case_spec(option: dict) -> dict:
-    frames = {"points": points(), "grouped": grouped()}
+    frames = {"points": points(), "grouped": grouped(), "routes": routes(), "roads": roads(),
+              "bases": bases()}
     data = frames.get(option.get("points"))
     columns = {"lon": "lon", "lat": "lat", "name": "name", "value": option.get("value"),
                "previous": option.get("previous"), "group": option.get("group")}
     return map_spec(regions(), points=data, columns=columns, kind=option.get("kind", "circle"),
                     period=option.get("period"), center=option.get("center"), center_name=option.get("center_name"),
                     rings=option.get("rings"), speed=option.get("speed"),
-                    routes=routes() if option.get("routes") else None,
+                    routes=frames.get(option.get("routes")),
                     isochrones=isochrones() if option.get("isochrones") else None,
                     bases=bases() if option.get("bases") else None, by=option.get("by"), reach=option.get("reach"),
-                    region_group=option.get("region_group"))
+                    region_group=option.get("region_group"), cities=frames.get(option.get("cities")),
+                    fill_rings=option.get("fill_rings", False),
+                    show_distances=option.get("show_distances"))
 
 
 def map_cases(style: dict, measure) -> dict:
@@ -103,6 +129,6 @@ def map_cases(style: dict, measure) -> dict:
                       "shapes": map_drawing(spec, box, measure, style)})
     return {"style": style, "box": [box.x, box.y, box.width, box.height], "regions": regions(),
             "isochrones": isochrones(), "points": points().to_dict(orient="list"),
-            "grouped": grouped().to_dict(orient="list"), "routes": routes().to_dict(orient="list"),
+            "grouped": grouped().to_dict(orient="list"), "routes": routes().to_dict(orient="list"), "roads": roads(),
             "bases": bases().to_dict(orient="list"),
             "sphere": sphere, "cases": cases}

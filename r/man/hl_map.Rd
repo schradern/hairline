@@ -30,7 +30,11 @@ hl_map(
   region_group = NULL,
   title = NULL,
   subtitle = NULL,
-  caption = NULL
+  caption = NULL,
+  cities = NULL,
+  fill_rings = FALSE,
+  show_distances = NULL,
+  credit = NULL
 )
 }
 \arguments{
@@ -40,7 +44,7 @@ hl_map(
 
 \item{lon, lat, name}{Columns of \code{points} and \code{routes} with longitude, latitude and the location's name.}
 
-\item{value, previous}{Columns with this period's and the previous period's amount (circle area, change).}
+\item{value, previous}{Columns of \code{points} with this period's and the previous period's amount (circle area, change).}
 
 \item{group}{Column naming the group of each row, for \code{kind = "bars"} or \code{"donut"}.}
 
@@ -54,7 +58,9 @@ hl_map(
 
 \item{speed}{Cruising speed in km/h: rings and routes add straight-line times.}
 
-\item{routes}{A data frame of destinations; each gets a great-circle line from the base.}
+\item{routes}{A data frame of places, each joined to the base by a great circle; or lines you supply, such as
+roads (GeoJSON path, list or sf object), one feature per place, with its length in the property \code{km} and its
+travel time in \code{minutes} where known.}
 
 \item{isochrones}{Driving-time areas (GeoJSON path, list or sf object), one feature per time.}
 
@@ -62,7 +68,8 @@ hl_map(
 
 \item{region_name}{Property naming each boundary feature.}
 
-\item{colors}{Named colours for the groups.}
+\item{colors}{One colour, named colours for the groups, or a ramp's name for groups, distances or driving times.
+Without it the map takes the active brand's colours.}
 
 \item{bases}{A data frame of several bases (columns \code{lon}, \code{lat}, \code{name}): the areas they serve.}
 
@@ -74,21 +81,34 @@ a \code{reach}, one colour shows where any base reaches; without both, each base
 \item{region_group}{Property of each boundary feature naming its group (a district's hospital from a routing
 analysis): the regions take that group's colour.}
 
-\item{title, subtitle, caption}{Frame texts; the bundled data's source is added to the caption.}
+\item{title, subtitle, caption}{Frame texts; the sources are added to the caption.}
+
+\item{cities}{A data frame of towns for orientation (columns \code{lon}, \code{lat}, \code{name}): small, in grey, where there is
+room. They do not widen the map.}
+
+\item{fill_rings}{Whether \code{rings} are coloured areas, darker the nearer, instead of outlines.}
+
+\item{show_distances}{Whether labels state the distances of \code{routes}; by default only without numbers on the map.}
+
+\item{credit}{Source of the boundaries, lines and areas you supply: \code{"osm"} for OpenStreetMap, any text, or several;
+\code{FALSE} when none is due. An attribution stated in the GeoJSON is credited by itself.}
 }
 \value{
 A ggplot with the hairline frame.
 }
 \description{
-Boundaries (the bundled Natural Earth German states, or your own GeoJSON or
-sf object), reach rings and great-circle flight routes around a base at
-\code{center}, driving-time areas you supply, and circles, bars or donuts on
-\code{points} with their counts and changes, labelled without collisions. Drawing
-never needs the network. The projection is azimuthal equidistant around the
-base (or the middle of the map), so distances from the base are true.
+A map of numbers per place, of distances, or both; layers combine freely.
+\code{points} with \code{value} draws circles (\code{kind} and \code{group}: small bars or
+donuts). Distances from \code{center} come as \code{routes} (straight lines, or roads
+you supply), as \code{rings} in km (outlines, or coloured areas with
+\code{fill_rings}) or as \code{isochrones}, driving-time areas you supply. With
+numbers on the map distances move to the tooltips, unless \code{show_distances}.
+Labels keep clear of each other. Drawing never needs the network. The
+projection is azimuthal equidistant around the base (or the middle of the
+map), so distances from the base are true.
 }
 \examples{
-hospitals <- data.frame(name = c("Göttingen", "Fulda"), lon = c(9.92, 9.68), lat = c(51.54, 50.56))
-hl_map(routes = hospitals, center = c(9.48, 51.31), center_name = "Base", rings = c(25, 50, 100),
-       speed = 220, title = "Reach of an air rescue base")
+places <- data.frame(name = c("Göttingen", "Fulda"), lon = c(9.92, 9.68), lat = c(51.54, 50.56),
+                     patients = c(46, 61))
+hl_map(points = places, value = "patients", routes = places, center = c(9.48, 51.31), center_name = "Hospital")
 }

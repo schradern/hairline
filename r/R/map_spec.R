@@ -1,6 +1,6 @@
-# The parts of a map's spec, in longitude and latitude: charts on locations, reach rings and flight routes from a
-# base with their distances and times, and driving-time areas. Texts and colours are settled here, so the geometry
-# only places them. As the Python package's map_spec.py.
+# The parts of a map's spec, in longitude and latitude: charts on locations, reach rings around a base with
+# their distances and times, and driving-time areas (routes: map_routes.R). Texts and colours are settled here, so
+# the geometry only places them. As the Python package's map_spec.py.
 
 map_kinds <- c("circle", "bars", "donut")
 
@@ -18,6 +18,7 @@ change_text <- function(value, previous) {
   paste0(if (round(change * 100) > 0) "+" else "", hl_format_percent(change, 0))
 }
 
+# Reach rings, the nearest first, with their distance (and flight time).
 ring_parts <- function(rings, speed) {
   radii <- sort(as.numeric(rings))
   if (any(radii <= 0)) {
@@ -29,7 +30,22 @@ ring_parts <- function(rings, speed) {
   })
 }
 
-# A great-circle route from the base to each row's location, labelled with its distance (and time).
+# The rings as coloured areas, the farthest first (drawn below), shorter distances darker.
+band_parts <- function(rings, ramp_name) {
+  Map(function(ring, color) c(ring, list(color = color)), rev(rings), distance_shades(ramp_name, length(rings)))
+}
+
+# Towns for orientation, without those the map already names.
+city_parts <- function(cities, columns, shown) {
+  if (is.null(cities)) return(list())
+  check_columns(cities, c(columns$lon, columns$lat, columns$name))
+  check_labels(cities, columns$name, "map")
+  names <- as.character(cities[[columns$name]])
+  lapply(which(!names %in% shown), function(row) {
+    list(name = names[row], point = place_point(cities, row, columns, names[row]))
+  })
+}
+
 # The row's c(longitude, latitude); a place without them, or beyond the globe, cannot be drawn.
 place_point <- function(rows, row, columns, name) {
   for (column in c(columns$lon, columns$lat)) {
@@ -45,27 +61,6 @@ place_point <- function(rows, row, columns, name) {
                  columns$lat), call. = FALSE)
   }
   point
-}
-
-route_parts <- function(routes, columns, center, speed, center_name) {
-  if (is.null(routes)) return(list())
-  if (is.null(center)) {
-    stop("hairline: map: routes start at the base; give center = c(longitude, latitude)", call. = FALSE)
-  }
-  check_columns(routes, c(columns$lon, columns$lat, columns$name))
-  points <- lapply(seq_len(nrow(routes)), function(row) {
-    place_point(routes, row, columns, as.character(routes[[columns$name]][row]))
-  })
-  distances <- vapply(points, distance_km, numeric(1), start = center)
-  digits <- auto_digits(distances, coarse = TRUE)
-  neutral <- hl_settings()$neutral
-  lapply(seq_along(points), function(index) {
-    name <- as.character(routes[[columns$name]][index])
-    reach <- distance_text(distances[index], speed, digits)
-    route <- if (is.null(center_name)) name else paste(center_name, "\u2013", name)
-    list(name = name, point = points[[index]], distance = distances[index], tip = paste0(route, ": ", reach),
-         lines = list(list(text = name, color = neutral$ink), list(text = reach, color = neutral$muted)))
-  })
 }
 
 # One entry per location (by name, in order of first appearance) with its row numbers. Rows of one name at two places
@@ -106,9 +101,7 @@ places_missing <- function(points, columns) {
   missing_notes(missing_cells(points[[columns$value]], list(points[[columns$name]])))
 }
 
-# The marks' kind ("dot" without values), the marks largest first, and the group colours.
-mark_parts <- function(points, columns, kind, period, colors) {
-  if (is.null(points)) return(list(kind = kind, marks = list(), groups = list()))
+check_kind <- function(columns, kind) {
   if (!kind %in% map_kinds) {
     stop(sprintf("hairline: map: kind must be one of %s; got '%s'", paste(map_kinds, collapse = ", "), kind),
          call. = FALSE)
@@ -120,6 +113,19 @@ mark_parts <- function(points, columns, kind, period, colors) {
   if (!is.null(columns$group) && is.null(columns$value)) {
     stop("hairline: map: group = splits a value into parts; give value = too", call. = FALSE)
   }
+}
+
+# The marks' kind ("dot" without values), the marks largest first, and the group colours. `look` holds what all marks
+# share: lone (colour), quiet (text colour), period, shows_zero.
+mark_parts <- function(points, columns, kind, colors, look) {
+  if (is.null(points)) {
+    if (!is.null(columns$value)) {
+      stop(paste("hairline: map: value sizes the circles of points; give the places as points (routes draws lines and",
+                 "distances only)"), call. = FALSE)
+    }
+    return(list(kind = kind, marks = list(), groups = list()))
+  }
+  check_kind(columns, kind)
   located <- located_rows(points, columns)
   if (!is.null(columns$value)) {
     check_present(points, columns$value, "map")
@@ -130,43 +136,65 @@ mark_parts <- function(points, columns, kind, period, colors) {
   if (!is.null(columns$group)) {
     groups <- unique(unlist(lapply(located, function(entry) as.character(points[[columns$group]][entry$rows]))))
   }
-  palette <- if (length(groups)) colours_for(groups, colors) else list()
-  values <- vapply(located, function(entry) map_summed(points, entry$rows, columns$value) %||% 0, numeric(1))
+  look$palette <- if (length(groups)) colours_for(groups, colors) else list()
   rows <- unlist(lapply(located, `[[`, "rows"))
-  digits <- if (is.null(columns$value)) 0 else auto_digits(as.numeric(points[[columns$value]][rows]))
-  marks <- lapply(seq_along(located), function(index) {
-    location_mark(points, located[[index]], values[index], columns, digits, period, palette)
-  })
-  list(kind = if (is.null(columns$value)) "dot" else kind, marks = marks[order(-values)], groups = palette)
+  look$digits <- if (is.null(columns$value)) 0 else auto_digits(as.numeric(points[[columns$value]][rows]))
+  look$kind <- if (is.null(columns$value)) "dot" else kind
+  marks <- lapply(located, location_mark, points = points, columns = columns, look = look)
+  largest_first <- order(-vapply(marks, `[[`, numeric(1), "value"))
+  list(kind = look$kind, marks = marks[largest_first], groups = look$palette)
 }
 
-location_mark <- function(points, entry, value, columns, digits, period, palette) {
-  neutral <- hl_settings()$neutral
+# "Fulda  61" on one line, a change below it; a place with 0 has its name in grey, like its dot.
+mark_lines <- function(name, shown, change, is_none, look) {
+  ink <- hl_settings()$neutral$ink
+  if (is.null(shown)) return(list(list(text = name, color = ink)))
+  if (is_none && !look$shows_zero) return(list(list(text = name, color = look$quiet)))
+  # No-break spaces, which SVG keeps apart.
+  lines <- list(list(text = paste0(name, "\u00a0\u00a0", shown), color = if (is_none) look$quiet else ink))
+  c(lines, if (!is.null(change)) list(list(text = change, color = look$quiet)))
+}
+
+location_mark <- function(entry, points, columns, look) {
   name <- entry$name
-  lines <- list(list(text = name, color = neutral$ink))
+  value <- map_summed(points, entry$rows, columns$value) %||% 0
+  shown <- NULL
+  change <- NULL
   tip <- name
   if (!is.null(columns$value)) {
     change <- map_change_there(points, entry, columns)
-    value_text <- hl_format_number(value, digits)
-    lines[[2]] <- list(text = paste(c(value_text, change), collapse = " \u00b7 "), color = neutral$muted)
-    since <- if (!is.null(change) && !is.null(period)) word("map_change", change = change, period = period) else change
-    tip <- paste0(name, ": ", value_text, if (is.null(since)) "" else paste0(" (", since, ")"))
+    shown <- hl_format_number(value, look$digits)
+    since <- if (!is.null(change) && !is.null(look$period)) {
+      word("map_change", change = change, period = look$period)
+    } else {
+      change
+    }
+    tip <- paste0(name, ": ", shown, if (is.null(since)) "" else paste0(" (", since, ")"))
   }
+  is_none <- look$kind == "circle" && value == 0
   valued <- if (is.null(columns$group)) integer() else entry$rows[!is.na(points[[columns$value]][entry$rows])]
   parts <- lapply(valued, function(row) {
     group <- as.character(points[[columns$group]][row])
     amount <- as.numeric(points[[columns$value]][row])
-    list(name = group, value = amount, color = palette[[group]],
-         tip = paste0(name, ", ", group, ": ", hl_format_number(amount, digits)))
+    list(name = group, value = amount, color = look$palette[[group]],
+         tip = paste0(name, ", ", group, ": ", hl_format_number(amount, look$digits)))
   })
-  list(name = name, point = entry$point, value = value, color = lone_colour(), tip = tip, lines = lines,
-       parts = parts, digits = digits)
+  list(name = name, point = entry$point, value = value, color = look$lone, tip = tip,
+       lines = mark_lines(name, shown, change, is_none, look), parts = parts, digits = look$digits,
+       is_none = is_none)
 }
 
-# Driving-time areas, the longest first (drawn below), shorter times darker.
+# What the caption says about grey dots without a number.
+zero_note <- function(marks, look) {
+  has_none <- any(vapply(marks, `[[`, logical(1), "is_none"))
+  if (has_none && !look$shows_zero) word("map_zero")
+}
+
+# Driving-time areas, the longest first (drawn below), shorter times darker, and their GeoJSON.
 isochrone_parts <- function(isochrones, minutes_property, ramp_name) {
-  if (is.null(isochrones)) return(list())
-  areas <- regions_from(read_collection(isochrones)$collection, minutes_property, "isochrone")
+  if (is.null(isochrones)) return(list(areas = list(), collection = NULL))
+  collection <- read_collection(isochrones)$collection
+  areas <- regions_from(collection, minutes_property, "isochrone")
   minutes <- vapply(areas, function(area) {
     value <- area$properties[[minutes_property]]
     if (is.null(value) || is.na(value)) {
@@ -177,28 +205,17 @@ isochrone_parts <- function(isochrones, minutes_property, ramp_name) {
   }, numeric(1))
   areas <- areas[order(-minutes)]
   minutes <- minutes[order(-minutes)]
-  colors <- hl_ramp(ramp_name, length(areas) + 1)[-1]
-  lapply(seq_along(areas), function(index) {
+  colors <- distance_shades(ramp_name, length(areas))
+  found <- lapply(seq_along(areas), function(index) {
     name <- word("drive_time", minutes = hl_format_number(minutes[index], 0))
     list(name = name, minutes = minutes[index], rings = areas[[index]]$rings, color = colors[index], tip = name)
   })
-}
-
-# The colour laid over the land at map$area_share, as one opaque colour: the area and its legend square match, and
-# neighbouring areas never mix.
-area_tint <- function(colour) {
-  share <- hl_tokens()$map$area_share
-  land <- hl_settings()$neutral$band
-  channels <- vapply(c(2, 4, 6), function(start) {
-    round(strtoi(substr(colour, start, start + 1), 16L) * share + strtoi(substr(land, start, start + 1), 16L) *
-            (1 - share))
-  }, numeric(1))
-  sprintf("#%02x%02x%02x", channels[1], channels[2], channels[3])
+  list(areas = found, collection = collection)
 }
 
 # Several bases with the colour of their area and the legend: without `by` and with a reach, one colour for where
 # any base reaches (coverage); otherwise a colour per `by` group, or per base (catchment areas).
-base_parts <- function(bases, columns, by, reach, speed, colors) {
+base_parts <- function(bases, columns, by, reach, speed, colors, lone) {
   if (is.null(bases)) return(list(bases = list(), areas = list()))
   if (!is.null(reach) && reach <= 0) {
     stop(sprintf("hairline: map: reach must be above 0 km; got %s", reach), call. = FALSE)
@@ -210,7 +227,7 @@ base_parts <- function(bases, columns, by, reach, speed, colors) {
   groups <- if (is.null(by)) names else as.character(bases[[by]])
   reach_text <- if (is.null(reach)) NULL else distance_text(reach, speed, given_places(reach))
   label <- if (covering) word("map_within", reach = reach_text) else NULL
-  chosen <- if (covering) stats::setNames(list(lone_colour()), label) else colours_for(unique(groups), colors)
+  chosen <- if (covering) stats::setNames(list(lone), label) else colours_for(unique(groups), colors)
   palette <- lapply(chosen, area_tint)
   found <- lapply(seq_along(names), function(index) {
     series <- if (covering) label else groups[index]

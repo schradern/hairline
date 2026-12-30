@@ -275,9 +275,10 @@ instead, see [which chart for which question](docs/guide/charts.md).
 <table>
 <tr><td width="50%" valign="top"><a href="gallery/python/map_helicopter.py"><img src="docs/images/gallery/map_helicopter.png" alt="Map: reach rings and flight times"></a><br><sub>Map: reach rings and flight times</sub></td><td width="50%" valign="top"><a href="gallery/python/map_sites.py"><img src="docs/images/gallery/map_sites.png" alt="Map: charts on locations"></a><br><sub>Map: charts on locations</sub></td></tr>
 <tr><td width="50%" valign="top"><a href="gallery/python/map_coverage.py"><img src="docs/images/gallery/map_coverage.png" alt="Map: coverage of several bases"></a><br><sub>Map: coverage of several bases</sub></td><td width="50%" valign="top"><a href="gallery/python/map_catchments.py"><img src="docs/images/gallery/map_catchments.png" alt="Map: catchment areas"></a><br><sub>Map: catchment areas</sub></td></tr>
+<tr><td width="50%" valign="top"><a href="gallery/python/map_transfers.py"><img src="docs/images/gallery/map_transfers.png" alt="Map: numbers per place"></a><br><sub>Map: numbers per place</sub></td><td width="50%" valign="top"><a href="gallery/python/map_distances.py"><img src="docs/images/gallery/map_distances.png" alt="Map: distances as areas"></a><br><sub>Map: distances as areas</sub></td></tr>
 </table>
 
-Bundled Natural Earth boundaries of the German states (public domain) or your own GeoJSON; rings, great-circle routes and labels are drawn geodesically and identically in both languages. See the [map guide](docs/guide/map.md).
+Bundled Natural Earth boundaries of the German states (public domain) or your own GeoJSON; rings, great-circle routes (or your own road lines) and labels are drawn geodesically and identically in both languages. See the [map guide](docs/guide/map.md).
 
 ### Time, panels and studies
 
